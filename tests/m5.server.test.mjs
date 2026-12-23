@@ -84,4 +84,35 @@ test("T14 T15 automatic repair, stale snapshot, recheck and approval", async (t)
   const fail = a.reports[0];
   assert.equal(canRepair({ ...a, reports: [fail, fail] }, false), false);
   assert.equal(canRepair({ ...a, reports: [fail] }, true), false);
+  const eligible = {
+    ...a,
+    autoRepair: 1,
+    runs: [{ id: "first", repair: false }],
+    reports: [
+      { ...fail, stale: false, result: "passed", snapshotId: "before" },
+      { ...fail, stale: false, result: "failed", snapshotId: "after" },
+    ],
+  };
+  assert.equal(canRepair(eligible, false), true);
+  assert.equal(
+    canRepair(
+      { ...eligible, reports: [{ ...eligible.reports[1], stale: true }] },
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRepair(
+      { ...eligible, runs: [...eligible.runs, { id: "repair", repair: true }] },
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    canRepair(
+      { ...eligible, reports: [{ ...fail, result: "unconfigured" }] },
+      false,
+    ),
+    false,
+  );
 });
