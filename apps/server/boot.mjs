@@ -1,0 +1,70 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
+const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const [line] = await once(lines, "line");
+const {
+  token,
+  dir,
+  demo = false,
+  protocol,
+  port = 0,
+  instance,
+} = JSON.parse(line);
+if (
+  !/^[a-f0-9]{64}$/.test(token) ||
+  !isAbsolute(dir) ||
+  protocol !== 1 ||
+  !instance
+)
+  process.exit(2);
+const host = "127.0.0.1";
+// Bind before importing Nitro. The OS chooses the ephemeral port without a probe/rebind race.
+let listener;
+const server = createServer((req, res) =>
+  listener ? listener(req, res) : res.writeHead(503).end(),
+);
+for (let i = 0; i < 3; i++) {
+  try {
+    server.listen(i ? 0 : port, host);
+    await once(server, "listening");
+    break;
+  } catch (e) {
+    if (e.code !== "EADDRINUSE" || i === 2) throw e;
+  }
+}
+const bound = server.address().port;
+Object.assign(process.env, { NITRO_HOST: host, NITRO_PORT: String(bound) });
+globalThis.workspaceHost = {
+  token,
+  dir,
+  demo: demo === true,
+  worker: fileURLToPath(
+    new URL("./packages/storage/src/worker.ts", import.meta.url),
+  ),
+  port: bound,
+};
+const { listener: handle } = await import("./server/index.mjs");
+await globalThis.workspaceHost.ready;
+listener = handle;
+process.stdout.write(
+  JSON.stringify({ protocol: 1, instance, port: bound, ready: true }) + "\n",
+);
+lines.on("line", (line) => {
+  try {
+    const { id, key } = JSON.parse(line);
+    if (typeof key === "string" && typeof id === "string")
+      globalThis.workspaceHost.credential(id, key);
+  } catch {}
+});
+async function stop() {
+  server.close();
+  server.closeAllConnections();
+  await globalThis.workspaceHost.close();
+  process.exit(0);
+}
+lines.on("close", stop);
+process.on("SIGTERM", stop);
+if (lines.closed) await stop();

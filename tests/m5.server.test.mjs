@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { temp, start } from "./fixtures/service.mjs";
+import { execute } from "../packages/adapters/src/index.ts";
+import { canRepair } from "../packages/core/src/review.ts";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+test("T13 success, nonzero, missing, timeout and cancel", async (t) => {
+  const cwd = temp(t);
+  for (const [args, status] of [
+    [["--version"], "passed"],
+    [["-e", "process.exit(3)"], "failed"],
+    [["-e", "setInterval(()=>{},100)"], "timeout"],
+  ])
+    assert.equal(
+      (await execute(cwd, process.execPath, args, 500)).status,
+      status,
+    );
+  assert.equal(
+    (await execute(cwd, "no-such-workspace-application.exe", [])).status,
+    "missing",
+  );
+  const c = new AbortController();
+  setTimeout(() => c.abort(), 100);
+  assert.equal(
+    (
+      await execute(
+        cwd,
+        process.execPath,
+        ["-e", "setInterval(()=>{},100)"],
+        5000,
+        c.signal,
+      )
+    ).status,
+    "cancelled",
+  );
+});
+test("T14 T15 automatic repair, stale snapshot, recheck and approval", async (t) => {
+  const { api, until } = await start(t, temp(t));
+  const { project: p } = await api("projects", { trusted: true, version: 0 });
+  let { task: a } = await api("projects/" + p.id + "/tasks", {
+    version: p.version,
+    goal: "billing",
+  });
+  const path = "tasks/" + a.id + "/";
+  a = (await api(path + "settings", { version: a.version, autoRepair: 2 }))
+    .task;
+  await api(path + "runs", { version: a.version });
+  a = await until(a.id, "needs_review");
+  assert.equal(a.runs.length, 2);
+  assert.equal(a.reports[0].result, "failed");
+  assert.equal(a.goal, "billing");
+  assert.equal((await api("usage")).micros, 850000);
+  const review = (task) => ({
+    version: task.version,
+    reportId: task.reports.at(-1).id,
+    snapshotId: task.reports.at(-1).snapshotId,
+    decision: "accepted",
+    reason: "人工验证",
+  });
+  writeFileSync(join(a.worktree, "untracked.txt"), "change");
+  await api(path + "review", review(a), 409);
+  const stale = await api(path + "report");
+  assert.ok(stale.reports.at(-1).stale);
+  await api(path + "checks", { version: stale.task.version });
+  a = await until(a.id, "needs_review");
+  a = (await api(path + "review", review(a))).task;
+  assert.equal(a.status, "accepted");
+  const report = await api(path + "export");
+  assert.ok(report.markdown.includes(a.reports.at(-1).snapshotId));
+  assert.ok(!report.markdown.includes(a.worktree));
+  writeFileSync(join(a.worktree, "README.md"), "unstaged");
+  assert.ok((await api(path + "report")).reports.at(-1).stale);
+  a = (await api(path + "report")).task;
+  const changed = await api(path + "settings", {
+    version: a.version,
+    confirmed: true,
+    checkIds: [],
+  });
+  assert.ok(changed.task.reports.every((r) => r.stale));
+  await api(path + "checks", { version: changed.task.version });
+  a = await until(a.id, "needs_review");
+  assert.equal(a.reports.at(-1).result, "unconfigured");
+  const fail = a.reports[0];
+  assert.equal(canRepair({ ...a, reports: [fail, fail] }, false), false);
+  assert.equal(canRepair({ ...a, reports: [fail] }, true), false);
+});

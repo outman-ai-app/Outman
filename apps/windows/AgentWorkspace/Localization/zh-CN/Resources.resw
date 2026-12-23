@@ -1,0 +1,214 @@
+<root>
+  <data name="Split" xml:space="preserve"><value>并排</value></data>
+  <data name="Console" xml:space="preserve"><value>终端</value></data>
+  <data name="Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Theme" xml:space="preserve"><value>外观</value></data>
+  <data name="Open" xml:space="preserve"><value>选择可信项目…</value></data>
+  <data name="Start" xml:space="preserve"><value>开始</value></data>
+  <data name="Send" xml:space="preserve"><value>续聊</value></data>
+  <data name="Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Checks" xml:space="preserve"><value>验收</value></data>
+  <data name="Diff" xml:space="preserve"><value>变更</value></data>
+  <data name="Inbox" xml:space="preserve"><value>收件箱</value></data>
+  <data name="Usage" xml:space="preserve"><value>用量</value></data>
+  <data name="Enter" xml:space="preserve"><value>执行</value></data>
+  <data name="EndShell" xml:space="preserve"><value>结束终端</value></data>
+  <data name="Allow" xml:space="preserve"><value>允许一次</value></data>
+  <data name="Deny" xml:space="preserve"><value>拒绝</value></data>
+  <data name="Retry" xml:space="preserve"><value>重跑检查</value></data>
+  <data name="Repair" xml:space="preserve"><value>交给原 Agent 修复</value></data>
+  <data name="Accept" xml:space="preserve"><value>人工验收</value></data>
+  <data name="Export" xml:space="preserve"><value>导出</value></data>
+  <data name="Language" xml:space="preserve"><value>EN</value></data>
+  <data name="More" xml:space="preserve"><value>会话操作</value></data>
+  <data name="GoBack" xml:space="preserve"><value>后退</value></data>
+  <data name="GoForward" xml:space="preserve"><value>前进</value></data>
+  <data name="KeyLabel4" xml:space="preserve"><value>切换侧栏</value></data>
+  <data name="KeyLabel5" xml:space="preserve"><value>后退 / 前进</value></data>
+  <data name="Auto" xml:space="preserve"><value>自动修复 ≤ 2 次</value></data>
+  <data name="ProjectLabel" xml:space="preserve"><value>项目</value></data>
+  <data name="History" xml:space="preserve"><value>任务记录</value></data>
+  <data name="ApprovalLabel" xml:space="preserve"><value>工具审批</value></data>
+  <data name="New" xml:space="preserve"><value>新建会话</value></data>
+  <data name="Options" xml:space="preserve"><value>设置</value></data>
+  <data name="Choose" xml:space="preserve"><value>选择 Git 项目</value></data>
+  <data name="ShellTab" xml:space="preserve"><value>终端</value></data>
+  <data name="HidePane" xml:space="preserve"><value>收起</value></data>
+  <data name="Done" xml:space="preserve"><value>返回</value></data>
+  <data name="Inspector" xml:space="preserve"><value>详情栏</value></data>
+  <data name="Sidebar" xml:space="preserve"><value>项目导航</value></data>
+  <data name="Overview" xml:space="preserve"><value>总览</value></data>
+  <data name="Artifacts" xml:space="preserve"><value>产物</value></data>
+  <data name="Schedule" xml:space="preserve"><value>定时任务</value></data>
+  <data name="Market" xml:space="preserve"><value>市场</value></data>
+  <data name="Earlier" xml:space="preserve"><value>加载更早的消息</value></data>
+  <data name="Latest" xml:space="preserve"><value>↓  回到最新</value></data>
+  <data name="SettingsHeading" xml:space="preserve"><value>设置</value></data>
+  <data name="Pref0" xml:space="preserve"><value>通用</value></data>
+  <data name="Pref1" xml:space="preserve"><value>项目</value></data>
+  <data name="Pref2" xml:space="preserve"><value>模型与渠道</value></data>
+  <data name="Pref3" xml:space="preserve"><value>当前任务</value></data>
+  <data name="SetLight" xml:space="preserve"><value>浅色</value></data>
+  <data name="SetDark" xml:space="preserve"><value>深色</value></data>
+  <data name="SetSystem" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="AppearanceTitle" xml:space="preserve"><value>工作区外观</value></data>
+  <data name="ShortcutTitle" xml:space="preserve"><value>键盘快捷键</value></data>
+  <data name="KeyLabel0" xml:space="preserve"><value>新建会话</value></data>
+  <data name="KeyLabel1" xml:space="preserve"><value>搜索任务</value></data>
+  <data name="KeyLabel2" xml:space="preserve"><value>发送消息</value></data>
+  <data name="KeyLabel3" xml:space="preserve"><value>打开设置</value></data>
+  <data name="ProjectHeading" xml:space="preserve"><value>项目与检查</value></data>
+  <data name="AgentsHeading" xml:space="preserve"><value>本机 Agent</value></data>
+  <data name="TaskHeading" xml:space="preserve"><value>会话与预算</value></data>
+  <data name="ReviewLimit" xml:space="preserve"><value>任务设置</value></data>
+  <data name="Rename" xml:space="preserve"><value>保存名称</value></data>
+  <data name="Budget" xml:space="preserve"><value>保存预算设置</value></data>
+  <data name="CLI" xml:space="preserve"><value>选择 codex.exe 或 claude.exe</value></data>
+  <data name="AddChannel" xml:space="preserve"><value>保存渠道</value></data>
+  <data name="OverviewTitle" xml:space="preserve"><value>总览</value></data>
+  <data name="OverviewIntro" xml:space="preserve"><value>查看所有项目的进展，优先处理需要你确认的事项。</value></data>
+  <data name="CreateTask" xml:space="preserve"><value>＋  新建会话</value></data>
+  <data name="PendingCount" xml:space="preserve"><value>待处理</value></data>
+  <data name="RunningCount" xml:space="preserve"><value>运行中</value></data>
+  <data name="DoneCount" xml:space="preserve"><value>已处理</value></data>
+  <data name="ArchiveCount" xml:space="preserve"><value>已归档</value></data>
+  <data name="AllTasks" xml:space="preserve"><value>全部</value></data>
+  <data name="Pending" xml:space="preserve"><value>待处理</value></data>
+  <data name="ActiveFilter" xml:space="preserve"><value>进行中</value></data>
+  <data name="Finished" xml:space="preserve"><value>已处理</value></data>
+  <data name="Archived" xml:space="preserve"><value>归档</value></data>
+  <data name="Rows" xml:space="preserve"><value>列表</value></data>
+  <data name="Board" xml:space="preserve"><value>看板</value></data>
+  <data name="LanePending" xml:space="preserve"><value>待处理</value></data>
+  <data name="LaneActive" xml:space="preserve"><value>进行中</value></data>
+  <data name="LaneDone" xml:space="preserve"><value>已处理</value></data>
+  <data name="EmptyHint" xml:space="preserve"><value>切换筛选条件，或从新会话开始。</value></data>
+  <data name="ArtifactsTitle" xml:space="preserve"><value>产物</value></data>
+  <data name="ArtifactsIntro" xml:space="preserve"><value>选择一种格式开始起草，也可以回到已有任务查看文件。</value></data>
+  <data name="ImportFile" xml:space="preserve"><value>导入文件…</value></data>
+  <data name="DocTitle" xml:space="preserve"><value>文档</value></data>
+  <data name="DocHint" xml:space="preserve"><value>说明、规范与笔记</value></data>
+  <data name="SlidesTitle" xml:space="preserve"><value>幻灯片</value></data>
+  <data name="SlidesHint" xml:space="preserve"><value>演示与项目汇报</value></data>
+  <data name="SheetTitle" xml:space="preserve"><value>表格</value></data>
+  <data name="SheetHint" xml:space="preserve"><value>数据与公式</value></data>
+  <data name="SiteTitle" xml:space="preserve"><value>网页</value></data>
+  <data name="SiteHint" xml:space="preserve"><value>交互原型与页面</value></data>
+  <data name="CanvasTitle" xml:space="preserve"><value>画布</value></data>
+  <data name="CanvasHint" xml:space="preserve"><value>架构与流程图</value></data>
+  <data name="CodeTitle" xml:space="preserve"><value>代码</value></data>
+  <data name="CodeHint" xml:space="preserve"><value>实现与单元测试</value></data>
+  <data name="RecentTitle" xml:space="preserve"><value>最近的文件</value></data>
+  <data name="ScheduleTitle" xml:space="preserve"><value>定时任务</value></data>
+  <data name="ScheduleIntro" xml:space="preserve"><value>草稿保存在本机，按本地时间预览，不会自动运行。</value></data>
+  <data name="AddPlan" xml:space="preserve"><value>＋  新建计划</value></data>
+  <data name="EditorTitle" xml:space="preserve"><value>编辑计划</value></data>
+  <data name="PlanName" xml:space="preserve"><value>名称</value></data>
+  <data name="Frequency" xml:space="preserve"><value>重复</value></data>
+  <data name="Freq0" xml:space="preserve"><value>每天</value></data>
+  <data name="Freq1" xml:space="preserve"><value>工作日</value></data>
+  <data name="Freq2" xml:space="preserve"><value>每周一</value></data>
+  <data name="Freq3" xml:space="preserve"><value>每周五</value></data>
+  <data name="PlanTime" xml:space="preserve"><value>本地时间</value></data>
+  <data name="PlanGoal" xml:space="preserve"><value>任务内容</value></data>
+  <data name="SavePlan" xml:space="preserve"><value>保存草稿</value></data>
+  <data name="CancelPlan" xml:space="preserve"><value>取消</value></data>
+  <data name="ExamplesTitle" xml:space="preserve"><value>从示例开始</value></data>
+  <data name="PresetTitle0" xml:space="preserve"><value>早间简报</value></data>
+  <data name="PresetGoal0" xml:space="preserve"><value>整理近期提交，列出需要关注的变更。</value></data>
+  <data name="PresetTime0" xml:space="preserve"><value>工作日 09:00</value></data>
+  <data name="PresetTitle1" xml:space="preserve"><value>夜间测试</value></data>
+  <data name="PresetGoal1" xml:space="preserve"><value>汇总测试结果，解释失败原因。</value></data>
+  <data name="PresetTime1" xml:space="preserve"><value>每天 02:00</value></data>
+  <data name="PresetTitle2" xml:space="preserve"><value>依赖检查</value></data>
+  <data name="PresetGoal2" xml:space="preserve"><value>列出项目依赖及可升级的版本。</value></data>
+  <data name="PresetTime2" xml:space="preserve"><value>每周一 08:30</value></data>
+  <data name="PresetTitle3" xml:space="preserve"><value>更新日志</value></data>
+  <data name="PresetGoal3" xml:space="preserve"><value>根据本周提交编写发布说明。</value></data>
+  <data name="PresetTime3" xml:space="preserve"><value>每周五 17:00</value></data>
+  <data name="PresetTitle4" xml:space="preserve"><value>文档巡检</value></data>
+  <data name="PresetGoal4" xml:space="preserve"><value>找出过时的链接和示例。</value></data>
+  <data name="PresetTime4" xml:space="preserve"><value>每天 14:00</value></data>
+  <data name="PresetTitle5" xml:space="preserve"><value>每周回顾</value></data>
+  <data name="PresetGoal5" xml:space="preserve"><value>整理本周已交付事项和遗留问题。</value></data>
+  <data name="PresetTime5" xml:space="preserve"><value>每周五 18:00</value></data>
+  <data name="MarketTitle" xml:space="preserve"><value>市场</value></data>
+  <data name="MarketIntro" xml:space="preserve"><value>预览模板并填入新会话。点星标即可收藏到本机。</value></data>
+  <data name="Discover" xml:space="preserve"><value>发现</value></data>
+  <data name="Dev" xml:space="preserve"><value>开发</value></data>
+  <data name="Design" xml:space="preserve"><value>设计</value></data>
+  <data name="Writing" xml:space="preserve"><value>文档</value></data>
+  <data name="Saved" xml:space="preserve"><value>收藏</value></data>
+  <data name="MarketSearchHint" xml:space="preserve"><value>搜索模板</value></data>
+  <data name="ApplyTemplate" xml:space="preserve"><value>在新会话中使用</value></data>
+  <data name="Favorite" xml:space="preserve"><value>收藏</value></data>
+  <data name="CloseTemplate" xml:space="preserve"><value>关闭</value></data>
+  <data name="UsageTitle" xml:space="preserve"><value>用量</value></data>
+  <data name="ExportUsage" xml:space="preserve"><value>导出 CSV</value></data>
+  <data name="Day" xml:space="preserve"><value>今天</value></data>
+  <data name="Week" xml:space="preserve"><value>7 天</value></data>
+  <data name="Month" xml:space="preserve"><value>30 天</value></data>
+  <data name="Quarter" xml:space="preserve"><value>90 天</value></data>
+  <data name="Year" xml:space="preserve"><value>1 年</value></data>
+  <data name="AnyTime" xml:space="preserve"><value>全部</value></data>
+  <data name="AllSessions" xml:space="preserve"><value>所有会话</value></data>
+  <data name="ThisSession" xml:space="preserve"><value>当前会话</value></data>
+  <data name="RunsTitle" xml:space="preserve"><value>运行次数</value></data>
+  <data name="CostTitle" xml:space="preserve"><value>已知费用（USD）</value></data>
+  <data name="CacheTitle" xml:space="preserve"><value>缓存读取</value></data>
+  <data name="BreakdownTitle" xml:space="preserve"><value>用量分布</value></data>
+  <data name="ByModel" xml:space="preserve"><value>模型</value></data>
+  <data name="ByProject" xml:space="preserve"><value>项目</value></data>
+  <data name="UsageRowsTitle" xml:space="preserve"><value>运行明细</value></data>
+  <data name="BaseRef" xml:space="preserve"><value>基准分支</value></data>
+  <data name="Channel" xml:space="preserve"><value>新建 Claude 任务使用的渠道</value></data>
+  <data name="ChannelNameHint" xml:space="preserve"><value>例如，本地开发</value></data>
+  <data name="ModelHint" xml:space="preserve"><value>例如，claude-sonnet-4-6</value></data>
+  <data name="TaskName" xml:space="preserve"><value>当前任务名称</value></data>
+  <data name="Seconds" xml:space="preserve"><value>单次运行时限（秒）</value></data>
+  <data name="SecondsHint" xml:space="preserve"><value>留空保留原设置</value></data>
+  <data name="Cap" xml:space="preserve"><value>任务软预算（微美元）</value></data>
+  <data name="CapHint" xml:space="preserve"><value>1000000 微美元 = 1 美元</value></data>
+  <data name="Rates" xml:space="preserve"><value>单价（微美元 / 百万 Token）</value></data>
+  <data name="RatesHint" xml:space="preserve"><value>输入,读取,写入,输出</value></data>
+  <data name="LineHint" xml:space="preserve"><value>cmd · 输入命令</value></data>
+  <data name="IdeaExplain" xml:space="preserve"><value>读懂项目</value></data>
+  <data name="IdeaTest" xml:space="preserve"><value>补充测试</value></data>
+  <data name="IdeaDoc" xml:space="preserve"><value>起草文档</value></data>
+  <data name="Reconnect" xml:space="preserve"><value>重新连接</value></data>
+  <data name="LogLatest" xml:space="preserve"><value>↓  最新输出</value></data>
+  <data name="DismissError" xml:space="preserve"><value>关闭提示</value></data>
+  <data name="FilesAll" xml:space="preserve"><value>全部</value></data>
+  <data name="FilesChanges" xml:space="preserve"><value>任务变更</value></data>
+  <data name="FilesLocal" xml:space="preserve"><value>本机文件</value></data>
+  <data name="EmptyPlan" xml:space="preserve"><value>创建第一份计划草稿</value></data>
+  <data name="EmptyPlanHint" xml:space="preserve"><value>从空白计划开始，或选择下方示例。</value></data>
+  <data name="WeekHeading" xml:space="preserve"><value>一周预览</value></data>
+  <data name="WeekReset" xml:space="preserve"><value>查看全部</value></data>
+  <data name="CodeFormat" xml:space="preserve"><value>会话代码块</value></data>
+  <data name="WrapOn" xml:space="preserve"><value>自动换行</value></data>
+  <data name="WrapOff" xml:space="preserve"><value>横向滚动</value></data>
+  <data name="MotionTitle" xml:space="preserve"><value>页面动效</value></data>
+  <data name="MotionSystem" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>关闭</value></data>
+  <data name="DemoChecksTitle" xml:space="preserve"><value>示例验收方式</value></data>
+  <data name="PricingCase" xml:space="preserve"><value>计费逻辑</value></data>
+  <data name="CopyCase" xml:space="preserve"><value>双语文案</value></data>
+  <data name="ManualReview" xml:space="preserve"><value>手动验收</value></data>
+  <data name="CheckHeading" xml:space="preserve"><value>新任务的检查命令</value></data>
+  <data name="KeyPrivacy" xml:space="preserve"><value>密钥由 Windows 凭据管理器保存。编辑时请重新输入。</value></data>
+  <data name="EditChannel" xml:space="preserve"><value>编辑</value></data>
+  <data name="NewChannel" xml:space="preserve"><value>＋ 添加渠道</value></data>
+  <data name="CancelChannel" xml:space="preserve"><value>取消</value></data>
+  <data name="ChannelName" xml:space="preserve"><value>渠道名称</value></data>
+  <data name="Model" xml:space="preserve"><value>模型名称</value></data>
+  <data name="Endpoint" xml:space="preserve"><value>服务地址</value></data>
+  <data name="SubmitHelp" xml:space="preserve"><value>Enter 换行，Ctrl+Enter 发送</value></data>
+  <data name="KeyLabel6" xml:space="preserve"><value>输入框换行</value></data>
+  <data name="KeyLabel7" xml:space="preserve"><value>停止当前任务</value></data>
+  <data name="KeyLabel8" xml:space="preserve"><value>保存计划草稿</value></data>
+  <data name="KeyLabel9" xml:space="preserve"><value>关闭当前面板</value></data>
+  <data name="KeyLabel10" xml:space="preserve"><value>调整详情栏宽度</value></data>
+  <data name="KeyLabel11" xml:space="preserve"><value>恢复默认宽度</value></data>
+  <data name="ShortcutNote" xml:space="preserve"><value>先选中详情栏分隔条，再按方向键或 Home。输入法组词时，快捷键会暂停。</value></data>
+</root>

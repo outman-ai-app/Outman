@@ -1,0 +1,14 @@
+node_modules/
+.nuxt/
+.output/
+*.db*
+*.sqlite*
+.vs/
+*.user
+x64/
+apps/windows/packages/
+dist/
+.tools/
+.idea/
+*.log
+.env*

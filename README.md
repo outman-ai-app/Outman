@@ -1,0 +1,88 @@
+# Agent Workspace
+
+Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使用 C++/WinRT、WinUI 3 与 XAML，随应用启动本机 Node.js、Nuxt 4/Nitro 服务。桌面端不加载网页，也不使用 Electron、Tauri、Flutter、Qt 或 WebView。
+
+## 已实现流程
+
+- 选择可信 Git 项目，按已提交基准创建独立 Worktree 和任务分支。
+- 启动离线演示任务，观察真实子进程输出、审批、失败检查、原 Agent 返工、Diff、费用和人工验收报告。
+- 在[新会话](docs/screenshots/home-refresh.png)中选择项目和 Agent，用上箭头按钮或 Ctrl+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
+- [输入框](docs/screenshots/session-draft.png)聚焦时会显示紫色边框。空白内容不可发送。达到 14,000 个 UTF-16 代码单元后显示长度，超过 16,000 时保留草稿并提示分段。
+- 点击侧栏的“最近任务”可折叠或展开历史。搜索会展开任务列表。点击[总览](docs/screenshots/overview.png)的统计数字筛选任务，再点同一项恢复全部未归档任务。筛选后可以继续切换列表和看板。没有匹配任务时，可从[空白页](docs/screenshots/overview-empty.png)返回全部或新建会话。
+- [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
+- 在[定时任务](docs/screenshots/schedule.png)中从示例起草计划，填写名称、周期、本地时间和任务内容。保存后从[一周预览](docs/screenshots/schedule-week.png)选择星期几查看当天的草稿，再次点选可清除筛选。点击“保存草稿”或在编辑时按 Ctrl+S 保存到本机。重启后可以继续编辑，草稿不会自动运行。
+- [市场](docs/screenshots/market-refresh.png)可按分类或关键词查找本地模板。点击星标保存到本机，重启后可在“收藏”中找到。搜索框中按 Enter 预览首个匹配项，按 Esc 收起预览。点卡片[预览提示](docs/screenshots/market-detail.png)。点击“在新会话中使用”会保留原草稿并追加提示，发送前仍可修改。
+- [会话页](docs/screenshots/run-repaired.png)按轮次展示消息、工具活动、代码块和检查结果。消息支持标题、无序列表、引用、加粗和行内代码。代码块标注语言和原始行数，可以复制，也可取消换行后横向滚动。点击某轮的[检查详情](docs/screenshots/run-log.png)会展开该轮第一份有输出的失败日志。右侧按检查序号和时间展开日志，重开后可继续查看历史。
+- [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
+- [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
+- [设置页](docs/screenshots/settings-refresh.png)按通用、项目、模型与渠道、当前任务分区。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
+- [模型与渠道](docs/screenshots/channel-saved.png)可在本机模式下添加和[编辑 Claude 渠道](docs/screenshots/channel-edit.png)。编辑时重新输入密钥。已有任务引用时，仅可更换密钥，其他配置请另建渠道。断线会保留普通字段并清空密钥。若 Windows 凭据管理器无法保存，密钥只在本次运行中可用。重启后默认使用 CLI 登录。
+- 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
+- 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
+- 在会话顶部选择“…”或右键点击任务，打开重命名、任务设置、检查记录、变更和归档菜单。归档后可在总览的“归档”中恢复。
+- 使用 Ctrl+B 切换侧栏，Alt+← 和 Alt+→ 后退或前进。Esc 可收起窄窗侧栏、详情栏或退出设置。页面动效遵循 Windows 动画设置。
+- Ctrl+N 新建会话，Ctrl+, 打开设置并聚焦当前选项卡。按 Tab 进入设置项。通用设置底部列出[键盘快捷键](docs/screenshots/layout-shortcuts.png)。
+- 双栏下可以拖动[详情栏分隔条](docs/screenshots/layout-review.png)，也可聚焦分隔条后按 ← 或 → 调整宽度，Home 恢复默认值。重新打开窗口会保留宽度偏好。
+- 按 Ctrl+K 搜索，使用 ↑ 和 ↓ 选择任务，Enter 打开，Esc 清空搜索。会话输入框内 Enter 换行，Ctrl+Enter 发送。终端输入框内 Enter 执行命令。输入法组合期间暂停工作台快捷键。
+- [终端](docs/screenshots/terminal-reading.png)保留最近约 64,000 个 UTF-16 代码单元。向上滚动可暂停跟随，点击“最新输出”回到末尾。
+- [连接中断](docs/screenshots/offline.png)时，顶部可手动重新连接。仅实时更新暂停时，重连会复用仍在运行的本机服务。未发送的消息保留在当前窗口内。重连后请先确认任务状态，客户端不会自动重发消息或代为审批。
+- 通过 Codex app-server 适配器处理握手、流式消息、审批、续聊、用量、取消和恢复。Claude Code 适配器和 Anthropic Messages 本地兼容端点已提供，真实 Claude CLI 仍需本机安装。
+- SQLite 数据、事件和账本由服务端单写入。客户端只通过带 Bearer 的 /api/v1 访问服务。
+
+## 环境和启动
+
+开发构建需要 Windows 11 x64、PowerShell、Git、Node.js 24.16.x、pnpm 10.8.1，以及 Visual Studio 2022 的 Desktop development with C++、MSVC v143、Windows 11 SDK、Windows App SDK 和 C++/WinRT。当前机器用本地已验证的微软工具包编译，未验证 Visual Studio F5 路径。
+
+    pnpm install --frozen-lockfile
+    pnpm run doctor
+    pnpm build:server
+    pnpm build:windows
+    pnpm dev
+    pnpm demo
+
+发布目录入口是 dist/windows-x64/AgentWorkspace.exe。演示模式使用 %TEMP%\\AgentWorkspace-Demo，正式模式使用 %LOCALAPPDATA%\\AgentWorkspace。演示不会调用模型或产生供应商费用。
+
+在项目根目录启动已打包的离线演示，依次体验首次检查失败、返工通过和续聊。
+
+    .\dist\windows-x64\AgentWorkspace.exe --demo
+
+演示中选择“B · 文案”可体验写入 messages.md 的审批。选择“A · 计费”可体验首次检查失败和返工。
+
+主题、语言、侧栏状态和窗口尺寸保存在对应数据目录的 window.json。演示与正式模式分开保存。已保存的计划内容以明文保存在 `drafts.json` 中，模板收藏标识保存在 `favorites.json` 中。请勿在草稿中填写密钥。导入文件的路径仅在当前窗口内保留。
+
+## 真实 Agent
+
+在设置中手选经过确认的 codex.exe 或 claude.exe。Codex 需要用户已经完成 CLI 登录，Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+
+## 测试、打包和审计
+
+    pnpm typecheck
+    pnpm test:server
+    pnpm test:contract
+    pnpm test:windows
+    pnpm test:ui
+    pnpm package:windows
+    pnpm audit:windows
+
+构建前会核对界面模块和 XAML 控件名称。可单独运行 `pwsh -File scripts/check-workspace.ps1`。此检查覆盖直接引用的控件，动态创建的卡片和拼接的控件名由界面回归验证。
+
+单独验证布局、键盘焦点和托盘时，可在空闲的 Windows 桌面运行以下命令。`-Chords` 在隔离演示窗口的输入队列中模拟组合键，不向桌面发送全局按键。省略它可单独验证布局。加上 `-Screenshots` 会更新 docs/screenshots 下的布局截图。
+
+    pnpm test:ui -- -LayoutOnly -Chords
+    pnpm test:ui -- -TrayOnly
+
+如需复测审批倒计时，可额外运行以下命令。它会在隔离演示目录中运行整套界面测试，另等待一次真实的 120 秒超时。
+
+    pwsh -File scripts/test-ui.ps1 -ApprovalTimeout
+
+对解压后的免安装包执行同样的超时检查时，运行 `pnpm audit:windows -- -ApprovalTimeout`。
+
+package:windows 生成未签名免安装 ZIP。当前包路径为 dist/AgentWorkspace-windows-x64.zip，入口为 dist/windows-x64/AgentWorkspace.exe。
+
+## 安全边界和已知限制
+
+服务只监听 127.0.0.1，拒绝无 Bearer、错误 Host、网页 Origin 和重定向。桌面服务与终端子进程使用受限环境变量、匿名管道和 Job Object。工作区没有操作系统级网络或文件沙箱，用户批准的检查脚本仍可执行任意项目代码。
+
+当前 Alpha 尚未在干净第三方 Windows 用户环境、所有 DPI、Narrator、IME、真实 Claude CLI 和真实收费 Codex/Claude 任务上完成验收。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
+
+这是免安装包。关闭应用后删除发布目录即可卸载。正式数据需要单独删除 %LOCALAPPDATA%\\AgentWorkspace，删除前请导出需要保留的报告。应用不会自动删除用户项目、Worktree 或项目中的代码。

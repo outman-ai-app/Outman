@@ -1,0 +1,1745 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" RequestedTheme="Light">
+  <Grid.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="Rail" Color="#191A20" />
+          <SolidColorBrush x:Key="Surface" Color="#202024" />
+          <SolidColorBrush x:Key="Box" Color="#2A2A30" />
+          <SolidColorBrush x:Key="Line" Color="#38383F" />
+          <SolidColorBrush x:Key="Ink" Color="#F2F2F4" />
+          <SolidColorBrush x:Key="Sub" Color="#B4B4BC" />
+          <SolidColorBrush x:Key="Muted" Color="#9999A3" />
+          <SolidColorBrush x:Key="AccentInk" Color="#C3B6FF" />
+          <SolidColorBrush x:Key="Tint" Color="#373151" />
+          <SolidColorBrush x:Key="Good" Color="#67D4AA" />
+          <SolidColorBrush x:Key="Bad" Color="#FF8986" />
+          <SolidColorBrush x:Key="Blue" Color="#BDB1FF" />
+          <SolidColorBrush x:Key="Orange" Color="#FCAF78" />
+          <SolidColorBrush x:Key="Action" Color="#C2B7FF" />
+          <SolidColorBrush x:Key="OnAction" Color="#21164B" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Rail" Color="#F6F7FA" />
+          <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Box" Color="#F6F6F8" />
+          <SolidColorBrush x:Key="Line" Color="#E9E9ED" />
+          <SolidColorBrush x:Key="Ink" Color="#1D2030" />
+          <SolidColorBrush x:Key="Sub" Color="#51576A" />
+          <SolidColorBrush x:Key="Muted" Color="#696F82" />
+          <SolidColorBrush x:Key="AccentInk" Color="#5941CD" />
+          <SolidColorBrush x:Key="Tint" Color="#EAE7FF" />
+          <SolidColorBrush x:Key="Good" Color="#137453" />
+          <SolidColorBrush x:Key="Bad" Color="#B82B37" />
+          <SolidColorBrush x:Key="Blue" Color="#6046DE" />
+          <SolidColorBrush x:Key="Orange" Color="#C85A21" />
+          <SolidColorBrush x:Key="Action" Color="#6046DE" />
+          <SolidColorBrush x:Key="OnAction" Color="#FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+          <SolidColorBrush x:Key="Rail" Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="Surface" Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="Box" Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="Line" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Ink" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Sub" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Muted" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="AccentInk" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Tint" Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="Good" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Bad" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Blue" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Orange" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="Action" Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="OnAction" Color="{ThemeResource SystemColorWindowColor}" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <Style x:Key="KeyCap" TargetType="Border">
+        <Setter Property="MinWidth" Value="52"/>
+        <Setter Property="Padding" Value="9,4"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Background" Value="{ThemeResource Box}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="BorderThickness" Value="1,1,1,2"/>
+      </Style>
+      <Style x:Key="KeyText" TargetType="TextBlock">
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+      </Style>
+      <Style x:Key="QuietButton" TargetType="Button">
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource AccentInk}"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="1.5"/>
+        <Setter Property="FocusVisualMargin" Value="-1"/>
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource Sub}" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="FontSize" Value="13" />
+      </Style>
+      <Style x:Key="PanelButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Background" Value="{ThemeResource Box}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}" />
+        <Setter Property="Foreground" Value="{ThemeResource Ink}" />
+      </Style>
+      <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Background" Value="{ThemeResource Action}" />
+        <Setter Property="Foreground" Value="{ThemeResource OnAction}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="16,7" />
+      </Style>
+      <Style x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+      </Style>
+      <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="0" />
+      </Style>
+    </ResourceDictionary>
+  </Grid.Resources>
+  <Grid.RowDefinitions>
+    <RowDefinition Height="42"/>
+    <RowDefinition Height="Auto"/>
+    <RowDefinition/>
+  </Grid.RowDefinitions>
+  <Grid x:Name="DragRegion" Background="{ThemeResource Surface}">
+    <Border x:Name="RailTop" Width="242" HorizontalAlignment="Left" Background="{ThemeResource Rail}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0"/>
+    <StackPanel Orientation="Horizontal" Spacing="9" Margin="19,0,0,0" VerticalAlignment="Center">
+      <Viewbox Width="23" Height="23">
+        <Canvas Width="32" Height="32">
+          <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
+          <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
+          <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
+          <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
+        </Canvas>
+      </Viewbox>
+      <TextBlock Text="Agent Workspace" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
+    </StackPanel>
+  </Grid>
+  <Grid Grid.Row="1" x:Name="ConnectionBar" Visibility="Collapsed" Background="{ThemeResource Surface}" Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <FontIcon x:Name="ConnectionIcon" Glyph="&#xE7BA;" Foreground="{ThemeResource Orange}" FontSize="20" />
+    <ProgressRing x:Name="Reconnecting" Width="20" Height="20" Visibility="Collapsed" IsActive="False" />
+    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+      <TextBlock x:Name="ConnectionHeading" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="ConnectionHint" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" />
+    </StackPanel>
+    <Button Grid.Column="2" x:Name="Reconnect" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center"/>
+  </Grid>
+  <Grid Grid.Row="1" x:Name="ActionError" Visibility="Collapsed" Background="{ThemeResource Surface}" Padding="18,9" ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <FontIcon Glyph="&#xEA39;" Foreground="{ThemeResource Bad}" FontSize="17" />
+    <TextBlock Grid.Column="1" x:Name="ErrorText" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    <Button Grid.Column="2" x:Name="DismissError" Style="{StaticResource IconButton}">
+      <FontIcon Glyph="&#xE711;" FontSize="13" />
+    </Button>
+  </Grid>
+  <Grid Grid.Row="2" Background="{ThemeResource Surface}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="LeftWidth" Width="242" />
+      <ColumnDefinition />
+      <ColumnDefinition x:Name="RightWidth" Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <TextBlock x:Name="PassColor" Visibility="Collapsed" Foreground="{ThemeResource Good}" />
+    <TextBlock x:Name="FailColor" Visibility="Collapsed" Foreground="{ThemeResource Bad}" />
+    <Grid x:Name="Nav" Background="{ThemeResource Rail}" Padding="10,9,10,10" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <ScrollViewer x:Name="NavLinks" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="2">
+          <Button x:Name="New" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="42" Margin="0,0,0,6">
+            <Grid>
+              <Border x:Name="NewNavBar" Margin="-7,0,0,0" Width="3" Height="19" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="NewSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,10 V5 Q3,3 5,3 H10 M3,10 V15 Q3,17 5,17 H15 Q17,17 17,15 V10 M8,12 L8.5,9 15.5,2 Q16.5,1 18,2.5 Q19,3.5 18,4.5 L11,11.5 Z"/>
+                <TextBlock x:Name="NewLabel" Text="新建会话" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="NewKey" Text="Ctrl+N" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Overview" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="OverviewNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="OverviewSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,3 H8 V10 H2 Z M12,3 H18 V7 H12 Z M2,14 H8 V17 H2 Z M12,11 H18 V17 H12 Z"/>
+                <TextBlock x:Name="OverviewLabel" Text="总览" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="OverviewKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Inbox" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="InboxNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="InboxSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,11 L5,4 H15 L18,11 V15 Q18,17 16,17 H4 Q2,17 2,15 Z M2,11 H7 Q10,16 13,11 H18"/>
+                <TextBlock x:Name="InboxLabel" Text="收件箱" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="InboxKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Artifacts" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="ArtifactsNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="ArtifactsSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,2 L18,6.5 V14 L10,18 2,14 V6.5 Z M2,6.5 L10,11 18,6.5 M10,11 V18 M6,4.5 L14,9"/>
+                <TextBlock x:Name="ArtifactsLabel" Text="产物" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="ArtifactsKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Schedule" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="ScheduleNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="ScheduleSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,10 A8,8 0 1 0 18,10 A8,8 0 1 0 2,10 M10,5 V10 L13,12"/>
+                <TextBlock x:Name="ScheduleLabel" Text="定时任务" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="ScheduleKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Market" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="MarketNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="MarketSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,8 V16 Q3,18 5,18 H15 Q17,18 17,16 V8 M2,7 L4,2.5 H16 L18,7 Q16,11 13,7 Q10,11 7,7 Q4,11 2,7 Z M8,18 V13 H12 V18"/>
+                <TextBlock x:Name="MarketLabel" Text="市场" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="MarketKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Button x:Name="Usage" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid>
+              <Border x:Name="UsageNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+              <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+                <Path x:Name="UsageSymbol" Width="20" Height="20" Stroke="{ThemeResource Sub}" StrokeThickness="2.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,16 V10 M10,16 V3 M17,16 V7"/>
+                <TextBlock x:Name="UsageLabel" Text="用量" FontSize="14" Foreground="{ThemeResource Ink}" />
+              </StackPanel>
+              <TextBlock x:Name="UsageKey" Text="" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+            </Grid>
+          </Button>
+          <Grid Margin="3,12,3,9">
+            <TextBox x:Name="Search" Padding="33,6,4,6" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" CornerRadius="9" FontSize="13" />
+            <FontIcon Glyph="&#xE721;" FontSize="13" HorizontalAlignment="Left" Margin="11,0" IsHitTestVisible="False" Foreground="{ThemeResource Muted}" />
+            <TextBlock x:Name="SearchKey" Text="Ctrl+K" Foreground="{ThemeResource Muted}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+          </Grid>
+          <Grid Margin="10,0,2,1">
+            <TextBlock x:Name="ProjectLabel" VerticalAlignment="Center" Foreground="{ThemeResource Muted}" FontSize="12" />
+            <Button x:Name="Open" HorizontalAlignment="Right" Style="{StaticResource IconButton}" ToolTipService.ToolTip="选择可信项目">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+          </Grid>
+          <Border Padding="8,4" Margin="3,2,3,3">
+            <StackPanel Spacing="5">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Border CornerRadius="6" Background="{ThemeResource Tint}" Padding="5">
+                  <FontIcon Glyph="&#xE8B7;" FontSize="15" Foreground="{ThemeResource Blue}" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock x:Name="Project" MaxWidth="141" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock x:Name="Dirty" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{ThemeResource AccentInk}" FontSize="11" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="ToggleHistory" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,3" MinHeight="29">
+            <Grid>
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock x:Name="History" Foreground="{ThemeResource Muted}" FontSize="12"/>
+                <TextBlock x:Name="Count" Foreground="{ThemeResource Muted}" FontSize="12"/>
+              </StackPanel>
+              <FontIcon x:Name="HistoryArrow" FontSize="11" HorizontalAlignment="Right" Glyph="&#xE70D;"/>
+            </Grid>
+          </Button>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Row="1" x:Name="RecentTasks" MinHeight="55">
+        <ListView x:Name="Tasks" Background="Transparent" BorderThickness="0" SelectionMode="Single" />
+        <TextBlock x:Name="NoTasks" AutomationProperties.LiveSetting="Polite" Margin="11,5" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" />
+      </Grid>
+      <StackPanel Grid.Row="2" Spacing="4" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource Line}" Padding="0,8,0,0">
+        <Button x:Name="Options" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <Grid>
+            <Border x:Name="OptionsNavBar" Margin="-7,0,0,0" Width="3" Height="18" CornerRadius="2" Background="{ThemeResource Blue}" HorizontalAlignment="Left" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" Spacing="11" Margin="2,0,0,0" VerticalAlignment="Center">
+              <FontIcon Glyph="" FontSize="16" />
+              <TextBlock x:Name="OptionsLabel" Text="设置" FontSize="14" Foreground="{ThemeResource Ink}" />
+            </StackPanel>
+            <TextBlock x:Name="OptionsKey" Text="Ctrl+," HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}" />
+          </Grid>
+        </Button>
+        <Grid>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0" Spacing="7">
+            <Border x:Name="Dot" Background="{ThemeResource Muted}" Width="7" Height="7" CornerRadius="4" />
+            <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" Text="连接中…" FontSize="12" MaxWidth="160" TextWrapping="Wrap" MaxLines="3" Foreground="{ThemeResource Sub}" />
+          </StackPanel>
+          <Button x:Name="Refresh" HorizontalAlignment="Right" Style="{StaticResource IconButton}">
+            <FontIcon Glyph="" FontSize="14" />
+          </Button>
+        </Grid>
+      </StackPanel>
+    </Grid>
+    <Border x:Name="NavShade" Grid.Column="1" Canvas.ZIndex="1" Background="#440F1022" Visibility="Collapsed"/>
+    <Border x:Name="WorkspaceFrame" Grid.Column="1" Background="{ThemeResource Surface}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="52" />
+          <RowDefinition />
+        </Grid.RowDefinitions>
+        <Grid Padding="12,0" ColumnSpacing="6">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="Sidebar" Style="{StaticResource IconButton}" ToolTipService.ToolTip="项目导航" AutomationProperties.Name="项目导航">
+              <PathIcon Width="20" Height="16" Data="F0 M0,2 Q0,0 2,0 H18 Q20,0 20,2 V14 Q20,16 18,16 H2 Q0,16 0,14 Z M1.6,2.5 Q1.6,1.5 2.6,1.5 H6 V14.5 H2.6 Q1.6,14.5 1.6,13.5 Z M7.5,1.5 H17.5 Q18.5,1.5 18.5,2.5 V13.5 Q18.5,14.5 17.5,14.5 H7.5 Z"/>
+            </Button>
+            <Button x:Name="GoBack" Style="{StaticResource IconButton}" ToolTipService.ToolTip="后退" AutomationProperties.Name="后退">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+            <Button x:Name="GoForward" Style="{StaticResource IconButton}" ToolTipService.ToolTip="前进" AutomationProperties.Name="前进">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+          </StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+            <TextBlock x:Name="Title" AutomationProperties.HeadingLevel="Level1" Text="新建会话" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" />
+            <TextBlock x:Name="Branch" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" FontSize="11" Foreground="{ThemeResource Muted}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="1">
+            <Border x:Name="ModeBadge" VerticalAlignment="Center" Background="{ThemeResource Box}" CornerRadius="12" Padding="9,4" Margin="0,0,8,0"><TextBlock x:Name="Mode" FontSize="12" Foreground="{ThemeResource AccentInk}" /></Border>
+            <Button x:Name="Split" Style="{StaticResource IconButton}" ToolTipService.ToolTip="并排" AutomationProperties.Name="并排">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+            <Button x:Name="Console" Style="{StaticResource IconButton}" ToolTipService.ToolTip="终端" AutomationProperties.Name="终端">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+            <Button x:Name="More" Style="{StaticResource IconButton}">
+              <FontIcon Glyph="&#xE712;" FontSize="16" />
+            </Button>
+            <Button x:Name="Inspector" Style="{StaticResource IconButton}" ToolTipService.ToolTip="详情栏" AutomationProperties.Name="详情栏">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+            <Button x:Name="Language" Style="{StaticResource QuietButton}" />
+            <Button x:Name="Theme" Style="{StaticResource IconButton}" ToolTipService.ToolTip="外观" AutomationProperties.Name="外观">
+              <FontIcon Glyph="" FontSize="15" />
+            </Button>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" x:Name="MainPanel" Padding="22,4,22,16" RowSpacing="9">
+          <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid x:Name="Stream">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition />
+              <ColumnDefinition x:Name="OtherColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer x:Name="Flow" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="ThreadBody" MaxWidth="800" Padding="5,8,14,14" Spacing="14">
+                <Button x:Name="Earlier" Style="{StaticResource QuietButton}" HorizontalAlignment="Center" Visibility="Collapsed" Content="加载更早的消息" />
+                <StackPanel x:Name="Turns" Spacing="24" />
+                <StackPanel x:Name="Decision" Visibility="Collapsed" Padding="16,14" CornerRadius="12" Background="{ThemeResource Box}" BorderBrush="{ThemeResource Orange}" BorderThickness="3,0,0,0" Spacing="10">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xEA18;" FontSize="17" Foreground="{ThemeResource Orange}"/>
+                    <TextBlock x:Name="ApprovalLabel" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" FontSize="16" />
+                  </StackPanel>
+                  <TextBlock x:Name="ApprovalSource" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  <Border CornerRadius="8" Background="{ThemeResource Surface}" Padding="12"><TextBlock x:Name="Summary" LineHeight="22" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" /></Border>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="Allow" Style="{StaticResource PrimaryButton}" />
+                    <Button x:Name="Deny" Style="{StaticResource PanelButton}" />
+                  </StackPanel>
+                </StackPanel>
+                <Grid x:Name="NoticePanel" Visibility="Collapsed" Background="{ThemeResource Box}" Padding="12,7" CornerRadius="10" ColumnSpacing="10">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <FontIcon Glyph="&#xE946;" FontSize="16" Foreground="{ThemeResource AccentInk}" />
+                  <TextBlock Grid.Column="1" x:Name="Notice" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" FontSize="13" />
+                  <Button Grid.Column="2" x:Name="ReviewLimit" Style="{StaticResource QuietButton}" Foreground="{ThemeResource AccentInk}" />
+                </Grid>
+              </StackPanel>
+            </ScrollViewer>
+            <Button x:Name="Latest" Style="{StaticResource PanelButton}" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="16" Margin="0,0,0,5" Visibility="Collapsed" Content="↓  回到最新" />
+            <ScrollViewer Grid.Column="1" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,0,0" Padding="14">
+              <TextBlock x:Name="OtherLog" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource Sub}" />
+            </ScrollViewer>
+          </Grid>
+          <Grid Grid.RowSpan="2" x:Name="ComposeArea" VerticalAlignment="Center" MaxWidth="740">
+            <StackPanel Spacing="12">
+              <StackPanel x:Name="Welcome" Spacing="12" Margin="0,0,0,14">
+                <Viewbox x:Name="Flight" Width="354" Height="126" IsHitTestVisible="False">
+                  <Canvas Width="360" Height="128">
+                    <!-- A folded skyline and a single flight path. -->
+                    <Ellipse Canvas.Left="223" Canvas.Top="43" Width="55" Height="55">
+                      <Ellipse.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                          <GradientStop Color="#FFB36D" Offset="0"/>
+                          <GradientStop Color="#FFF0C3" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Ellipse.Fill>
+                    </Ellipse>
+                    <Path Fill="#A5A3FB" Opacity="0.34" Data="M20,106 L95,75 121,94 151,81 209,111 259,73 349,109 290,109 220,118 112,116 Z"/>
+                    <Path Fill="#AFA9FD" Data="M9,111 L69,88 89,95 134,67 210,115 154,120 80,113 Z"/>
+                    <Path Fill="#8176F0" Data="M69,88 L112,104 81,101 Z M134,67 L210,115 149,104 Z"/>
+                    <Path Fill="#D2D1FF" Data="M96,91 L134,67 117,91 120,84 Z"/>
+                    <Path Fill="#C1BCFF" Data="M171,114 L234,79 251,87 282,69 352,111 270,114 213,120 Z"/>
+                    <Path Fill="#9186F7" Data="M234,79 L271,96 257,106 Z M282,69 L352,111 303,105 Z"/>
+                    <Path Fill="#8274ED" Data="M55,111 L126,95 188,116 228,107 275,91 324,111 264,119 154,123 Z"/>
+                    <Path Fill="#5342CF" Data="M126,95 L188,116 136,111 Z M275,91 L324,111 284,107 Z"/>
+                    <Path Fill="#7761E2" Data="M111,120 L155,107 195,114 233,107 274,115 187,124 Z"/>
+                    <Path Fill="#5342CF" Data="M155,107 L195,114 187,124 Z M233,107 L274,115 250,116 Z"/>
+                    <Path Stroke="#A49AF3" StrokeThickness="1.7" StrokeDashArray="2.8,3.2" StrokeDashCap="Round" Data="M31,85 C55,83 98,58 90,44 C75,20 60,87 114,57 Q142,42 165,51"/>
+                    <Path Fill="#FFE097" Data="M133,13 Q134,21 141,22 Q134,23 133,31 Q132,23 125,22 Q132,21 133,13 Z"/>
+                    <Path Fill="#9482F9" Data="M270,22 Q271,30 278,31 Q271,32 270,40 Q269,32 262,31 Q269,30 270,22 Z"/>
+                    <Path Stroke="#A79EF5" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M46,36 L57,36 M96,74 L108,74 M291,57 L331,57 M306,51 L318,51"/>
+                    <Ellipse Canvas.Left="110" Canvas.Top="40" Width="4" Height="4" Fill="#A4A1FA"/>
+                    <Ellipse Canvas.Left="230" Canvas.Top="15" Width="3.8" Height="3.8" Fill="#FFB673"/>
+                    <Path Fill="#998BFC" Data="M140,40 L219,9 169,53 Z"/>
+                    <Path Fill="#3E2AA0" Data="M169,53 L219,9 168,76 Z"/>
+                    <Path Fill="#B5ABFC" Data="M168,76 L178,55 194,61 Z"/>
+                    <Path Data="M219,9 L206,82 175,55 Z">
+                      <Path.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                          <GradientStop Color="#9C8AFF" Offset="0"/>
+                          <GradientStop Color="#4623DF" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Path.Fill>
+                    </Path>
+                  </Canvas>
+                </Viewbox>
+                <TextBlock x:Name="Prompt" AutomationProperties.HeadingLevel="Level1" FontSize="30" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" />
+                <TextBlock x:Name="Guide" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource Sub}" />
+              </StackPanel>
+              <Grid Translation="0,0,12" CornerRadius="20">
+                <Grid.Shadow><ThemeShadow/></Grid.Shadow>
+                <Border x:Name="Composer" CornerRadius="20" BorderThickness="1" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}">
+                  <StackPanel>
+                    <TextBox x:Name="Goal" Background="Transparent" BorderThickness="0" CornerRadius="19" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="142" Padding="19,17,19,12" FontSize="16">
+                      <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                      </TextBox.Resources>
+                    </TextBox>
+                    <TextBlock x:Name="SubmitHelp" Visibility="Collapsed" Foreground="{ThemeResource Muted}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DraftSize" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" HorizontalAlignment="Right" Margin="16,0,18,5" FontSize="12" Foreground="{ThemeResource Muted}"/>
+                    <Grid Margin="16,0,12,10" Padding="0,9,0,0" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                      </Grid.ColumnDefinitions>
+                      <Grid ColumnSpacing="6" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Path Width="17" Height="16" Stroke="{ThemeResource Sub}" StrokeThickness="1.35" StrokeLineJoin="Round" Data="M1,4 Q1,2 3,2 L6,2 8,4 14,4 Q16,4 16,6 L16,12 Q16,14 14,14 L3,14 Q1,14 1,12 Z M1,6.5 H16"/>
+                        <Button x:Name="Choose" Grid.Column="1" Style="{StaticResource QuietButton}" Padding="3,0" MinHeight="26"/>
+                        <TextBlock x:Name="Location" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Grid.Column="2" x:Name="BaseInfo" Spacing="6" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                          <Border Width="1" Height="14" Background="{ThemeResource Line}" Margin="0,0,7,0"/>
+                          <Path Stroke="{ThemeResource Muted}" StrokeThickness="1.25" VerticalAlignment="Center" Data="M3,4 L3,10 M10,4 Q10,7 3,8 M1,2 A2,2 0 1 0 5,2 A2,2 0 1 0 1,2 M8,2 A2,2 0 1 0 12,2 A2,2 0 1 0 8,2 M1,12 A2,2 0 1 0 5,12 A2,2 0 1 0 1,12"/>
+                          <TextBlock x:Name="BaseName" Foreground="{ThemeResource Muted}" MaxWidth="135" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                        </StackPanel>
+                      </Grid>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Path Stroke="{ThemeResource Blue}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="17" Height="18" Data="M9,1 L2,10 H8 L7,17 15,7 H9 Z"/>
+                        <TextBlock x:Name="CurrentAgent" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="Agent" MinWidth="99" MaxWidth="140" CornerRadius="8" Background="Transparent" BorderThickness="0" Padding="0,5,24,5" FontSize="13"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                        <Button x:Name="Stop" Style="{StaticResource PanelButton}" CornerRadius="19" Height="38" Foreground="{ThemeResource Bad}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE71A;" FontSize="12"/><TextBlock x:Name="StopLabel"/></StackPanel></Button>
+                        <Button x:Name="Start" Style="{StaticResource PrimaryButton}" Width="38" Height="38" Padding="0" CornerRadius="19"><FontIcon Glyph="&#xE74A;" FontSize="17"/></Button>
+                        <Button x:Name="Send" Style="{StaticResource PrimaryButton}" Width="38" Height="38" Padding="0" CornerRadius="19"><FontIcon Glyph="&#xE74A;" FontSize="17"/></Button>
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="ComposerFocus" IsHitTestVisible="False" Visibility="Collapsed" BorderBrush="{ThemeResource Blue}" BorderThickness="1.5" CornerRadius="20" Opacity="0.72"/>
+              </Grid>
+              <Grid x:Name="Ideas" Margin="0,9,0,0" ColumnSpacing="10">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button x:Name="IdeaExplain" VerticalAlignment="Stretch" Grid.Column="0" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="10,10" Background="{ThemeResource Box}">
+                  <Grid ColumnSpacing="9">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8F1;" FontSize="16" Foreground="{ThemeResource Blue}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                      <TextBlock x:Name="IdeaExplainLabel" Text="读懂项目" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource Ink}"/>
+                      <TextBlock x:Name="IdeaExplainHint" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource Muted}"/>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <Button x:Name="IdeaTest" VerticalAlignment="Stretch" Grid.Column="1" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="10,10" Background="{ThemeResource Box}">
+                  <Grid ColumnSpacing="9">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE9D5;" FontSize="16" Foreground="{ThemeResource Good}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                      <TextBlock x:Name="IdeaTestLabel" Text="补充测试" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource Ink}"/>
+                      <TextBlock x:Name="IdeaTestHint" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource Muted}"/>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <Button x:Name="IdeaDoc" VerticalAlignment="Stretch" Grid.Column="2" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="10,10" Background="{ThemeResource Box}">
+                  <Grid ColumnSpacing="9">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE70F;" FontSize="16" Foreground="{ThemeResource Orange}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                      <TextBlock x:Name="IdeaDocLabel" Text="起草文档" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource Ink}"/>
+                      <TextBlock x:Name="IdeaDocHint" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource Muted}"/>
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </Grid>
+              <TextBlock x:Name="Hint" FontSize="12" Margin="0,4,0,0" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+        <Border x:Name="ActiveBrush" Background="{ThemeResource Tint}" Visibility="Collapsed" />
+        <TextBlock x:Name="WritingInk" Visibility="Collapsed" Foreground="{ThemeResource Orange}"/>
+        <TextBlock x:Name="BlueBrush" Foreground="{ThemeResource Blue}" Visibility="Collapsed" />
+        <ScrollViewer x:Name="OverviewView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
+          <StackPanel Spacing="22">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="OverviewTitle" AutomationProperties.HeadingLevel="Level1" Text="总览" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="OverviewIntro" Text="查看所有项目的进展，优先处理需要你确认的事项。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <Button x:Name="CreateTask" Style="{StaticResource PrimaryButton}" Content="＋  新建会话" />
+              </Grid>
+            </Grid>
+            <Grid x:Name="Stats" ColumnSpacing="14">
+              <Button x:Name="Stat0" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="14" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="17,14">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="PendingCount" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Metric0" Foreground="{ThemeResource Ink}" FontSize="29" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border Grid.Column="1" Width="38" Height="38" CornerRadius="12" Background="#21F6953B">
+                    <FontIcon Glyph="&#xE715;" FontSize="18" Foreground="{ThemeResource Orange}"/>
+                  </Border>
+                </Grid>
+              </Button>
+              <Button x:Name="Stat1" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="14" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="17,14">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="RunningCount" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Metric1" Foreground="{ThemeResource Ink}" FontSize="29" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border Grid.Column="1" Width="38" Height="38" CornerRadius="12" Background="{ThemeResource Tint}">
+                    <FontIcon Glyph="&#xE768;" FontSize="18" Foreground="{ThemeResource Blue}"/>
+                  </Border>
+                </Grid>
+              </Button>
+              <Button x:Name="Stat2" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="14" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="17,14">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="DoneCount" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Metric2" Foreground="{ThemeResource Ink}" FontSize="29" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border Grid.Column="1" Width="38" Height="38" CornerRadius="12" Background="#2023B985">
+                    <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource Good}"/>
+                  </Border>
+                </Grid>
+              </Button>
+              <Button x:Name="Stat3" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="14" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="17,14">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="ArchiveCount" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Metric3" Foreground="{ThemeResource Ink}" FontSize="29" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border Grid.Column="1" Width="38" Height="38" CornerRadius="12" Background="{ThemeResource Box}">
+                    <FontIcon Glyph="&#xE7B8;" FontSize="18" Foreground="{ThemeResource Sub}"/>
+                  </Border>
+                </Grid>
+              </Button>
+            </Grid>
+            <Grid x:Name="Filters" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel HorizontalAlignment="Left" Orientation="Horizontal" Padding="3" Background="{ThemeResource Box}" CornerRadius="10" VerticalAlignment="Center" Spacing="2">
+                  <Button x:Name="AllTasks" Style="{StaticResource QuietButton}" Content="全部" MinWidth="62" />
+                  <Button x:Name="Pending" Style="{StaticResource QuietButton}" Content="待处理" MinWidth="62" />
+                  <Button x:Name="ActiveFilter" Style="{StaticResource QuietButton}" Content="进行中" MinWidth="62" />
+                  <Button x:Name="Finished" Style="{StaticResource QuietButton}" Content="已处理" MinWidth="62" />
+                  <Button x:Name="Archived" Style="{StaticResource QuietButton}" Content="归档" MinWidth="62" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <StackPanel HorizontalAlignment="Left" Orientation="Horizontal" Padding="3" Background="{ThemeResource Box}" CornerRadius="10" VerticalAlignment="Center" Spacing="2">
+                  <Button x:Name="Rows" Style="{StaticResource QuietButton}" Content="列表" MinWidth="62" />
+                  <Button x:Name="Board" Style="{StaticResource QuietButton}" Content="看板" MinWidth="62" />
+                </StackPanel>
+              </Grid>
+            </Grid>
+            <StackPanel x:Name="OverviewRows" Spacing="2" />
+            <Grid ColumnSpacing="14" x:Name="Kanban">
+              <StackPanel x:Name="Column0" CornerRadius="14" Padding="12" Spacing="12" Background="{ThemeResource Box}">
+                <Grid Margin="4,3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Height="8" Width="8" Fill="{ThemeResource Orange}"/>
+                    <TextBlock x:Name="LanePending" Foreground="{ThemeResource Ink}" FontSize="15" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border CornerRadius="7" Background="{ThemeResource Surface}" Padding="7,2" HorizontalAlignment="Right">
+                    <TextBlock x:Name="LaneCount0" Foreground="{ThemeResource Sub}" FontSize="12"/>
+                  </Border>
+                </Grid>
+                <StackPanel x:Name="Lane0" Spacing="8"/>
+              </StackPanel>
+              <StackPanel x:Name="Column1" CornerRadius="14" Padding="12" Spacing="12" Background="{ThemeResource Box}">
+                <Grid Margin="4,3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Height="8" Width="8" Fill="{ThemeResource Blue}"/>
+                    <TextBlock x:Name="LaneActive" Foreground="{ThemeResource Ink}" FontSize="15" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border CornerRadius="7" Background="{ThemeResource Surface}" Padding="7,2" HorizontalAlignment="Right">
+                    <TextBlock x:Name="LaneCount1" Foreground="{ThemeResource Sub}" FontSize="12"/>
+                  </Border>
+                </Grid>
+                <StackPanel x:Name="Lane1" Spacing="8"/>
+              </StackPanel>
+              <StackPanel x:Name="Column2" CornerRadius="14" Padding="12" Spacing="12" Background="{ThemeResource Box}">
+                <Grid Margin="4,3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Height="8" Width="8" Fill="{ThemeResource Good}"/>
+                    <TextBlock x:Name="LaneDone" Foreground="{ThemeResource Ink}" FontSize="15" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border CornerRadius="7" Background="{ThemeResource Surface}" Padding="7,2" HorizontalAlignment="Right">
+                    <TextBlock x:Name="LaneCount2" Foreground="{ThemeResource Sub}" FontSize="12"/>
+                  </Border>
+                </Grid>
+                <StackPanel x:Name="Lane2" Spacing="8"/>
+              </StackPanel>
+              <StackPanel x:Name="Column3" CornerRadius="14" Padding="12" Spacing="12" Background="{ThemeResource Box}">
+                <Grid Margin="4,3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Height="8" Width="8" Fill="{ThemeResource Muted}"/>
+                    <TextBlock x:Name="LaneArchived" Foreground="{ThemeResource Ink}" FontSize="15" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <Border CornerRadius="7" Background="{ThemeResource Surface}" Padding="7,2" HorizontalAlignment="Right">
+                    <TextBlock x:Name="LaneCount3" Foreground="{ThemeResource Sub}" FontSize="12"/>
+                  </Border>
+                </Grid>
+                <StackPanel x:Name="Lane3" Spacing="8"/>
+              </StackPanel>
+            </Grid>
+            <StackPanel x:Name="OverviewEmpty" Padding="20,30" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="16" Spacing="9">
+              <Viewbox Width="148" Height="84" IsHitTestVisible="False">
+                <Canvas Width="148" Height="84">
+                  <Ellipse Width="114" Height="9" Canvas.Left="17" Canvas.Top="71" Fill="#228B7AE7"/>
+                  <Path Fill="#9F93F8" Data="M23,50 L34,28 H114 L125,50 V65 Q125,73 118,73 H30 Q23,73 23,65 Z"/>
+                  <Rectangle Canvas.Left="49" Canvas.Top="8" Width="58" Height="54" RadiusX="6" RadiusY="6" Fill="#CFCAFF"><Rectangle.RenderTransform><RotateTransform Angle="10" CenterX="29" CenterY="27"/></Rectangle.RenderTransform></Rectangle>
+                  <Rectangle Canvas.Left="40" Canvas.Top="15" Width="63" Height="46" RadiusX="5" RadiusY="5" Fill="#F5F3FF" Stroke="#C8BFFF"/>
+                  <Path Stroke="#7661DB" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M50,26 H71 M50,35 H93 M50,43 H82"/>
+                  <Path Fill="#6953DD" Data="M23,50 H55 Q58,50 61,56 H87 Q90,50 93,50 H125 V66 Q125,73 118,73 H30 Q23,73 23,66 Z"/>
+                  <Path Fill="#FFBC63" Data="M23,9 Q24,18 32,19 Q24,20 23,29 Q22,20 14,19 Q22,18 23,9 Z"/>
+                  <Path Fill="#AD9FFF" Data="M125,11 Q126,17 131,18 Q126,19 125,25 Q124,19 119,18 Q124,17 125,11 Z"/>
+                </Canvas>
+              </Viewbox>
+              <TextBlock x:Name="OverviewEmptyTitle" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+              <TextBlock x:Name="EmptyHint" Foreground="{ThemeResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
+              <Button x:Name="EmptyAction" Style="{StaticResource QuietButton}" Foreground="{ThemeResource AccentInk}" HorizontalAlignment="Center" Background="{ThemeResource Tint}" Margin="0,5,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="ArtifactsView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
+          <StackPanel Spacing="22">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="ArtifactsTitle" AutomationProperties.HeadingLevel="Level1" Text="产物" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="ArtifactsIntro" Text="选择一种格式开始起草，也可以回到已有任务查看文件。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <Button x:Name="ImportFile" Style="{StaticResource PanelButton}" Content="导入文件…" />
+              </Grid>
+            </Grid>
+            <StackPanel Spacing="14">
+              <Grid x:Name="ArtTop" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                  <Button x:Name="ArtDocument" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#336CE3" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="DocTitle" Text="文档" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="DocHint" Text="说明、规范与笔记" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#20397DEB" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="24" Width="37" Height="6" RadiusX="2" RadiusY="2" Fill="#336CE3" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="40" Width="93" Height="3" RadiusX="2" RadiusY="2" Fill="#D4DDEF" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="49" Width="103" Height="3" RadiusX="2" RadiusY="2" Fill="#D4DDEF" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="58" Width="79" Height="3" RadiusX="2" RadiusY="2" Fill="#D4DDEF" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="67" Width="96" Height="3" RadiusX="2" RadiusY="2" Fill="#D4DDEF" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="76" Width="63" Height="3" RadiusX="2" RadiusY="2" Fill="#D4DDEF" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="1">
+                  <Button x:Name="ArtSlides" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#D85D2C" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="SlidesTitle" Text="幻灯片" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="SlidesHint" Text="演示与项目汇报" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#20FA773F" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="#D85D2C" />
+                            <Rectangle Canvas.Left="42" Canvas.Top="26" Width="48" Height="4" RadiusX="2" RadiusY="2" Fill="White" />
+                            <Rectangle Canvas.Left="43" Canvas.Top="68" Width="16" Height="16" RadiusX="2" RadiusY="2" Fill="#9FFFFFFF" />
+                            <Rectangle Canvas.Left="66" Canvas.Top="56" Width="16" Height="28" RadiusX="2" RadiusY="2" Fill="#9FFFFFFF" />
+                            <Rectangle Canvas.Left="89" Canvas.Top="60" Width="16" Height="24" RadiusX="2" RadiusY="2" Fill="#9FFFFFFF" />
+                            <Rectangle Canvas.Left="112" Canvas.Top="42" Width="16" Height="42" RadiusX="2" RadiusY="2" Fill="#9FFFFFFF" />
+                            <Rectangle Canvas.Left="135" Canvas.Top="36" Width="16" Height="48" RadiusX="2" RadiusY="2" Fill="White" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="2">
+                  <Button x:Name="ArtSheet" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#00866B" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="SheetTitle" Text="表格" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="SheetHint" Text="数据与公式" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#2018BB87" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="21" Width="122" Height="13" RadiusX="2" RadiusY="2" Fill="#00866B" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="37" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#B4E6D8" />
+                            <Rectangle Canvas.Left="70" Canvas.Top="37" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="101" Canvas.Top="37" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="132" Canvas.Top="37" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="47" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#B4E6D8" />
+                            <Rectangle Canvas.Left="70" Canvas.Top="47" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="101" Canvas.Top="47" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="132" Canvas.Top="47" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="57" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#B4E6D8" />
+                            <Rectangle Canvas.Left="70" Canvas.Top="57" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="101" Canvas.Top="57" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="132" Canvas.Top="57" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="67" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#B4E6D8" />
+                            <Rectangle Canvas.Left="70" Canvas.Top="67" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="101" Canvas.Top="67" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="132" Canvas.Top="67" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="39" Canvas.Top="77" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#B4E6D8" />
+                            <Rectangle Canvas.Left="70" Canvas.Top="77" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="101" Canvas.Top="77" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                            <Rectangle Canvas.Left="132" Canvas.Top="77" Width="29" Height="8" RadiusX="2" RadiusY="2" Fill="#E6F4EF" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Grid>
+              <Grid x:Name="ArtBottom" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                  <Button x:Name="ArtSite" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#09799A" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="SiteTitle" Text="网页" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="SiteHint" Text="交互原型与页面" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#2030B6ED" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Rectangle Canvas.Left="40" Canvas.Top="20" Width="18" Height="4" RadiusX="2" RadiusY="2" Fill="#09799A" />
+                            <Rectangle Canvas.Left="64" Canvas.Top="20" Width="48" Height="4" RadiusX="2" RadiusY="2" Fill="#DDE3E9" />
+                            <Rectangle Canvas.Left="40" Canvas.Top="32" Width="120" Height="30" RadiusX="2" RadiusY="2" Fill="#C8ECF8" />
+                            <Rectangle Canvas.Left="40" Canvas.Top="67" Width="37" Height="18" RadiusX="2" RadiusY="2" Fill="#E4EDF3" />
+                            <Rectangle Canvas.Left="81" Canvas.Top="67" Width="37" Height="18" RadiusX="2" RadiusY="2" Fill="#E4EDF3" />
+                            <Rectangle Canvas.Left="122" Canvas.Top="67" Width="37" Height="18" RadiusX="2" RadiusY="2" Fill="#E4EDF3" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="1">
+                  <Button x:Name="ArtCanvas" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#7856C9" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="CanvasTitle" Text="画布" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="CanvasHint" Text="架构与流程图" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#208764ED" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Path Stroke="#7856C9" StrokeThickness="2" Data="M 62 54 H 99 V 32 H 132 M 99 54 V 76 H 132" />
+                            <Rectangle Canvas.Left="41" Canvas.Top="44" Width="39" Height="20" RadiusX="5" RadiusY="5" Fill="#7856C9" />
+                            <Rectangle Canvas.Left="119" Canvas.Top="22" Width="40" Height="20" RadiusX="5" RadiusY="5" Fill="#BCACF2" />
+                            <Rectangle Canvas.Left="119" Canvas.Top="66" Width="40" Height="20" RadiusX="5" RadiusY="5" Fill="#D8CFFB" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="2">
+                  <Button x:Name="ArtCode" Style="{StaticResource QuietButton}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10" CornerRadius="16" BorderBrush="{ThemeResource Line}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <StackPanel Orientation="Horizontal" Margin="6,4,0,0" Spacing="10">
+                        <FontIcon Foreground="#425AA2" Glyph="" FontSize="16" />
+                        <TextBlock x:Name="CodeTitle" Text="代码" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="CodeHint" Text="实现与单元测试" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="5,0,0,4" />
+                      <Border Background="#20708DC9" CornerRadius="10" Padding="0,4">
+                        <Viewbox Height="97" Stretch="Uniform">
+                          <Canvas Width="200" Height="108">
+                            <Rectangle Canvas.Left="30" Canvas.Top="17" Width="140" Height="84" RadiusX="7" RadiusY="7" Fill="#1834497B"/>
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="White" />
+                            <Rectangle Canvas.Left="30" Canvas.Top="12" Width="140" Height="84" RadiusX="6" RadiusY="6" Fill="#253450" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="24" Width="45" Height="4" RadiusX="2" RadiusY="2" Fill="#A395FF" />
+                            <Rectangle Canvas.Left="56" Canvas.Top="34" Width="80" Height="4" RadiusX="2" RadiusY="2" Fill="#85E1D0" />
+                            <Rectangle Canvas.Left="68" Canvas.Top="44" Width="65" Height="4" RadiusX="2" RadiusY="2" Fill="#F3C682" />
+                            <Rectangle Canvas.Left="68" Canvas.Top="54" Width="32" Height="4" RadiusX="2" RadiusY="2" Fill="#A395FF" />
+                            <Rectangle Canvas.Left="56" Canvas.Top="64" Width="85" Height="4" RadiusX="2" RadiusY="2" Fill="#85E1D0" />
+                            <Rectangle Canvas.Left="56" Canvas.Top="74" Width="54" Height="4" RadiusX="2" RadiusY="2" Fill="#F3C682" />
+                            <Rectangle Canvas.Left="44" Canvas.Top="84" Width="25" Height="4" RadiusX="2" RadiusY="2" Fill="#A395FF" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Grid>
+            </StackPanel>
+            <Grid ColumnSpacing="6" x:Name="FilesHeader">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="RecentTitle" Foreground="{ThemeResource Ink}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
+                <Button x:Name="FilesAll" Style="{StaticResource QuietButton}"/>
+                <Button x:Name="FilesChanges" Style="{StaticResource QuietButton}"/>
+                <Button x:Name="FilesLocal" Style="{StaticResource QuietButton}"/>
+              </StackPanel>
+            </Grid>
+            <StackPanel x:Name="RecentFiles" Spacing="0" Margin="0,-10,0,0"/>
+            <StackPanel x:Name="NoFiles" Padding="14,18" CornerRadius="12" Background="{ThemeResource Box}" Spacing="5">
+              <FontIcon Glyph="&#xE8B7;" FontSize="20" Foreground="{ThemeResource Blue}"/>
+              <TextBlock x:Name="NoFilesText" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" FontSize="13" TextAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="ScheduleView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
+          <StackPanel Spacing="22">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="ScheduleTitle" AutomationProperties.HeadingLevel="Level1" Text="定时任务" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="ScheduleIntro" Text="草稿保存在本机，按本地时间预览，不会自动运行。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <Button x:Name="AddPlan" Style="{StaticResource PrimaryButton}" Content="＋  新建计划" />
+              </Grid>
+            </Grid>
+            <TextBlock x:Name="DraftNotice" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="14" TextWrapping="Wrap" />
+            <Button x:Name="EmptyPlan" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="22,20" Background="{ThemeResource Box}" CornerRadius="16">
+              <Grid ColumnSpacing="20">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Viewbox Width="92" Height="82">
+                  <Canvas Width="92" Height="82">
+                    <Path Fill="#DDD7FF" Data="M12,16 L64,4 Q70,3 72,10 L84,57 Q86,65 79,67 L25,78 Q18,78 16,72 L5,25 Q3,18 12,16 Z"/>
+                    <Rectangle Canvas.Left="11" Canvas.Top="14" Width="67" Height="57" RadiusX="9" RadiusY="9" Fill="#FFFFFF" Stroke="#BAB0FB"/>
+                    <Path Fill="#7157E8" Data="M11,32 V23 Q11,14 20,14 H69 Q78,14 78,23 V32 Z"/>
+                    <Path Stroke="#423196" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M27,9 V20 M61,9 V20"/>
+                    <Path Stroke="#C1B6F9" StrokeThickness="5" StrokeDashArray="1.25,1" Data="M22,42 H69 M22,52 H69 M22,62 H52"/>
+                    <Ellipse Canvas.Left="54" Canvas.Top="44" Width="34" Height="34" Fill="#FFBB68"/>
+                    <Path Stroke="#664329" StrokeThickness="3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M71,51 V61 L78,65"/>
+                  </Canvas>
+                </Viewbox>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                  <TextBlock x:Name="EmptyPlanLabel" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="EmptyPlanHint" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                </StackPanel>
+                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="14"/>
+              </Grid>
+            </Button>
+            <StackPanel x:Name="WeekPreview" Spacing="12">
+              <Grid>
+                <TextBlock x:Name="WeekHeading" Foreground="{ThemeResource Ink}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button x:Name="WeekReset" Style="{StaticResource QuietButton}" Foreground="{ThemeResource AccentInk}" HorizontalAlignment="Right"/>
+              </Grid>
+              <Grid x:Name="WeekDays" ColumnSpacing="6">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button x:Name="WeekDay0" Grid.Column="0" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName0" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount0" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay1" Grid.Column="1" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName1" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount1" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay2" Grid.Column="2" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName2" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount2" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay3" Grid.Column="3" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName3" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount3" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay4" Grid.Column="4" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName4" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount4" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay5" Grid.Column="5" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName5" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount5" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="WeekDay6" Grid.Column="6" Style="{StaticResource PanelButton}" Padding="1,9" HorizontalAlignment="Stretch" CornerRadius="11">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="WeekName6" FontSize="13" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="WeekCount6" FontWeight="SemiBold" FontSize="18" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+            <StackPanel x:Name="PlanList" Spacing="10" />
+            <StackPanel Background="{ThemeResource Box}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="16" Padding="20" Spacing="10" x:Name="PlanEditor" Visibility="Collapsed">
+              <StackPanel Spacing="10">
+                <TextBlock x:Name="EditorTitle" Text="编辑计划" Foreground="{ThemeResource Ink}" FontSize="20" TextWrapping="Wrap" FontWeight="SemiBold" />
+                <Grid x:Name="PlanFields" ColumnSpacing="12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid Grid.Column="0">
+                    <TextBox x:Name="PlanName" Header="名称" MaxLength="60" />
+                  </Grid>
+                  <Grid Grid.Column="1">
+                    <ComboBox x:Name="Frequency" Header="重复" SelectedIndex="0" HorizontalAlignment="Stretch">
+                      <ComboBoxItem x:Name="Freq0" Content="每天" />
+                      <ComboBoxItem x:Name="Freq1" Content="工作日" />
+                      <ComboBoxItem x:Name="Freq2" Content="每周一" />
+                      <ComboBoxItem x:Name="Freq3" Content="每周五" />
+                    </ComboBox>
+                  </Grid>
+                  <Grid Grid.Column="2">
+                    <TextBox x:Name="PlanTime" Header="本地时间" PlaceholderText="09:00" MaxLength="5" />
+                  </Grid>
+                </Grid>
+                <TextBox x:Name="PlanGoal" Header="任务内容" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="82" MaxHeight="150" />
+                <TextBlock x:Name="PlanError" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="13" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Button x:Name="SavePlan" KeyboardAcceleratorPlacementMode="Hidden" ToolTipService.ToolTip="Ctrl+S" Style="{StaticResource PrimaryButton}" Content="保存草稿" />
+                  <Button x:Name="CancelPlan" Style="{StaticResource QuietButton}" Content="取消" />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="ExamplesTitle" Text="从示例开始" Foreground="{ThemeResource Ink}" FontSize="18" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <StackPanel x:Name="PlanExamples" Spacing="12">
+              <Grid x:Name="PlanTop" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                  <Button x:Name="Preset0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#20ED952E">
+                          <FontIcon Glyph="&#xE706;" FontSize="17" Foreground="{ThemeResource Orange}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle0" VerticalAlignment="Center" Text="早间简报" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal0" Text="整理近期提交，列出需要关注的变更。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime0" Text="工作日 09:00" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="1">
+                  <Button x:Name="Preset1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#208256EA">
+                          <FontIcon Glyph="&#xE708;" FontSize="17" Foreground="{ThemeResource Blue}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle1" VerticalAlignment="Center" Text="夜间测试" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal1" Text="汇总测试结果，解释失败原因。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime1" Text="每天 02:00" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="2">
+                  <Button x:Name="Preset2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#202FB387">
+                          <FontIcon Glyph="&#xE7B8;" FontSize="17" Foreground="{ThemeResource Good}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle2" VerticalAlignment="Center" Text="依赖检查" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal2" Text="列出项目依赖及可升级的版本。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime2" Text="每周一 08:30" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Grid>
+              <Grid x:Name="PlanBottom" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                  <Button x:Name="Preset3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#207462DA">
+                          <FontIcon Glyph="&#xE8AB;" FontSize="17" Foreground="{ThemeResource Blue}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle3" VerticalAlignment="Center" Text="更新日志" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal3" Text="根据本周提交编写发布说明。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime3" Text="每周五 17:00" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="1">
+                  <Button x:Name="Preset4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#20F68541">
+                          <FontIcon Glyph="&#xE8A5;" FontSize="17" Foreground="{ThemeResource Orange}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle4" VerticalAlignment="Center" Text="文档巡检" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal4" Text="找出过时的链接和示例。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime4" Text="每天 14:00" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <Grid Grid.Column="2">
+                  <Button x:Name="Preset5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource QuietButton}" BorderBrush="{ThemeResource Line}" Padding="16" VerticalAlignment="Stretch" CornerRadius="14">
+                    <StackPanel Spacing="10">
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="32" Height="32" CornerRadius="10" Background="#2006AA8F">
+                          <FontIcon Glyph="&#xE787;" FontSize="17" Foreground="{ThemeResource Good}" />
+                        </Border>
+                        <TextBlock x:Name="PresetTitle5" VerticalAlignment="Center" Text="每周回顾" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock x:Name="PresetGoal5" Text="整理本周已交付事项和遗留问题。" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" MinHeight="34" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE823;" FontSize="12" Foreground="{ThemeResource Muted}" />
+                        <TextBlock x:Name="PresetTime5" Text="每周五 18:00" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="MarketView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
+          <StackPanel Spacing="22">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="MarketTitle" AutomationProperties.HeadingLevel="Level1" Text="市场" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="MarketIntro" Text="预览模板并填入新会话。点星标即可收藏到本机。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1"></Grid>
+            </Grid>
+            <TextBlock x:Name="SavedNotice" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="14" TextWrapping="Wrap" />
+            <Grid x:Name="Categories" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Orientation="Horizontal" Padding="3" Background="{ThemeResource Box}" CornerRadius="10" VerticalAlignment="Center" Spacing="2">
+                  <Button x:Name="Discover" Style="{StaticResource QuietButton}" Content="发现" MinWidth="62" />
+                  <Button x:Name="Dev" Style="{StaticResource QuietButton}" Content="开发" MinWidth="62" />
+                  <Button x:Name="Design" Style="{StaticResource QuietButton}" Content="设计" MinWidth="62" />
+                  <Button x:Name="Writing" Style="{StaticResource QuietButton}" Content="文档" MinWidth="62" />
+                  <Button x:Name="Saved" Style="{StaticResource QuietButton}" Content="收藏" MinWidth="62" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <Grid x:Name="SearchTemplates" HorizontalAlignment="Right" Width="265" VerticalAlignment="Center">
+                  <TextBox x:Name="MarketSearch" PlaceholderText="搜索模板" Padding="35,7,8,7" CornerRadius="10" BorderBrush="{ThemeResource Line}" Background="{ThemeResource Box}" />
+                  <FontIcon Glyph="&#xE721;" FontSize="14" HorizontalAlignment="Left" Margin="12,0" Foreground="{ThemeResource Muted}" IsHitTestVisible="False"/>
+                </Grid>
+              </Grid>
+            </Grid>
+            <StackPanel x:Name="MarketDetail" Visibility="Collapsed" Background="{ThemeResource Box}" BorderThickness="3,0,0,0" BorderBrush="{ThemeResource Blue}" CornerRadius="12" Padding="18,14" Spacing="10">
+              <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="ItemTitle" Foreground="{ThemeResource Ink}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="CloseTemplate" Grid.Column="1" Style="{StaticResource IconButton}"><FontIcon Glyph="&#xE711;" FontSize="13"/></Button>
+              </Grid>
+              <TextBlock x:Name="ItemDescription" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+              <Border Padding="14" Background="{ThemeResource Surface}" CornerRadius="10">
+                <TextBlock x:Name="ItemPrompt" FontSize="15" Foreground="{ThemeResource Ink}" IsTextSelectionEnabled="True" TextWrapping="Wrap" LineHeight="23"/>
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="ApplyTemplate" Style="{StaticResource PrimaryButton}"/>
+                <Button x:Name="Favorite" Style="{StaticResource PanelButton}"/>
+              </StackPanel>
+            </StackPanel>
+            <Grid>
+              <TextBlock x:Name="ResultsTitle" FontSize="17" Foreground="{ThemeResource Ink}" FontWeight="SemiBold"/>
+              <TextBlock x:Name="SavedCount" Foreground="{ThemeResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="13"/>
+            </Grid>
+            <StackPanel x:Name="MarketList" Spacing="10" Margin="0,-8,0,0"/>
+            <StackPanel x:Name="NoTemplates" Visibility="Collapsed" Padding="20,34" Background="{ThemeResource Box}" CornerRadius="16" Spacing="12">
+              <FontIcon x:Name="BlankSymbol" Glyph="&#xE721;" Foreground="{ThemeResource Blue}" FontSize="26"/>
+              <TextBlock x:Name="BlankTitle" Foreground="{ThemeResource Ink}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center"/>
+              <Button x:Name="ResetMarket" Style="{StaticResource QuietButton}" Foreground="{ThemeResource AccentInk}" HorizontalAlignment="Center" Background="{ThemeResource Tint}"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="UsageView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
+          <StackPanel Spacing="22">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="UsageTitle" AutomationProperties.HeadingLevel="Level1" Text="用量" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="UsageNote" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <Button x:Name="ExportUsage" Style="{StaticResource PanelButton}" Content="导出 CSV" />
+              </Grid>
+            </Grid>
+            <Grid x:Name="Period" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel Orientation="Horizontal" Padding="3" Background="{ThemeResource Box}" CornerRadius="10" VerticalAlignment="Center" Spacing="2">
+                  <Button x:Name="Day" Style="{StaticResource QuietButton}" Content="今天" MinWidth="62" />
+                  <Button x:Name="Week" Style="{StaticResource QuietButton}" Content="7 天" MinWidth="62" />
+                  <Button x:Name="Month" Style="{StaticResource QuietButton}" Content="30 天" MinWidth="62" />
+                  <Button x:Name="Quarter" Style="{StaticResource QuietButton}" Content="90 天" MinWidth="62" />
+                  <Button x:Name="Year" Style="{StaticResource QuietButton}" Content="1 年" MinWidth="62" />
+                  <Button x:Name="AnyTime" Style="{StaticResource QuietButton}" Content="全部" MinWidth="62" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <ComboBox x:Name="Scope" MinWidth="146" HorizontalAlignment="Right" SelectedIndex="0" VerticalAlignment="Center">
+                  <ComboBoxItem x:Name="AllSessions" Content="所有会话" />
+                  <ComboBoxItem x:Name="ThisSession" Content="当前会话" />
+                </ComboBox>
+              </Grid>
+            </Grid>
+            <Grid x:Name="Totals" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock Text="Token" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" />
+                  <TextBlock x:Name="Total0" Foreground="{ThemeResource Blue}" FontSize="22" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="Sub0" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock x:Name="RunsTitle" Text="运行次数" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" />
+                  <TextBlock x:Name="Total1" Foreground="{ThemeResource Ink}" FontSize="22" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="Sub1" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="2">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock x:Name="CostTitle" Text="已知费用（USD）" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" />
+                  <TextBlock x:Name="Total2" Foreground="{ThemeResource Ink}" FontSize="22" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="Sub2" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="3">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock x:Name="CacheTitle" Text="缓存读取" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" />
+                  <TextBlock x:Name="Total3" Foreground="{ThemeResource Ink}" FontSize="22" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock x:Name="Sub3" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+            </Grid>
+            <Grid x:Name="Charts" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.6*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid Grid.Column="0">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock x:Name="ChartTitle" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <Grid>
+                    <StackPanel VerticalAlignment="Stretch" Spacing="45" Padding="0,10,0,0" IsHitTestVisible="False">
+                      <Border Height="1" Background="{ThemeResource Line}" Opacity="0.6" />
+                      <Border Height="1" Background="{ThemeResource Line}" Opacity="0.6" />
+                      <Border Height="1" Background="{ThemeResource Line}" Opacity="0.6" />
+                    </StackPanel>
+                  <Grid x:Name="Bars" Height="146" Padding="0,10,0,0" ColumnSpacing="3" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource Line}" />
+                  </Grid>
+                  <Grid x:Name="Axis" ColumnSpacing="3" />
+                  <TextBlock x:Name="Timeline" Foreground="{ThemeResource Muted}" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Grid.Column="1">
+                <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18" Spacing="8">
+                  <TextBlock x:Name="BreakdownTitle" Text="用量分布" Foreground="{ThemeResource Ink}" FontSize="16" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <StackPanel Orientation="Horizontal" Padding="3" Background="{ThemeResource Box}" CornerRadius="10" VerticalAlignment="Center" Spacing="2">
+                    <Button x:Name="ByAgent" Style="{StaticResource QuietButton}" Content="Agent" MinWidth="62" />
+                    <Button x:Name="ByModel" Style="{StaticResource QuietButton}" Content="模型" MinWidth="62" />
+                    <Button x:Name="ByProject" Style="{StaticResource QuietButton}" Content="项目" MinWidth="62" />
+                  </StackPanel>
+                  <StackPanel Spacing="8" x:Name="Shares" />
+                </StackPanel>
+              </Grid>
+            </Grid>
+            <TextBlock x:Name="UsageRowsTitle" Text="运行明细" Foreground="{ThemeResource Ink}" FontSize="18" TextWrapping="Wrap" FontWeight="SemiBold" />
+            <StackPanel x:Name="UsageRows" Spacing="6" />
+          </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="Settings" Grid.Row="1" Visibility="Collapsed" Padding="26,16,26,30" Background="{ThemeResource Surface}">
+          <StackPanel Spacing="22">
+            <Grid>
+              <TextBlock x:Name="SettingsHeading" AutomationProperties.HeadingLevel="Level1" Foreground="{ThemeResource Ink}" FontSize="28" FontWeight="SemiBold"/>
+              <Button x:Name="Done" Style="{StaticResource PanelButton}" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <FontIcon Glyph="&#xE72B;" FontSize="12"/>
+                  <TextBlock x:Name="DoneLabel"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="3" CornerRadius="11" Background="{ThemeResource Box}" HorizontalAlignment="Left" Padding="4">
+              <Button x:Name="Pref0" Style="{StaticResource QuietButton}" Padding="10,8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon x:Name="PrefIcon0" Glyph="&#xE713;" FontSize="15"/>
+                  <TextBlock x:Name="Pref0Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="Pref1" Style="{StaticResource QuietButton}" Padding="10,8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon x:Name="PrefIcon1" Glyph="&#xE8B7;" FontSize="15"/>
+                  <TextBlock x:Name="Pref1Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="Pref2" Style="{StaticResource QuietButton}" Padding="10,8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon x:Name="PrefIcon2" Glyph="&#xE950;" FontSize="15"/>
+                  <TextBlock x:Name="Pref2Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="Pref3" Style="{StaticResource QuietButton}" Padding="10,8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon x:Name="PrefIcon3" Glyph="&#xE9D5;" FontSize="15"/>
+                  <TextBlock x:Name="Pref3Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <StackPanel x:Name="GeneralSection" Spacing="15">
+              <TextBlock x:Name="AppearanceTitle" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold"/>
+              <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button x:Name="SetLight" Grid.Column="0" Style="{StaticResource QuietButton}" BorderThickness="1.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="6">
+                  <StackPanel Spacing="9">
+                    <Grid Height="112" Background="White" CornerRadius="8" BorderBrush="#DAD9E2" BorderThickness="1">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="0.36*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel Background="#F4F4F7" Padding="7,12" Spacing="7">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                          <Ellipse Width="4" Height="4" Fill="#EF8577"/>
+                          <Ellipse Width="4" Height="4" Fill="#F7BB61"/>
+                          <Ellipse Width="4" Height="4" Fill="#63BD99"/>
+                        </StackPanel>
+                        <Border Height="6" Background="#684DE6" CornerRadius="3" Margin="0,5,0,0"/>
+                        <Border Height="4" Background="#DAD9E2" CornerRadius="2"/>
+                        <Border Height="4" Background="#DAD9E2" CornerRadius="2" Margin="0,0,6,0"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
+                        <Viewbox Width="22" Height="22">
+                          <Canvas Width="32" Height="32">
+                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
+                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
+                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
+                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
+                          </Canvas>
+                        </Viewbox>
+                        <Border Height="4" MaxWidth="46" Background="#DAD9E2" CornerRadius="2"/>
+                        <Border BorderThickness="1" BorderBrush="#DAD9E2" Height="29" CornerRadius="7" Padding="5">
+                          <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#684DE6"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,3">
+                      <FontIcon x:Name="SetLightTick" Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource AccentInk}"/>
+                      <TextBlock x:Name="SetLightLabel" FontSize="14"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SetDark" Grid.Column="1" Style="{StaticResource QuietButton}" BorderThickness="1.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="6">
+                  <StackPanel Spacing="9">
+                    <Grid Height="112" Background="#24242A" CornerRadius="8" BorderBrush="#585862" BorderThickness="1">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="0.36*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel Background="#1B1B21" Padding="7,12" Spacing="7">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                          <Ellipse Width="4" Height="4" Fill="#EF8577"/>
+                          <Ellipse Width="4" Height="4" Fill="#F7BB61"/>
+                          <Ellipse Width="4" Height="4" Fill="#63BD99"/>
+                        </StackPanel>
+                        <Border Height="6" Background="#B9A9FF" CornerRadius="3" Margin="0,5,0,0"/>
+                        <Border Height="4" Background="#474751" CornerRadius="2"/>
+                        <Border Height="4" Background="#474751" CornerRadius="2" Margin="0,0,6,0"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
+                        <Viewbox Width="22" Height="22">
+                          <Canvas Width="32" Height="32">
+                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
+                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
+                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
+                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
+                          </Canvas>
+                        </Viewbox>
+                        <Border Height="4" MaxWidth="46" Background="#585862" CornerRadius="2"/>
+                        <Border BorderThickness="1" BorderBrush="#585862" Height="29" CornerRadius="7" Padding="5">
+                          <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#B9A9FF"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,3">
+                      <FontIcon x:Name="SetDarkTick" Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource AccentInk}"/>
+                      <TextBlock x:Name="SetDarkLabel" FontSize="14"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SetSystem" Grid.Column="2" Style="{StaticResource QuietButton}" BorderThickness="1.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="6">
+                  <StackPanel Spacing="9">
+                    <Grid Height="112" Background="White" CornerRadius="8" BorderBrush="#DAD9E2" BorderThickness="1">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="0.36*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel Background="#1B1B21" Padding="7,12" Spacing="7">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                          <Ellipse Width="4" Height="4" Fill="#EF8577"/>
+                          <Ellipse Width="4" Height="4" Fill="#F7BB61"/>
+                          <Ellipse Width="4" Height="4" Fill="#63BD99"/>
+                        </StackPanel>
+                        <Border Height="6" Background="#684DE6" CornerRadius="3" Margin="0,5,0,0"/>
+                        <Border Height="4" Background="#474751" CornerRadius="2"/>
+                        <Border Height="4" Background="#474751" CornerRadius="2" Margin="0,0,6,0"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
+                        <Viewbox Width="22" Height="22">
+                          <Canvas Width="32" Height="32">
+                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
+                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
+                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
+                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
+                          </Canvas>
+                        </Viewbox>
+                        <Border Height="4" MaxWidth="46" Background="#DAD9E2" CornerRadius="2"/>
+                        <Border BorderThickness="1" BorderBrush="#DAD9E2" Height="29" CornerRadius="7" Padding="5">
+                          <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#684DE6"/>
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,3">
+                      <FontIcon x:Name="SetSystemTick" Glyph="&#xE73E;" FontSize="13" Foreground="{ThemeResource AccentInk}"/>
+                      <TextBlock x:Name="SetSystemLabel" FontSize="14"/>
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <StackPanel Spacing="12" Padding="16,12" CornerRadius="14" Background="{ThemeResource Box}">
+              <Grid Padding="0,0,0,12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <FontIcon Glyph="&#xE774;" FontSize="16" Foreground="{ThemeResource Sub}"/>
+                  <TextBlock x:Name="LangTitle" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Padding="3" Spacing="3" CornerRadius="9" Background="{ThemeResource Box}" HorizontalAlignment="Right">
+                  <Button x:Name="SetZh" Style="{StaticResource QuietButton}" Content="简体中文" MinWidth="84"/>
+                  <Button x:Name="SetLang" Style="{StaticResource QuietButton}" Content="English" MinWidth="84"/>
+                </StackPanel>
+              </Grid>
+              <Grid ColumnSpacing="12" Padding="0,0,0,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE943;" FontSize="16" Foreground="{ThemeResource Sub}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" x:Name="CodeFormat" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" FontSize="15" TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Padding="3" Spacing="3" CornerRadius="9" Background="{ThemeResource Box}">
+                  <Button x:Name="WrapOn" Style="{StaticResource QuietButton}" MinWidth="84"/>
+                  <Button x:Name="WrapOff" Style="{StaticResource QuietButton}" MinWidth="84"/>
+                </StackPanel>
+              </Grid>
+              <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="{ThemeResource Sub}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" x:Name="MotionTitle" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" FontSize="15" TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Padding="3" Spacing="3" CornerRadius="9" Background="{ThemeResource Box}">
+                  <Button x:Name="MotionSystem" Style="{StaticResource QuietButton}" MinWidth="84"/>
+                  <Button x:Name="MotionOff" Style="{StaticResource QuietButton}" MinWidth="84"/>
+                </StackPanel>
+              </Grid>
+              </StackPanel>
+              <TextBlock x:Name="ShortcutTitle" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" Margin="0,6,0,0"/>
+              <Grid x:Name="ShortcutGrid" ColumnSpacing="32">
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel0" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + N" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel1" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + K" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel2" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Enter" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel3" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + ," Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel4" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + B" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel5" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Alt + ← / →" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel6" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Enter" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel7" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + F6" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel8" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + S" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel9" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Esc" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel10" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="← / →" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+                <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="KeyLabel11" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Home" Style="{StaticResource KeyText}"/></Border>
+                </Grid>
+              </Grid>
+              <TextBlock x:Name="ShortcutNote" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Sub}"/>
+            </StackPanel>
+            <StackPanel x:Name="ProjectSection" Spacing="14" Margin="0,8,0,0">
+              <TextBlock x:Name="ProjectHeading" Text="项目与检查" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <Grid Padding="18,16" Background="{ThemeResource Box}" CornerRadius="14" ColumnSpacing="14">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Border Width="44" Height="44" Background="{ThemeResource Tint}" CornerRadius="12">
+                  <FontIcon Glyph="&#xE8B7;" FontSize="21" Foreground="{ThemeResource AccentInk}"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                  <TextBlock x:Name="ProjectInfo" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="ProjectPath" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="ProjectAdvice" Text="" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap" />
+              <StackPanel x:Name="DemoChecks" Spacing="12">
+                <TextBlock x:Name="DemoChecksTitle" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,3"/>
+                <Grid ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1" Padding="0,0,0,14">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="PricingCase" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <Border Grid.Column="1" Padding="12,7" CornerRadius="7" Background="{ThemeResource Box}">
+                    <TextBlock Text="node --test" FontFamily="Cascadia Mono, Consolas" FontSize="13" Foreground="{ThemeResource AccentInk}"/>
+                  </Border>
+                </Grid>
+                <Grid ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1" Padding="0,0,0,14">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="CopyCase" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <TextBlock Grid.Column="1" x:Name="ManualReview" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" Margin="12,7"/>
+                </Grid>
+              </StackPanel>
+            <Border x:Name="ProjectSettings" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0">
+              <StackPanel Spacing="12">
+                <TextBox x:Name="BaseRef" CornerRadius="8" Header="基准分支" Text="HEAD" />
+                <TextBlock x:Name="CheckHeading" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" Margin="0,8,0,0"/>
+                <StackPanel Spacing="4">
+                  <CheckBox x:Name="TestNode" Content="node --test" />
+                  <CheckBox x:Name="GitStatus" Content="git status --short" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            </StackPanel>
+            <StackPanel x:Name="ModelSection" Spacing="14" Margin="0,8,0,0">
+              <TextBlock x:Name="AgentsHeading" Text="本机 Agent" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <StackPanel x:Name="AgentCards" Spacing="10"/>
+              <Button x:Name="CLI" Content="选择 codex.exe 或 claude.exe" Style="{StaticResource PanelButton}" HorizontalAlignment="Left" />
+              <TextBlock x:Name="ModelAdvice" Text="" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap" />
+            <Border x:Name="ChannelSettings" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0">
+              <StackPanel Spacing="10">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="Claude" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="EditChannel" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
+                    <Button x:Name="NewChannel" Style="{StaticResource PanelButton}"/>
+                  </StackPanel>
+                </Grid>
+                <ComboBox x:Name="Channel" Header="新会话使用的渠道" CornerRadius="8" HorizontalAlignment="Stretch"/>
+                <StackPanel x:Name="ChannelEditor" Spacing="12" Padding="18,16" Background="{ThemeResource Box}" CornerRadius="12" Visibility="Collapsed">
+                  <TextBlock x:Name="ChannelTitle" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <Grid x:Name="ChannelFields" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition />
+                      <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ChannelName" MaxLength="100" CornerRadius="8" />
+                    <TextBox x:Name="Model" MaxLength="100" Grid.Column="1" CornerRadius="8" />
+                  </Grid>
+                  <TextBox x:Name="Endpoint" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com" IsSpellCheckEnabled="False"/>
+                  <TextBlock x:Name="EndpointIssue" Margin="0,-6,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                  <PasswordBox x:Name="Secret" Header="API Key" CornerRadius="8" PasswordRevealMode="Hidden" MaxLength="1280"/>
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE72E;" Foreground="{ThemeResource Sub}" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                    <TextBlock Grid.Column="1" x:Name="KeyPrivacy" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                  </Grid>
+                  <TextBlock x:Name="ChannelIssue" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button x:Name="CancelChannel" Style="{StaticResource QuietButton}"/>
+                    <Button x:Name="AddChannel" Style="{StaticResource PrimaryButton}"/>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+              </StackPanel>
+            </Border>
+            </StackPanel>
+            <StackPanel x:Name="TaskSection" Spacing="16">
+              <TextBlock x:Name="TaskHeading" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold"/>
+              <TextBlock x:Name="BudgetAdvice" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap"/>
+              <StackPanel x:Name="TaskPrefs" Spacing="20">
+                <Grid ColumnSpacing="12">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="TaskName" CornerRadius="8" Padding="12,8"/>
+                  <Button Grid.Column="1" x:Name="Rename" Style="{StaticResource PanelButton}" VerticalAlignment="Bottom" MinHeight="37"/>
+                </Grid>
+                <StackPanel Background="{ThemeResource Box}" CornerRadius="14" Padding="20,16" Spacing="12">
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SpendTitle" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="SpendPercent" Grid.Column="1" Foreground="{ThemeResource AccentInk}" HorizontalAlignment="Right" FontSize="14" FontWeight="SemiBold"/>
+                  </Grid>
+                  <TextBlock x:Name="SpendValue" FontSize="21" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <ProgressBar x:Name="SpendProgress" Minimum="0" Maximum="100" Foreground="{ThemeResource Blue}"/>
+                  <TextBlock x:Name="SpendLimit" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" FontSize="13"/>
+                </StackPanel>
+                <Grid x:Name="LimitFields" ColumnSpacing="18">
+                  <TextBox x:Name="Cap" CornerRadius="8" Padding="12,8"/>
+                  <TextBox x:Name="Seconds" CornerRadius="8" Padding="12,8"/>
+                </Grid>
+                <TextBox x:Name="Rates" CornerRadius="8" Padding="12,8"/>
+                <TextBlock x:Name="LimitNote" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="LimitFeedback" Visibility="Collapsed" FontSize="13" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
+                <Button x:Name="Budget" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Thumb x:Name="ResizePane" Grid.Column="2" Canvas.ZIndex="1" HorizontalAlignment="Left"
+           VerticalAlignment="Stretch" Width="12" Margin="-6,0,0,0" IsTabStop="True"
+           UseSystemFocusVisuals="True" FocusVisualPrimaryBrush="{ThemeResource AccentInk}">
+      <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+          <Grid Background="Transparent">
+            <Border Width="4" Height="42" CornerRadius="2" Background="{TemplateBinding Background}"/>
+          </Grid>
+        </ControlTemplate>
+      </Thumb.Template>
+    </Thumb>
+    <Border x:Name="RightPane" Grid.Column="2" Width="348" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,0,0" Background="{ThemeResource Surface}">
+      <Grid RowSpacing="14">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="52" />
+          <RowDefinition />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid Padding="9,0" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition />
+            <ColumnDefinition />
+            <ColumnDefinition />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="Checks" Grid.Column="0" Content="验收" Style="{StaticResource TabButton}" />
+          <Button x:Name="Diff" Grid.Column="1" Content="变更" Style="{StaticResource TabButton}" />
+          <Button x:Name="ShellTab" Grid.Column="2" Content="终端" Style="{StaticResource TabButton}" />
+          <Button x:Name="HidePane" Grid.Column="3" Content="收起" Style="{StaticResource TabButton}" />
+        </Grid>
+        <ScrollViewer x:Name="LogView" Grid.Row="1" Padding="16,0">
+          <StackPanel Spacing="14">
+            <Grid>
+              <TextBlock x:Name="PaneTitle" AutomationProperties.HeadingLevel="Level2" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}" />
+              <Button x:Name="DiffMode" HorizontalAlignment="Right" Style="{StaticResource PanelButton}" Visibility="Collapsed"/>
+            </Grid>
+            <TextBlock x:Name="PaneNote" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" />
+            <StackPanel x:Name="Evidence" Spacing="10" />
+            <StackPanel x:Name="DiffFiles" Spacing="9" Visibility="Collapsed"/>
+            <TextBlock x:Name="Details" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="13" LineHeight="21" Foreground="{ThemeResource Ink}" />
+          </StackPanel>
+        </ScrollViewer>
+        <Button x:Name="LogLatest" Grid.Row="1" Style="{StaticResource PanelButton}" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="16" Visibility="Collapsed" Margin="0,0,0,6" />
+        <StackPanel Grid.Row="2" Padding="15" Spacing="10">
+          <StackPanel x:Name="Shell" Visibility="Collapsed" Spacing="6">
+            <TextBox x:Name="Line" FontFamily="Cascadia Mono, Consolas" CornerRadius="8" Padding="10,9" PlaceholderText="cmd · 输入命令" />
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Button x:Name="Enter" Style="{StaticResource PrimaryButton}" />
+              <Button x:Name="Break" Content="Ctrl+C" Style="{StaticResource QuietButton}" />
+              <Button x:Name="EndShell" Style="{StaticResource QuietButton}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="ReviewActions" Spacing="8" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <Button x:Name="Auto" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" />
+            <Grid ColumnSpacing="6">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition />
+              </Grid.ColumnDefinitions>
+              <Button x:Name="Retry" Style="{StaticResource PanelButton}" HorizontalAlignment="Stretch" />
+              <Button x:Name="Export" Grid.Column="1" Style="{StaticResource PanelButton}" HorizontalAlignment="Stretch" />
+            </Grid>
+            <Button x:Name="Repair" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" />
+            <Button x:Name="Accept" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Grid>

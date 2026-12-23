@@ -1,0 +1,14 @@
+{
+  "name": "@agent-workspace/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "h3": "1.15.11",
+    "nitropack": "2.14.0"
+  }
+}

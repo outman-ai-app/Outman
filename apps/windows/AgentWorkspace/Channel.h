@@ -1,0 +1,66 @@
+#pragma once
+#include "CredentialStore.h"
+// Control messages arrive on the service's private stdout pipe. Only answer after
+// verifying the current task, run and provider against the authenticated API.
+inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersistent)
+{
+    init_apartment();
+    std::string pending;
+    char buf[2048];
+    DWORD n;
+    while (ReadFile(api->output.h, buf, sizeof(buf), &n, nullptr) && n)
+    {
+        pending.append(buf, n);
+        size_t end;
+        while ((end = pending.find('\n')) != pending.npos)
+        {
+            auto line = pending.substr(0, end);
+            pending.erase(0, end + 1);
+            try
+            {
+                auto req = JsonObject::Parse(to_hstring(line));
+                auto p = req.GetNamedObject(L"credential");
+                auto taskId = get(p, L"taskId");
+                auto runId = get(p, L"runId");
+                auto id = get(p, L"provider");
+                auto endpoint = get(p, L"base");
+                auto valid = [&]() {
+                    auto t = api->call(L"tasks/" + taskId).GetNamedObject(L"task");
+                    auto runs = t.GetNamedArray(L"runs");
+                    if (!runs.Size() || get(t, L"agent") != L"claude" || get(t, L"status") != L"running" ||
+                        get(runs.GetAt(runs.Size() - 1).GetObject(), L"id") != runId ||
+                        get(t, L"provider") != id ||
+                        t.GetNamedNumber(L"providerVersion") != p.GetNamedNumber(L"version"))
+                        return false;
+                    for (auto row : api->call(L"providers").GetNamedArray(L"providers"))
+                    {
+                        auto info = row.GetObject();
+                        if (get(info, L"id") == id && get(info, L"base") == endpoint &&
+                            info.GetNamedNumber(L"version") == p.GetNamedNumber(L"version"))
+                            return true;
+                    }
+                    return false;
+                };
+                wstring key;
+                if (valid() &&
+                    MessageBoxW(
+                        owner,
+                        (L"仅本次允许 Claude 使用该渠道的凭据？\n" + endpoint + L"\nTask: " + taskId).c_str(),
+                        L"Agent Workspace", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
+                    valid())
+                    key = CredentialStore::read(CredentialStore::target(p), allowPersistent);
+                JsonObject reply;
+                field(reply, L"id", get(req, L"id"));
+                field(reply, L"key", key);
+                auto data = to_string(reply.Stringify()) + "\n";
+                DWORD sent;
+                WriteFile(api->input.h, data.data(), (DWORD)data.size(), &sent, nullptr);
+                SecureZeroMemory(key.data(), key.size() * 2);
+                SecureZeroMemory(data.data(), data.size());
+            }
+            catch (...)
+            { /* No approval on malformed or stale control frames. */
+            }
+        }
+    }
+}

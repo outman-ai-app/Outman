@@ -1,0 +1,265 @@
+# Windows Alpha 进度
+
+## 2026-12-23 · M6 前端收尾
+
+**本轮 Windows Alpha 前端收尾清单完成 100%。** 启动修复、键盘与布局专项、Debug 完整 UI 回归、Release 打包和解压审计均已通过。该比例只针对本轮清单，不代表 22 项跨环境验收全部通过。
+
+本轮范围为 Windows Alpha 的页面与交互、启动修复、离线回归和本机打包。完整产品的 T01–T22 状态另见文末。可启动 [Windows x64 客户端](../dist/windows-x64/AgentWorkspace.exe)，或解压[免安装 Alpha 包](../dist/AgentWorkspace-windows-x64.zip)后启动。SHA-256 为 `28E19FE10D70797542E12F296090C74293973E3BFFC7E5D9A466C187E6C4FC5C`。
+
+- **启动修复**　早期入口缺失 9 个视图模块，仍引用旧界面的 Log 和 Archive。已重建与当前 XAML 配套的入口并恢复原生窗口、会话、渠道、连接和输入逻辑。此前将不同隔离目录的日志拼在一起，误把布局循环当作本次访问冲突的直接证据。新构建通过启动、重开和退出回归。
+- **防止回退**　构建前的 [界面检查](../scripts/check-workspace.ps1) 验证 10 个源文件中的直接引用及视图模块接入。用旧入口副本验证过拦截效果。动态控件仍用 UI Automation 验证。
+- **键盘与读屏标签**　输入框优先处理 Ctrl+Enter，Enter 单独换行。Ctrl+, 打开设置后聚焦当前选项卡，Tab 进入设置项，Esc 或返回按钮离开后恢复焦点。切换语言后同步更新搜索框的无障碍名称。详情栏支持拖动、方向键调宽、Home 复位和重开保留。
+- **验证**　`pnpm typecheck`、`pnpm test:contract`、`pnpm test:server`（16/16）、`pnpm build:windows`、`pnpm test:windows`、`pnpm package:windows`、Release 原生测试和 `pnpm audit:windows -- -ApprovalTimeout` 均通过。解压版执行完整界面测试，审批真实等待超时。另在 Debug 与发布目录执行 `-LayoutOnly -Chords`，发布目录另测 `-TrayOnly`。详见[审计记录](AUDIT.md)。
+
+- **独立复测**　`pnpm test:ui` 从头到尾通过。文件选择测试等待当前窗口的按钮可用，任务菜单在被系统收起时只重试打开，不重复执行归档或恢复。复核了 CSV 合计 850000 微美元及 Markdown 中的检查命令。
+
+### 本轮 Release 离线演示截图
+
+Windows 11 x64，168 DPI（175%），尺寸为有效像素。截图来自演示数据，未调用收费模型。
+
+| 窗口 | 检查内容 |
+| --- | --- |
+| 1440 × 810 | [新建会话](screenshots/layout-home.png)、输入和三个快捷入口 |
+| 1100 × 720 | [会话与检查](screenshots/layout-review.png)、[英文深色快捷键](screenshots/layout-shortcuts-en.png) |
+| 510 × 740 | [侧栏抽屉](screenshots/layout-drawer.png)、[中文快捷键](screenshots/layout-shortcuts.png)及详情栏焦点返回 |
+| 480 × 660 | [总览](screenshots/layout-narrow-Overview.png)、[收件箱](screenshots/layout-narrow-Inbox.png)、[产物](screenshots/layout-narrow-Artifacts.png)、[定时任务](screenshots/layout-narrow-Schedule.png)、[市场](screenshots/layout-narrow-Market.png)、[用量](screenshots/layout-narrow-Usage.png)、[设置](screenshots/layout-narrow-Options.png) |
+
+下一阶段建议在干净的 Windows 11 普通用户环境验证安装与启动，补测其他显示缩放、真实输入法候选、讲述人和通知区图标。真实模型联调需单独授权。以下按轮次保留历史记录，旧哈希和进度估算仅对应当时版本。
+
+## 上轮会话与检查记录
+
+- 调整用户消息宽度、修复轮次图标和代码块标题。标注语言和原始行数，自动换行不增加行数。查看某轮检查详情时按报告在检查列表中的位置定位，展开首个带输出的失败项。
+- 文件变更将路径和增删数分行显示，代码续行缩进。审批弹窗突出操作摘要，倒计时最后 20 秒变色，失效后禁用确认。默认操作仍是取消。
+- `pnpm build:windows` 与 `pnpm test:windows` 通过。175% 缩放下使用独立演示目录核对[失败检查](screenshots/run-failure.png)、[展开日志](screenshots/run-log.png)、[文件变更](screenshots/run-changes.png)、[修复复测](screenshots/run-repaired.png)、[英文深色](screenshots/run-dark.png)、[510 宽度](screenshots/run-slim.png)和[审批弹窗](screenshots/run-approval.png)。
+- [未签名 Windows x64 Alpha 测试包](../dist/AgentWorkspace-windows-x64.zip)通过 Release 原生测试和 `pnpm audit:windows` 解压回归。修复后回看首轮，失败日志展开，成功日志保持折叠。截图流程等待拒绝写入的任务结束后再关窗，复测正常退出。ZIP 的 SHA-256 为 `F8885B7F5DABE8C06F3A699288ADE8BEF26104DAA034C17D16B34BFCC13743AA`。
+- 新增 `pwsh -File scripts/test-ui.ps1 -Executable dist/windows-x64/AgentWorkspace.exe -TrayOnly`，单独验证待审批时关窗、通过托盘回调恢复、取消退出与确认退出。确认后专属服务退出，重开显示“已取消”，无待审批写入，工作目录无变更。尚未手动点击系统通知区图标。
+- 按页面与交互估算前端约 95%。下一步核对键盘焦点、快捷键和输入法候选期间的回车行为，继续补测其他 DPI 和讲述人。
+
+## 上轮新会话、设置与市场
+
+本轮在 175% 缩放下使用隔离演示窗口截取界面。中文浅色为 1270 × 780，英文深色为 1150 × 780，英文窄窗为 490 × 740。
+
+| 页面 | 中文浅色 | 英文深色 | 英文窄窗 | 已核对内容 |
+| --- | --- | --- | --- | --- |
+| 新会话 | [浅色](screenshots/home-refresh.png) | [深色](screenshots/home-night.png) | [窄窗](screenshots/home-narrow.png) | 输入区与操作区之间增加分隔线，三个快捷入口等宽等高。空间不足时隐藏说明。首次截图发现英文入口换行，缩短标签后重拍并确认。 |
+| 设置 | [浅色](screenshots/settings-refresh.png) | [深色](screenshots/settings-night.png) | [窄窗](screenshots/settings-narrow.png) | 语言、代码换行和动效分组显示，选中项加粗并用独立底色标明。 |
+| 市场 | [浅色](screenshots/market-refresh.png) | [深色](screenshots/market-night.png) | [窄窗](screenshots/market-narrow.png) | 按开发、设计、文档区分图标颜色。预览中的卡片有描边，收藏使用实心星标。 |
+
+- 首次解压回归在读取隔离数据库时遇到占用。渠道测试现等待专用服务退出并确认数据库存在，再扫描测试密钥。该项复测通过。
+- 调试版原生测试通过。按页面与交互估算，前端约 94%。下一步检查任务执行期间的消息、代码、审批和变更视图，继续补测键盘焦点与窄窗。其他 DPI、真实输入法、讲述人和托盘尚待核对。
+
+- 上轮[未签名 Windows Alpha 测试包](../dist/AgentWorkspace-windows-x64.zip)通过 Release 原生测试与 `pnpm audit:windows` 解压审计及完整界面回归。SHA-256 为 `CD6889C0466198F5D4149093ED621CED8F071072F05BE9C9A5D2C4A18C5442E3`。
+
+## 上轮定时草稿与模板收藏
+
+- 在 Windows 客户端按用户数据目录分别保存计划草稿和模板收藏。支持修改、删除、取消收藏与重启恢复。保存前先写入临时文件，写入失败保留原文件和编辑内容。两份文件独立读取，遇到未知格式会提示并保护原文件。
+- 计划编辑支持 Ctrl+S，模板搜索框支持向下聚焦、Enter 预览、Esc 收起。定时计划只保存草稿，不触发调度。计划内容是本地明文，收藏只保存模板标识。
+- `pnpm build:windows`、`pnpm test:windows` 和 `pwsh -File scripts/test-ui.ps1 -ListsOnly` 通过。T17 在 520 × 720 窗口中核对一周预览与收藏入口，跨重启读取中文、表情、多行内容和时间，验证锁定文件后的重试、移除、取消收藏、模板 Enter 与 Esc 以及未知版本保护。首次测试等待收起的侧栏状态超时，改为先展开侧栏再读取。
+- Release 原生测试及 `pnpm audit:windows` 通过。解压版完整界面回归包含本轮草稿、收藏和窄窗专项。当时的[免安装 Alpha 包](../dist/AgentWorkspace-windows-x64.zip)的 SHA-256 为 `5E41B7500B5BE1F6C07864340B968A953B52A6A44FF615E1C3F895E9203F5D34`。
+- 按页面与交互范围估算前端约 92%。下一步集中检查会话、设置和模板页的中英文窄窗布局、焦点和快捷键。Ctrl+S、真实输入法、其他 DPI、讲述人和托盘仍待实测。
+
+## 上轮渠道编辑与断线恢复
+
+- T08 在本机模式新增渠道、编辑、校验地址、更新密钥和取消编辑。断开时保留非敏感字段，清空密钥并提示重新输入。已绑定任务的配置由服务端保护，修改配置需另建渠道，单独更新密钥仍可用。
+- 已通过生产服务构建、类型检查、契约和 16 项服务端测试。Windows Debug 原生测试和独立渠道回归通过，包含重启后再次修改模型、保存并回读。渠道列表和请求使用不同字段表示同一个渠道，原生测试核对两者使用相同的凭据名称。
+- 隔离模式只读写进程内测试密钥，检查临时数据文件中没有样例密钥。常规模式优先使用 Windows 凭据管理器，写入失败会提示仅本次运行可用。更换版本只回收旧的内存副本，旧版系统凭据不会自动删除。
+- T16、T21 单独关闭隔离副本的事件流，客户端暂停发送。重连后同一服务进程继续工作，未发送的草稿保留，修复后只出现预期的两份检查证据。
+- T17 完整 `pnpm test:ui` 已通过，覆盖代码折叠、换行及动效偏好、最小化恢复、英文启动和模板预览。此前测试在搜索更新前可能点到旧卡片，已改为等待结果数与列表一致再检查预览正文。
+- 实机截图见 [保存反馈](screenshots/channel-saved.png) 和 [编辑渠道](screenshots/channel-edit.png)。
+
+- `pnpm package:windows`、Release 原生测试与 `pnpm audit:windows` 通过。解压版复测完整界面流程，扫描 201 个文件，核对 114 个已加载模块。上轮未签名 Windows x64 测试包的 SHA-256 为 `DD4E1F283ABCFABA12042BC92FF266F399B7360B9495A2D5C8167243B42E0AE6`。
+- 上轮按页面和交互估算前端进度约 90%。真实输入法、其他缩放比例、讲述人、托盘、真实模型和干净 Windows 环境仍待验证。
+
+## 上轮记录
+
+- 修正并清理启动诊断路径中的临时阶段标记，保留未处理异常日志。隔离演示启动和 `.tools/shot8.ps1` 全流程均以退出码 0 完成，未再次复现历史 `Microsoft.UI.Xaml.dll 0xc000027b` 崩溃。
+- 通过 `pnpm build:windows`、`pnpm typecheck`、`pnpm test:contract` 和 `pnpm test:server`。发布前的 `pnpm audit:windows` 通过，扫描 201 个文件，确认原生 WinUI、114 个模块、私有 Node、loopback 服务和 UI Automation 流程。
+- `pnpm package:windows` 已重新生成 [AgentWorkspace-windows-x64.zip](../dist/AgentWorkspace-windows-x64.zip)，SHA-256 为 `36A00ED0851781961F0BE573311302334FB9FE44172A092534CB093559C4CA71`。这是未签名免安装 Alpha 包。
+- 本轮修复渠道编辑表单的布局问题。渠道名和模型名原先没有列定义，现已明确分成两列，避免输入框叠加。重新编译、`pnpm test:windows`、`.tools/shot8.ps1`、`pnpm test:ui`、`pnpm package:windows` 和 `pnpm audit:windows` 均通过。发布审计仍扫描 201 个文件并验证 114 个已加载模块。
+- UI 自动化完整回归在发布审计中通过。修复窗口恢复和坐标重试后，独立直接运行 `pnpm test:ui` 也已完整通过。
+- 已增强 `scripts/test-ui.ps1` 的窗口恢复和坐标重试逻辑。随后单独运行 `pnpm test:ui` 完整通过，覆盖会话、设置、预算、审批、重连、文件选择和历史恢复。
+
+## 总结
+
+M1–M6 的 P0 代码路径已实现并完成离线回放、生产 Nitro、原生 Windows、UI Automation 和发布包审计。阶段状态仍按验收限制标记，不能把离线 fixture 结果当成真实供应商或干净系统验收。
+
+## M1 通过，边界限制保留
+
+- pnpm build:server、pnpm typecheck、pnpm test:contract、pnpm build:windows 和 pnpm test:windows 已通过，共享中文事件样例。
+- pnpm test:server 在临时中文空格路径验证真实 Git、SQLite、Nitro、进程和 SSE。T02 通过，两个分支与目录不同，主目录脏内容保持原样。
+- T03 服务端重启和 UIA 点击通过。T21 的无认证、过期、Origin、重放创建和其他回环边界已由回归覆盖。
+
+## M2 部分通过，真实收费联调未验证
+
+- T04 回放测试和本机 Codex CLI 0.171.0 initialize / initialized 握手通过，没有启动 thread 或产生费用。
+- T05 approval.server.test.mjs 通过跨任务、重复批准、拒绝不写文件、两并发和取消排队。approval-timeout.test.mjs 实际等待约 125 秒，审批过期、迟到放行和中断确认通过。
+- T06 Codex 真实文件创建、续聊和用量冒烟未执行。真实收费需要用户明确授权。
+
+## M3 部分通过，真实 Claude 未验证
+
+- T07 回放、并发、排队取消和原生 ConPTY 中文、任务目录、调整尺寸及测试中的 Ctrl+C 路径通过。完整 ANSI 颜色、IME 和全部交互终端体验仍未完成。
+- T08 两种协议和本地兼容端点密钥隔离回放通过。Claude CLI 未安装，真实渠道凭据链路未验证。并排目前是固定参考栏。
+
+## M4 部分通过
+
+- T09、T10、T11 合成金额、缓存、高水位、重放、新周期、80% 提醒、上限阻断和 1.02 完整记录通过。
+- T12 跨日/月、迟到账单、预算追加、时限和订阅无价格已测。多任务争用及中断后的迟到用量仍有限制。金额为软预算，缺价时拒绝金额限额。
+
+## M5 部分通过
+
+- T13 覆盖缺程序、超时、取消、非零、成功和未配置检查。
+- T14 未跟踪、未暂存、检查定义变化、过期、人工确认和 Markdown 导出通过。
+- T15 自动修复保留目标和初始报告，重复错误及超预算规则通过。真实迟到 Agent 事件未验证。全量服务端回归 14/14 通过。
+
+## M6 部分通过
+
+- 中英文切换、明暗主题、断线重连、关闭重开、费用、审批、人工验收和发布审计已由 UIA 与 audit:windows 验证。
+- audit:windows 最近一次扫描 201 个文件，确认原生窗口、私有 WinUI、108 个模块、私有 Node、loopback 和 401。包为未签名免安装 ZIP。
+- 未在干净第三方 Windows 用户、所有 DPI、Narrator、IME、真实 Claude、真实收费任务、VS F5、MSIX、代码签名和自动更新上验证。
+
+## M6 前端优先迭代 · 2026-12-22
+
+本轮以 Windows 原生客户端为主。主窗口默认浅色，支持深色和跟随系统。侧栏与历史导航可在页面和会话间切换，保留窗口内的输入草稿。下列截图来自 Release 离线演示，演示数据不代表真实模型调用。
+
+| 页面实测截图 | 交互与数据范围 |
+| --- | --- |
+| [新建会话](screenshots/session.png) | 选择项目、Agent、目标，快捷建议和模板填入输入框，等待用户发送。 |
+| [总览](screenshots/overview.png) | 从本机服务读取任务，支持列表、看板、状态筛选和回到具体会话。收件箱打开待处理视图。 |
+| [产物](screenshots/artifacts.png) | 六种起草模板、最近检查文件及任务变更。手选文件只在本次窗口引用路径。 |
+| [定时任务](screenshots/schedule.png) | 六种示例、名称和时间校验、编辑和移除。草稿保存到本机，不执行调度。 |
+| [市场](screenshots/market.png) | 八种本地模板、搜索、分类、详情、本机收藏及应用。未接入插件安装。 |
+| [用量](screenshots/usage.png) | 本机账本按本地日期和会话筛选，支持按 Agent、项目和模型查看分布、运行明细及 CSV 导出。 |
+
+- 本轮通过 pnpm typecheck、test:contract、test:server（14/14）、build:windows、test:windows、test:ui、package:windows 和 audit:windows。ZIP 的 SHA-256 为 `E8B5335E487920674EEF71F83360242C5E98CD829A43E233A450BC5F6EC5E653`。
+- 175% 缩放下实测 1360、820、640 和 510 宽度，覆盖窄窗菜单、计划表单、图表和单列产物。UIA 覆盖导航、预填、非法时间、搜索、收藏、文件变更、会话草稿、用量、人工验收和重连。CSV 保存对话框、文件选择和移除确认未做自动化验证。新增页面部分文案仍为中文。
+
+## M6 会话与设置迭代 · 2026-12-23
+
+以下截图取自本机 175% 缩放下的 Windows Release 离线演示。浅色窗口为 1360 × 810，深色窗口为 1100 × 790。
+
+| 页面实测截图 | 已验证的操作和显示 |
+| --- | --- |
+| [会话与检查](screenshots/conversation.png) | 分轮显示回复、返工、代码和本地时间，展开变更文件，跳转右栏查看检查和 Diff。 |
+| [深色会话](screenshots/conversation-dark.png) | 跟随最新消息时，缩小窗口后仍完整显示预算提示和任务设置入口。 |
+| [第三轮续聊](screenshots/followup.png) | 离线示例再次运行故意失败的计费检查。达到软预算后显示预算上限，重开保留三轮历史。 |
+| [通用设置](screenshots/settings.png) | 支持浅色、深色、跟随系统、语言切换和快捷键说明，另有项目、模型与渠道、当前任务分区。 |
+| [任务设置](screenshots/task-settings.png) | 从提示直达当前任务，查看预算和时限，返回会话保留五行草稿。 |
+
+服务端会话按任务和序号分页，每页最多 256 条事件。历史查询、审批关联和工具事件见 [接口契约](../contracts/v1/README.md)。客户端区分正文、命令输出与工具进度，支持加载早期消息、跳回最新消息。修复跨页打开收件箱时的崩溃、设置页按钮裁剪及预算中止误报为取消的问题。
+
+- pnpm typecheck、test:contract 和 test:server 通过。服务端 15/15，含 513 条事件跨页顺序、任务隔离、工具协议和预算状态。
+- pnpm build:windows、test:windows、test:ui、package:windows、audit:windows 通过。原生测试含多段与未闭合代码块解析，UI Automation 覆盖草稿、检查、历史恢复及服务重连。为保留用户剪贴板，仅验证复制按钮可用，未实际复制。
+- 本次历史构建的 SHA-256 为 `9E27788353647F6E4AD1B47090CD5B5FF644079C5F20FDF4CD086F0B99272A44`。打包遇到 Windows 清单写入错误 c101008d，加入有限重试后完成构建，解压审计通过。
+
+## M6 导航、菜单与偏好 · 2026-12-23
+
+- 统一侧栏选中态和演示标识。页面切换、侧栏展开使用 155 毫秒原生动画，遵循 Windows 动画设置。新增 Ctrl+B、Alt+←/→ 和 Esc 操作。会话工具栏的“…”及任务右键菜单提供重命名、设置、检查、变更、归档与恢复。
+- [设置](screenshots/settings.png)中的外观、语言及窗口状态保存在各自数据目录的 window.json。记录侧栏、常规尺寸和最大化状态，打开时按工作区尺寸限制并居中。已测试英文重开、系统主题与侧栏值写入、损坏文件回退。
+- 补充中英文资源，两套各 176 项。保留用户输入、任务名称及已创建草稿的语言。175% 缩放实机截图包括[移除草稿确认](screenshots/remove-plan.png)、[深色英文设置](screenshots/settings-en.png)、[英文市场](screenshots/market-en.png)、510 宽度的[总览](screenshots/overview-compact.png)与[用量](screenshots/usage-compact.png)。
+- pnpm build:windows、test:windows、test:ui、package:windows 和 audit:windows 均通过。Debug 和解压后的 Release 均验证菜单重命名入口、归档恢复、草稿取消及移除、中英文模板、系统文件选择与两种保存对话框。测试确认中文空格路径导入后仍可查看任务变更、CSV 合计为 850000 微美元、Markdown 有 node --test 记录。
+- 本轮历史 ZIP 的 SHA-256 为 `FCC5AAA72D803B17D71D77715544F62185C3A19608C1B9906632CBDD662A18F8`。
+- 本次未调用真实模型。快捷键组合、右键实际鼠标操作、跨屏最大化恢复和动画效果尚未逐项实测。部分异常提示仍为中文。定时草稿、市场收藏仍仅窗口内有效，未接入自动调度或插件安装。
+
+## M6 键盘、日志和断线恢复 · 2026-12-23
+
+- 搜索框支持方向键选择、Enter 打开、Esc 清空。会话快捷发送限定在输入框内，输入法组合和打开的弹窗优先处理按键。终端 Enter 提交命令，避免按住重复执行。修复市场筛选时原有模板按钮失效的问题。
+- [终端历史](screenshots/terminal-reading.png)每 60 毫秒合并界面更新。上翻后暂停跟随，点击“最新输出”返回底部。保留最近约 64,000 个 UTF-16 代码单元，截断避开代理对。会话按 90 毫秒合并事件刷新。[超长草稿](screenshots/message-limit.png)在发送前提示分段，保留全文。
+- [断线提示](screenshots/offline.png)在侧栏折叠时仍可操作，保留草稿和原布局，重连不自动重发或审批。服务仍在运行时尝试重新订阅，进程退出后再启动服务。宽度小于 740 时，[会话](screenshots/offline-narrow.png)与[详情](screenshots/offline-details.png)单栏切换。已在 175% 缩放、600 × 760 窗口验证返回时草稿保留。
+- 本轮 pnpm build:windows、test:windows、test:ui、package:windows、audit:windows 通过。原生测试覆盖一万次追加与字符边界。最终 ZIP 解压回归覆盖 140 行 ConPTY 输出、向上翻阅后追加与回到底部、160 行含中文与表情的续聊、超限草稿、搜索键盘操作、侧栏折叠时杀停测试服务、恢复及重开。本轮历史 ZIP 的 SHA-256 为 `669EA3D9CC32DBC17384196B1B3A04A38C74808B7B1F09DB5048A1E52F441C12`。
+- 未调用真实模型。本轮未单独模拟进程存活但 SSE 断开的路径及协议不兼容。组合快捷键和真实输入法候选仍需实机核验。终端保留有限历史，完整 ANSI 交互仍待补齐。
+
+## M6 原生界面、变更预览与工具审批 · 2026-12-23
+
+本轮在 Windows 11 的 175% 缩放下运行解压后的桌面端做回归，另用同版 Release 演示窗口更新 28 张截图。
+
+| 页面 | 变更及验证 |
+| --- | --- |
+| [新会话](screenshots/session.png) · [深色](screenshots/session-dark.png) · [小窗口](screenshots/session-compact.png) | 统一原生标题栏和侧栏，移除重复产品名，使用 XAML 绘制纸飞机。发送按钮改用上箭头，保留可访问名称。490 × 560 下收起插图，保留输入区和快捷提示。 |
+| [总览](screenshots/overview.png) · [产物](screenshots/artifacts.png) · [定时任务](screenshots/schedule.png) | 点击数量切换筛选，再次点击回到全部未归档任务。待审批项显示相关操作。看板按状态着色，产物保留分类型插图，计划示例显示周期与时间。 |
+| [市场](screenshots/market.png) · [窄窗英文](screenshots/market-compact.png) | 8 个模板按图标和说明排列，按内容宽度切换双列或单列。已回归筛选、收藏、搜索和预填。 |
+| [会话](screenshots/conversation.png) · [变更](screenshots/changes.png) · [终端](screenshots/terminal-reading.png) | 右栏区分检查、文件和终端。文件可展开或收起，显示增删、行号及原文。原生测试覆盖多段变更、空格路径、中文、删除、二进制后跟文本、文本中包含差异标记。 |
+| [工具审批](screenshots/approval.png) · [二次确认](screenshots/approval-confirm.png) · [写入结果](screenshots/approved.png) | 展示来源、分支和摘要。确认窗口默认取消，提交前重新核对连接、任务、运行、请求及有效时间，服务端照常校验版本。演示 B 取消后可再次审批，允许后看到 messages.md，拒绝时确认工作目录没有变更。 |
+
+- 预览最多显示 40 个文件、共 320 行、每文件 80 行。遇到超过 1600 个 UTF-16 代码单元的行会提示切换原文。服务端截断时会提示，计数只覆盖返回部分。未改动服务端文件过滤或快照计算。
+- 本轮 pnpm build:windows、test:windows、test:ui、typecheck、test:contract、test:server（15/15）、package:windows、audit:windows 通过。审计验证 201 个文件和 114 个加载模块。ZIP 的 SHA-256 为 `4EA3B339B6577645AF36B650CD4752A80D7A62469815F79442064837D19B3953`。
+- 本轮未进行收费模型调用，未单独复测 120 秒审批过期、跨屏标题栏拖动、高对比度或其他 DPI。定时任务仍是当前窗口的计划草稿，市场仍使用本地模板。T01–T22 按下表保留未验证项。
+
+## M6 会话排版、任务预算与确认弹窗 · 2026-12-23
+
+本轮继续使用 C++/WinRT、WinUI 3 和 XAML。任务费用读取共享接口 `GET /api/v1/usage?taskId=…` 返回的金额和未定价记录数，计费、预算阻断和审批判定仍由服务端负责。
+
+| 实机页面 | 交互与测试 |
+| --- | --- |
+| [浅色设置](screenshots/settings.png) · [深色英文](screenshots/settings-en.png) | 四个设置分区，三种外观预览，双语切换和键帽式快捷键。修复宽窗内容向右偏移的问题。设置和详情切换遵循系统动画偏好。中英文资源各 179 项，键名一致。 |
+| [会话](screenshots/conversation.png) · [深色会话](screenshots/conversation-dark.png) · [变更](screenshots/changes.png) | 消息支持标题、列表、引用、加粗及行内代码。可切换代码换行，按检查序号和时间查看日志。自动化已展开首轮日志并核对断言错误，返工后显示通过。 |
+| [当前任务](screenshots/task-settings.png) · [窄窗](screenshots/task-settings-compact.png) · [超限](screenshots/task-over-budget.png) | 预算和时限在窄窗纵排。演示首轮及返工合计 0.85 美元，续聊后累计 1.65 美元，1 美元软预算下显示 165%。调整为 2 美元、120 秒后显示 82%（取整），重开设置核对保存值。金额和时限非法时不可提交。 |
+| [审批确认](screenshots/approval-confirm.png) · [请求失效](screenshots/approval-expired.png) · [移除草稿](screenshots/remove-plan.png) | 审批倒计时每秒更新，默认取消。测试覆盖取消、允许、拒绝、过期和确认期间服务断开。过期和断线后确认按钮禁用，未写入文件。手动导入文件也使用原生对话框，验证了含中文及空格的完整路径。 |
+
+- pnpm build:windows、test:windows、test:ui、typecheck、test:contract、test:server（15/15）和 package:windows 通过。Debug 与 Release 原生测试覆盖 Markdown、金额换算、四项单价校验、Diff、中文终端与共享契约。未联网调用真实模型。
+- `pnpm audit:windows -ApprovalTimeout` 通过，解压后验证了 201 个文件、114 个已加载模块、独立的 120 秒超时和审批中断线恢复。ZIP 的 SHA-256 为 `9B07DF33A04365515E116DC12D632DA7F901A69BC56F3B4B7349B6B2DCA0F2F2`。
+- 文本只解析有限的 Markdown 语法。单个正文块超过 32000 个 UTF-16 代码单元或 384 个文本片段时回退为纯文本。HTML 和 URL 不执行。为保留剪贴板，未实际点击复制。演示不显示供应商单价输入框，单价解析由原生测试覆盖。
+- 实机缩放为 175%。请求失效截图取自 Debug，其余本节截图取自 Release 离线演示。其他 DPI、真实输入法、Narrator、干净系统和真实模型仍待验证。定时计划与市场收藏仍为窗口内数据。
+
+## M6 新会话、侧栏和输入体验 · 2026-12-23
+
+本轮维护 Windows 原生客户端，服务端接口和数据格式没有变更。实机截图使用 175% 缩放和隔离的离线演示数据。
+
+| 页面 | 变化和验证 |
+| --- | --- |
+| [新会话](screenshots/session.png) · [深色](screenshots/session-dark.png) · [英文](screenshots/session-en.png) | 原生 XAML 绘制纸飞机、山峰和日出。首页按正文可用高度缩小或收起插图。将项目、分支、Agent 和发送按钮放到同一行。窗口较窄时隐藏分支，任务页标题仍可查看分支。 |
+| [侧栏](screenshots/overview.png) · [任务历史](screenshots/conversation.png) | 新的线条图标和选中标记，向辅助技术提供当前页面信息。最近任务可折叠，搜索时展开，清空搜索恢复列表。折叠状态只在本次窗口有效。 |
+| [490 × 560](screenshots/session-compact.png) · [聚焦草稿](screenshots/session-draft.png) · [480 × 420 多行输入](screenshots/session-small.png) | 工具栏保留项目、Agent 和发送按钮。点击三个快捷提示依次追加文本。空白草稿禁用发送，长草稿显示长度。会话记录、错误提示和连接状态仍由原有服务及客户端逻辑处理。 |
+
+- 首次调试发现失焦回调将终端输入控件当作文字颜色来源，触发 WinUI 类型转换异常。改用独立的焦点边框后，自动化测试显式聚焦输入框、写入 16004 个 UTF-16 代码单元、验证计数和发送拦截，检查草稿完整保留。
+- 已通过 pnpm build:windows、test:windows、test:ui、typecheck、test:contract、test:server（15/15）和 package:windows。界面测试还覆盖任务搜索、键盘导航、系统文件选择、终端滚动、审批时断线和重连。
+- Release 原生测试和 `pnpm audit:windows` 通过。解压后复测 201 个文件和 114 个已加载模块，ZIP 的 SHA-256 为 `3B1BC83A525565B996451AE293BB41381DFB62676668D559FBEBFD1A5C1E0D0E`。
+- 没有调用收费模型。未复测 120 秒审批超时、其他 DPI、真实输入法、Narrator 和高对比度。本轮仅调整主界面与交互，定时任务和市场收藏仍是窗口内数据。
+
+## M6 总览、产物、定时任务和市场 · 2026-12-23
+
+| 页面与实机截图 | 本轮交互 |
+| --- | --- |
+| [总览](screenshots/overview.png) · [单列筛选](screenshots/overview-filter.png) · [空状态](screenshots/overview-empty.png) · [窄窗](screenshots/overview-compact.png) | 统计卡可切换筛选，列表和看板都能保留筛选条件。全部视图展示未归档任务，归档筛选有独立列。空状态可返回全部或新建会话。 |
+| [产物](screenshots/artifacts.png) · [任务变更](screenshots/artifacts-changes.png) · [文件定位](screenshots/artifacts-preview.png) · [窄窗](screenshots/artifacts-compact.png) | 六类格式配有原生 XAML 插图。按本机文件或任务变更筛选，文件名和 Git 状态分开显示。点击任务文件，若最新预览的前 40 项中有同名路径则展开该文件，否则显示首项。导入本机文件只记录路径。 |
+| [定时任务](screenshots/schedule.png) · [编辑](screenshots/schedule-editor.png) · [一周预览](screenshots/schedule-week.png) · [周日筛选](screenshots/schedule-filter.png) · [英文窄窗](screenshots/schedule-compact.png) · [移除确认](screenshots/remove-plan.png) | 每天、工作日、每周一和每周五四种周期按星期汇总。按本地时间排列，点日期筛选，再点取消。编辑期间隐藏示例，避免意外覆盖。 |
+| [市场](screenshots/market.png) · [模板预览](screenshots/market-detail.png) · [英文](screenshots/market-en.png) · [窄窗](screenshots/market-compact.png) | 可从卡片星标或详情收藏。搜索和分类联动，显示匹配和收藏数量。收藏页移除当前模板会关闭其预览，无结果时可清空搜索回到发现。应用模板只追加到草稿。 |
+
+- Debug 构建、原生测试、完整 UI 回归、TypeScript 类型检查、契约测试和服务端 15 项测试通过。补测看板筛选、文件来源隔离、第二个文件定位、无计划的周末、按日编辑、取消收藏和搜索重置。
+- 首次解压测试在清理文件选择器的后台任务时中断。改为先接收测试结果，再只清理仍登记的同一任务，保留对文件路径、内容和导出金额的检查。
+- Release 原生测试和解压版完整回归通过，扫描 201 个文件并核对 114 个模块。ZIP 的 SHA-256 为 `C4714C6BE8237F906C3E02F1CECCC209D647A27F7E0D740BAFB93A7450C554E7`。本次未重跑 120 秒审批超时用例。
+- 本轮按前端优先推进，没有调整服务端接口。计划草稿、市场收藏和导入路径只在当前窗口内保留，无自动调度和插件安装。没有调用收费模型。尚未覆盖全新 Windows 用户、其他 DPI、真实输入法和 Narrator。
+
+## T01–T22 状态
+
+| 编号 | 状态 | 证据或限制 |
+|---|---|---|
+| T01 | 部分通过 | 首次建库、重启保留、中文空格路径通过。缺 Git、缺 CLI、空仓库状态有服务端覆盖，尚未做干净用户 UI 验收。 |
+| T02 | 通过 | 两个 Worktree、分支和脏主目录保护由服务端测试覆盖。 |
+| T03 | 通过 | 真实子进程输出、失败检查、修复、通过、UIA 重开和两份证据通过。 |
+| T04 | 通过 | Codex 回放和本机 CLI initialize 握手通过，真实任务未收费冒烟。 |
+| T05 | 通过 | 跨任务、重复、拒绝、取消和 120 秒过期测试通过。解压版审批弹窗在过期及断线后均禁用确认，未写入文件。 |
+| T06 | 未验证 | 真实文件创建、续聊和用量冒烟未执行。Codex 需用户明确授权，Claude CLI 未安装。 |
+| T07 | 部分通过 | 并发协议、排队取消、中文 ConPTY、工作目录、尺寸和 Ctrl+C 路径通过，完整交互终端限制保留。 |
+| T08 | 部分通过 | 本地兼容端点、隔离渠道新增、断线编辑和重启后再次保存通过。系统凭据持久化与真实供应商链路未验证。 |
+| T09 | 通过 | 金额、缓存、未知价格、迟到账单和价格版本的合成测试通过。 |
+| T10 | 通过 | 累计高水位、重放、迟到和新周期测试通过。 |
+| T11 | 通过 | 80% 单次提醒、上限阻断和实际 1.02 完整保留通过。 |
+| T12 | 部分通过 | 跨日/月、追加、时限、订阅和迟到账单通过，多任务争用及中断后迟到用量仍有限制。 |
+| T13 | 通过 | 成功、非零、缺程序、超时、取消和未配置检查通过。 |
+| T14 | 通过 | 未跟踪、未暂存、检查定义变化、过期、人工确认和 Markdown 导出通过。 |
+| T15 | 部分通过 | 返工上限、同错和预算阻断通过，真实迟到 Agent 事件未验证。 |
+| T16 | 通过 | 服务强制结束后中断归档、重连、重开和历史保留通过。仅断开事件流后恢复草稿、原服务进程和两份检查证据已验证。 |
+| T17 | 部分通过 | 中英文、主题、导入导出、175% 四种宽度、长消息与终端滚动、方向键、Tab、Enter、Esc 和六种 Ctrl 组合键已验证。其余 DPI 的实机显示、Narrator、真实 IME 和长时间运行待测。 |
+| T18 | 未验证 | 已验证本机发布包，尚未在干净 Windows 11 用户环境独立启动。 |
+| T19 | 通过 | 依赖、模块、进程树、无跨端 UI 和服务退出审计通过。 |
+| T20 | 部分通过 | CLI 手选、服务崩溃、断线和回收通过，托盘回调、取消和确认退出已通过专项验证。通知区实际点击、Narrator 和拒绝真实凭据待测。 |
+| T21 | 通过 | 回环、认证、Host、Origin、端口重试、commandId 去重、SSE 游标和单独断流重连测试通过。 |
+| T22 | 部分通过 | 生产构建、契约、迁移、异常恢复、双项目和受限环境通过，干净用户和真实 CLI 前提未验证。 |
+
+## 下一项可执行工作
+
+1. 继续验证真实输入法候选、标题栏拖动和跨屏缩放。补测无定价任务修改单价和清空金额后仅保存时限。
+2. 用户明确授权后，用一次性临时 Git 仓库分别执行 Codex 和 Claude 真实冒烟，记录版本、认证类型和可观测用量，不保存聊天或密钥。
+3. 安装 Claude Code 后运行真实双 Agent 和自定义渠道测试，补齐 T06/T08。
+4. 在另一台干净 Windows 11 x64 普通用户环境验证 T18，并补做 DPI、Narrator、IME、通知区图标点击和完整 ConPTY 交互。
+5. 若要对外分发，再安排代码签名、MSIX 和更新机制。当前 ZIP 只适合本机 Alpha 验证。

@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2023","module":"ESNext","moduleResolution":"Bundler","allowImportingTsExtensions":true,"strict":true,"types":["node"],"skipLibCheck":true,"noEmit":true},"include":["packages/*/src/**/*.ts","apps/server/server/**/*.ts","apps/server/nuxt.config.ts"]}

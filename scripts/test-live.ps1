@@ -1,0 +1,193 @@
+# Local mode uses a disposable profile and process-only sample credentials.
+function Test-ChannelEditor {
+ Open-TestWindow -Local
+ Press-Control Options; Press-Control Pref2; Press-Control NewChannel
+ $null=Wait-Control ChannelName
+ Assert-WithinWindow AddChannel
+ $left=(Wait-Control ChannelName).Current.BoundingRectangle
+ $right=(Wait-Control Model).Current.BoundingRectangle
+ if($left.IntersectsWith($right)){throw 'Channel fields overlap'}
+ Press-Control AddChannel; Wait-Evidence '请填写渠道名称'
+ (Get-Field ChannelName).SetValue('本地开发')
+ Press-Control AddChannel; Wait-Evidence '请填写模型名称'
+ (Get-Field Model).SetValue('example-model')
+ (Get-Field Endpoint).SetValue('http://example.com')
+ Press-Control AddChannel; Wait-Evidence '请填写 HTTPS 地址'
+ Press-Control Language; Wait-Evidence 'Use HTTPS without credentials'
+ Press-Control Language
+ (Get-Field Endpoint).SetValue('http://127.0.0.1:8111/')
+ Press-Control AddChannel; Wait-Evidence '请填写 API 密钥'
+ $marker='sample-'+[guid]::NewGuid().ToString('N')
+ (Get-Field Secret).SetValue($marker)
+ Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
+ $null=Wait-Control '就绪' -ByName
+ Press-Control EditChannel
+ if((Get-Field Endpoint).Current.Value -ne 'http://127.0.0.1:8111'){throw 'Saved address was not normalized'}
+ (Get-Field Model).SetValue('edited-model')
+ (Get-Field Secret).SetValue($marker)
+ Stop-TestService
+ Wait-Evidence '重新连接后请再次输入密钥'
+ if((Find-Control AddChannel).Current.IsEnabled){throw 'Can save offline'}
+ Press-Control Reconnect; $null=Wait-Control AddChannel
+ if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel draft lost on reconnect'}
+ Press-Control AddChannel; Wait-Evidence '请填写 API 密钥'
+ (Get-Field Secret).SetValue($marker)
+ Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
+ Press-Control EditChannel
+ if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel edit did not stick'}
+ (Get-Field Secret).SetValue($marker)
+ Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
+ Press-Control NewChannel;(Wait-Control ChannelName).SetFocus();Press-Key 27
+ $null=Wait-Control NewChannel
+ Press-Control NewChannel
+ if((Get-Field ChannelName).Current.Value){throw 'Cancelled form retained the name'}
+ Press-Control CancelChannel;Close-TestWindow
+ Open-TestWindow -Local;Press-Control Options;Press-Control Pref2
+ $selector=(Wait-Control Channel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $selector.Expand()
+ $entry=Wait-Control '本地开发 · edited-model' -ByName
+ $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ if($selector.Current.ExpandCollapseState -ne 'Collapsed'){$selector.Collapse()}
+ Press-Control EditChannel
+ if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel edit lost on restart'}
+ (Get-Field Model).SetValue('reopened-model')
+ (Get-Field Secret).SetValue($marker)
+ Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
+ Press-Control EditChannel
+ if((Get-Field Model).Current.Value -ne 'reopened-model'){throw 'Could not update channel after restart'}
+ # The window can exit before its private service releases SQLite.
+ $child=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'" |
+  Where-Object ExecutablePath -eq (Join-Path (Split-Path $Executable) 'service/node.exe')
+ if(@($child).Count -ne 1){throw 'Expected one channel test service'}
+ $serviceProcess=Get-Process -Id $child.ProcessId
+ Close-TestWindow
+ if(!$serviceProcess.WaitForExit(5000)){throw 'Channel service still running after window exit'}
+ if(!(Test-Path -LiteralPath "$dir/workspace.sqlite" -PathType Leaf)){throw 'Channel database missing'}
+ foreach($file in Get-ChildItem -LiteralPath $dir -File){
+  $bytes=[IO.File]::ReadAllBytes($file.FullName)
+  if([Text.Encoding]::UTF8.GetString($bytes).Contains($marker) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($marker)){
+   throw "Sample key in $($file.Name)"
+  }
+ }
+ Write-Output 'T08 local channel validation, save, edit, key rotation, cancel, disconnect and restart'
+}
+
+function Test-LocalLists {
+ Open-TestWindow
+ Press-Control Schedule
+ Press-Control Preset0
+ (Get-Field PlanName).SetValue('周报 🌱')
+ (Get-Field PlanTime).SetValue('08:21')
+ (Get-Field PlanGoal).SetValue("检查项目`r第二行")
+ Press-Control SavePlan
+ $null=Wait-Control EditPlan0
+ Press-Control Market
+ Press-Control SaveTemplate1
+ Press-Control Saved
+ $null=Wait-Control Template1
+ Close-TestWindow
+ $config=Get-Content "$dir/window.json" -Raw | ConvertFrom-Json
+ $config.width=520
+ $config.height=720
+ $config.maximized=$false
+ $config | ConvertTo-Json | Set-Content "$dir/window.json" -Encoding utf8
+ Open-TestWindow -Compact
+ if(!(Find-Control Schedule)){Press-Control Sidebar}
+ Press-Control Schedule
+ $null=Wait-Control '周一 1 份草稿' -ByName
+ Assert-WithinWindow WeekDay6
+ Press-Control EditPlan0
+ if((Get-Field PlanName).Current.Value -ne '周报 🌱' -or (Get-Field PlanGoal).Current.Value -notmatch '(?s)检查项目\s+第二行' -or (Get-Field PlanTime).Current.Value -ne '08:21'){throw 'Draft fields lost on restart'}
+ (Get-Field PlanTime).SetValue('12:34')
+ $locked=[IO.File]::Open("$dir/drafts.json",'Open','Read','Read')
+ try{
+  Press-Control SavePlan
+  Wait-Evidence '更改未保存'
+  if((Get-Field PlanTime).Current.Value -ne '12:34'){throw 'Failed save lost input'}
+ }finally{$locked.Dispose()}
+ Press-Control SavePlan
+ $null=Wait-Control EditPlan0
+ if(!(Find-Control Market)){Press-Control Sidebar}
+ Press-Control Market
+ Assert-WithinWindow Saved
+ Press-Control Saved
+ $null=Wait-Control Template1
+ if(Find-Control Template0){throw 'Unexpected favorite after reopening'}
+ $box=Wait-Control MarketSearch
+ (Get-Field MarketSearch).SetValue('测试设计')
+ $box.SetFocus()
+ Press-Key 13
+ $null=Wait-Control ApplyTemplate
+ Press-Key 27
+ if(Find-Control ApplyTemplate){throw 'Template still open after Esc'}
+ Press-Control SaveTemplate1
+ Wait-Evidence '暂无收藏的模板'
+ Close-TestWindow
+ Open-TestWindow -Compact
+ if(!(Find-Control Market)){Press-Control Sidebar}
+ Press-Control Market
+ Press-Control Saved
+ Wait-Evidence '暂无收藏的模板'
+ if(!(Find-Control Schedule)){Press-Control Sidebar}
+ Press-Control Schedule
+ Press-Control EditPlan0
+ if((Get-Field PlanTime).Current.Value -ne '12:34'){throw 'Draft update lost'}
+ Press-Control CancelPlan
+ Press-Control RemovePlan0
+ Press-Control PrimaryButton
+ $null=Wait-Control EmptyPlan
+ Close-TestWindow
+ $future='{"version":42,"items":[]}'
+ [IO.File]::WriteAllText("$dir/favorites.json",$future)
+ Open-TestWindow -Compact
+ if(!(Find-Control Schedule)){Press-Control Sidebar}
+ Press-Control Schedule
+ $null=Wait-Control EmptyPlan
+ if(!(Find-Control Market)){Press-Control Sidebar}
+ Press-Control Market
+ Wait-Evidence '已保留原文件'
+ Press-Control SaveTemplate0
+ Press-Control Saved
+ Wait-Evidence '暂无收藏的模板'
+ Close-TestWindow
+ if([IO.File]::ReadAllText("$dir/favorites.json") -ne $future){throw 'Overwrote unknown favorites format'}
+ Write-Output 'T17 local drafts, failed save and retry, favorites, restart, narrow layout, Enter and Esc, unknown version protected'
+}
+
+function Test-EventStream {
+ # Only the disposable copy has a trigger to close an individual SSE response.
+ $copy=Join-Path $dir 'client'
+ $null=New-Item -ItemType Directory -Path $copy -Force
+ Get-ChildItem -LiteralPath (Split-Path $Executable) -Exclude '*.obj' |
+  Copy-Item -Destination $copy -Recurse
+ $script:Executable=Join-Path $copy 'AgentWorkspace.exe'
+ Add-Content -LiteralPath "$copy/service/boot.mjs" -Value @'
+
+import { existsSync, unlinkSync } from "node:fs";
+const signal = new URL("./end-stream", import.meta.url);
+server.on("request", (req, res) => {
+  if (!req.url.startsWith("/api/v1/events?")) return;
+  const timer = setInterval(() => {
+    if (!existsSync(signal) || !res.headersSent) return;
+    unlinkSync(signal);
+    res.end();
+  }, 80);
+  res.on("close", () => clearInterval(timer));
+});
+'@
+ Open-TestWindow
+ Press-Control Start;Wait-Evidence 'exit 1';$null=Wait-Control Repair
+ (Get-Field Goal).SetValue('断流期间保留草稿')
+ $service=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'"
+ if(@($service).Count -ne 1){throw 'Missing test service'}
+ $null=New-Item -ItemType File -Path "$copy/service/end-stream"
+ Wait-Evidence '会话同步已暂停'
+ if((Find-Control Send).Current.IsEnabled){throw 'Send enabled while paused'}
+ Press-Control Reconnect; $null=Wait-Control Repair
+ Assert-Goal '断流期间保留草稿'
+ Press-Control Repair;Wait-Evidence '(?s)exit 1.*exit 0';Wait-Evidence '检查通过'
+ $after=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'"
+ if(@($after).Count -ne 1 -or $after.ProcessId -ne $service.ProcessId -or $after.CreationDate -ne $service.CreationDate){throw 'Replaced a live service on stream reconnect'}
+ if(@(Get-ChildItem "$dir/evidence" -File).Count -ne 2){throw 'Extra check after reconnect'}
+ Write-Output 'T16 T21 SSE-only disconnect, same process, draft preserved, repair delivered exactly two checks'
+}

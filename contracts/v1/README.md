@@ -1,0 +1,40 @@
+# Contract v1
+
+所有服务路由使用 /api/v1 前缀。桌面端只通过 HTTP 和 SSE 使用合同，永远不直接读取 SQLite。
+
+## 认证与响应
+
+每个请求都必须带本次实例的 Authorization: Bearer token。服务只接受预期 loopback Host，拒绝 Origin、跨主机重定向、无认证和错误 token。成功写请求返回实体及新 version。失败响应保持结构 code、message、retryable、requestId。
+
+写请求必须提供唯一 commandId。相同 ID 和相同请求体返回第一次结果，重复 ID 配合不同请求体返回 COMMAND_CONFLICT。
+
+## 路由
+
+- GET /health、/agents、/projects、/tasks、/inbox、/usage、/providers
+- POST /projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
+- GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
+- PUT /tasks/:id/budget、/tasks/:id/settings、/agents/:id、/providers/:id
+- GET /events?after=seq 返回可重放事件查询，生产 SSE 使用同一事件序列和心跳。
+
+## Claude 渠道
+
+`PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol` 和 `base`。协议为 `anthropic`，首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
+
+服务端在版本不匹配时返回 409 `STALE_VERSION`。已有任务引用该渠道时返回 409 `CHANNEL_IN_USE`，避免改变历史任务的配置。客户端可另建渠道，仅更新密钥无需修改渠道版本。
+
+## 会话历史
+
+GET /tasks?conversation=任务ID 在任务列表的同一次读取中返回指定任务的 conversation。首次打开可传 first 读取第一条任务。无对应任务时省略该字段。原有 GET /tasks 的响应保持不变。
+
+GET /tasks/:id/conversation?before=seq 按任务读取更早的记录，before 是不包含在结果中的正整数游标。省略时读取最新一页。响应包含 taskId、按 seq 升序的 items 和下一次请求的 before。每页至多 256 条，没有更早记录时 before 为 null。
+
+每条记录提供 seq、runId、at、type。run.output 携带 text，run.activity 以 phase 区分 start、output、end，提供 name 和可选的 itemId、text。end 本身不代表工具成功。approval.created 用 approvalId 关联当前审批决定。客户端按 runId 关联任务中的输入和检查报告，按 seq 去重。操作和审批仍由原接口处理。
+
+任务、审批和报告写操作都校验当前 version 或快照 ID。审批同时校验任务、Run、原生请求 ID、过期时间和决策状态。
+
+## 示例
+
+POST /api/v1/projects
+{"commandId":"c1","trusted":true,"version":0,"root":"C:\\src\\demo"}
+
+事件样例见 contracts/v1/event.json。seq 是数据目录内递增游标，SSE id 与该游标相同。客户端重连使用最后游标，服务端不会把事件重复计入用量。

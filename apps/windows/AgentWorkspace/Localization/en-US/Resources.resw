@@ -1,0 +1,214 @@
+<root>
+  <data name="Split" xml:space="preserve"><value>Split</value></data>
+  <data name="Console" xml:space="preserve"><value>Shell</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Theme" xml:space="preserve"><value>Theme</value></data>
+  <data name="Open" xml:space="preserve"><value>Trust project…</value></data>
+  <data name="Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Send" xml:space="preserve"><value>Send</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Checks" xml:space="preserve"><value>Review</value></data>
+  <data name="Diff" xml:space="preserve"><value>Diff</value></data>
+  <data name="Inbox" xml:space="preserve"><value>Inbox</value></data>
+  <data name="Usage" xml:space="preserve"><value>Usage</value></data>
+  <data name="Enter" xml:space="preserve"><value>Run</value></data>
+  <data name="EndShell" xml:space="preserve"><value>End</value></data>
+  <data name="Allow" xml:space="preserve"><value>Allow once</value></data>
+  <data name="Deny" xml:space="preserve"><value>Deny</value></data>
+  <data name="Retry" xml:space="preserve"><value>Recheck</value></data>
+  <data name="Repair" xml:space="preserve"><value>Ask agent to fix</value></data>
+  <data name="Accept" xml:space="preserve"><value>Accept</value></data>
+  <data name="Export" xml:space="preserve"><value>Export</value></data>
+  <data name="Language" xml:space="preserve"><value>中文</value></data>
+  <data name="More" xml:space="preserve"><value>Task actions</value></data>
+  <data name="GoBack" xml:space="preserve"><value>Back</value></data>
+  <data name="GoForward" xml:space="preserve"><value>Forward</value></data>
+  <data name="KeyLabel4" xml:space="preserve"><value>Toggle sidebar</value></data>
+  <data name="KeyLabel5" xml:space="preserve"><value>Back / Forward</value></data>
+  <data name="Auto" xml:space="preserve"><value>Auto-fix ≤ 2</value></data>
+  <data name="ProjectLabel" xml:space="preserve"><value>Project</value></data>
+  <data name="History" xml:space="preserve"><value>Tasks</value></data>
+  <data name="ApprovalLabel" xml:space="preserve"><value>Approval</value></data>
+  <data name="New" xml:space="preserve"><value>New session</value></data>
+  <data name="Options" xml:space="preserve"><value>Settings</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose Git project</value></data>
+  <data name="ShellTab" xml:space="preserve"><value>Shell</value></data>
+  <data name="HidePane" xml:space="preserve"><value>Hide</value></data>
+  <data name="Done" xml:space="preserve"><value>Back</value></data>
+  <data name="Inspector" xml:space="preserve"><value>Details</value></data>
+  <data name="Sidebar" xml:space="preserve"><value>Sidebar</value></data>
+  <data name="Overview" xml:space="preserve"><value>Overview</value></data>
+  <data name="Artifacts" xml:space="preserve"><value>Artifacts</value></data>
+  <data name="Schedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Market" xml:space="preserve"><value>Market</value></data>
+  <data name="Earlier" xml:space="preserve"><value>Load earlier messages</value></data>
+  <data name="Latest" xml:space="preserve"><value>↓  Latest</value></data>
+  <data name="SettingsHeading" xml:space="preserve"><value>Settings</value></data>
+  <data name="Pref0" xml:space="preserve"><value>General</value></data>
+  <data name="Pref1" xml:space="preserve"><value>Project</value></data>
+  <data name="Pref2" xml:space="preserve"><value>Models</value></data>
+  <data name="Pref3" xml:space="preserve"><value>Task</value></data>
+  <data name="SetLight" xml:space="preserve"><value>Light</value></data>
+  <data name="SetDark" xml:space="preserve"><value>Dark</value></data>
+  <data name="SetSystem" xml:space="preserve"><value>System</value></data>
+  <data name="AppearanceTitle" xml:space="preserve"><value>Appearance</value></data>
+  <data name="ShortcutTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
+  <data name="KeyLabel0" xml:space="preserve"><value>New session</value></data>
+  <data name="KeyLabel1" xml:space="preserve"><value>Search tasks</value></data>
+  <data name="KeyLabel2" xml:space="preserve"><value>Send message</value></data>
+  <data name="KeyLabel3" xml:space="preserve"><value>Open settings</value></data>
+  <data name="ProjectHeading" xml:space="preserve"><value>Project and checks</value></data>
+  <data name="AgentsHeading" xml:space="preserve"><value>Local agents</value></data>
+  <data name="TaskHeading" xml:space="preserve"><value>Task and budget</value></data>
+  <data name="ReviewLimit" xml:space="preserve"><value>Task settings</value></data>
+  <data name="Rename" xml:space="preserve"><value>Save name</value></data>
+  <data name="Budget" xml:space="preserve"><value>Save limits</value></data>
+  <data name="CLI" xml:space="preserve"><value>Choose codex.exe or claude.exe</value></data>
+  <data name="AddChannel" xml:space="preserve"><value>Save channel</value></data>
+  <data name="OverviewTitle" xml:space="preserve"><value>Overview</value></data>
+  <data name="OverviewIntro" xml:space="preserve"><value>Track progress across projects and see what needs your attention.</value></data>
+  <data name="CreateTask" xml:space="preserve"><value>＋  New session</value></data>
+  <data name="PendingCount" xml:space="preserve"><value>Pending</value></data>
+  <data name="RunningCount" xml:space="preserve"><value>Running</value></data>
+  <data name="DoneCount" xml:space="preserve"><value>Completed</value></data>
+  <data name="ArchiveCount" xml:space="preserve"><value>Archived</value></data>
+  <data name="AllTasks" xml:space="preserve"><value>All</value></data>
+  <data name="Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="ActiveFilter" xml:space="preserve"><value>Active</value></data>
+  <data name="Finished" xml:space="preserve"><value>Done</value></data>
+  <data name="Archived" xml:space="preserve"><value>Archived</value></data>
+  <data name="Rows" xml:space="preserve"><value>List</value></data>
+  <data name="Board" xml:space="preserve"><value>Board</value></data>
+  <data name="LanePending" xml:space="preserve"><value>Pending</value></data>
+  <data name="LaneActive" xml:space="preserve"><value>Active</value></data>
+  <data name="LaneDone" xml:space="preserve"><value>Done</value></data>
+  <data name="EmptyHint" xml:space="preserve"><value>Try another filter or start a new session.</value></data>
+  <data name="ArtifactsTitle" xml:space="preserve"><value>Artifacts</value></data>
+  <data name="ArtifactsIntro" xml:space="preserve"><value>Start a draft or open a file from a previous task.</value></data>
+  <data name="ImportFile" xml:space="preserve"><value>Import file…</value></data>
+  <data name="DocTitle" xml:space="preserve"><value>Document</value></data>
+  <data name="DocHint" xml:space="preserve"><value>Guides, specs and notes</value></data>
+  <data name="SlidesTitle" xml:space="preserve"><value>Slides</value></data>
+  <data name="SlidesHint" xml:space="preserve"><value>Presentations and reports</value></data>
+  <data name="SheetTitle" xml:space="preserve"><value>Spreadsheet</value></data>
+  <data name="SheetHint" xml:space="preserve"><value>Data and formulas</value></data>
+  <data name="SiteTitle" xml:space="preserve"><value>Website</value></data>
+  <data name="SiteHint" xml:space="preserve"><value>Prototypes and pages</value></data>
+  <data name="CanvasTitle" xml:space="preserve"><value>Canvas</value></data>
+  <data name="CanvasHint" xml:space="preserve"><value>Architecture and workflows</value></data>
+  <data name="CodeTitle" xml:space="preserve"><value>Code</value></data>
+  <data name="CodeHint" xml:space="preserve"><value>Features and tests</value></data>
+  <data name="RecentTitle" xml:space="preserve"><value>Recent files</value></data>
+  <data name="ScheduleTitle" xml:space="preserve"><value>Schedule</value></data>
+  <data name="ScheduleIntro" xml:space="preserve"><value>Drafts are saved on this device. Times are local. Drafts won't run automatically.</value></data>
+  <data name="AddPlan" xml:space="preserve"><value>＋  New plan</value></data>
+  <data name="EditorTitle" xml:space="preserve"><value>Edit plan</value></data>
+  <data name="PlanName" xml:space="preserve"><value>Name</value></data>
+  <data name="Frequency" xml:space="preserve"><value>Repeat</value></data>
+  <data name="Freq0" xml:space="preserve"><value>Daily</value></data>
+  <data name="Freq1" xml:space="preserve"><value>Weekdays</value></data>
+  <data name="Freq2" xml:space="preserve"><value>Mondays</value></data>
+  <data name="Freq3" xml:space="preserve"><value>Fridays</value></data>
+  <data name="PlanTime" xml:space="preserve"><value>Local time</value></data>
+  <data name="PlanGoal" xml:space="preserve"><value>Instructions</value></data>
+  <data name="SavePlan" xml:space="preserve"><value>Save draft</value></data>
+  <data name="CancelPlan" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ExamplesTitle" xml:space="preserve"><value>Start from an example</value></data>
+  <data name="PresetTitle0" xml:space="preserve"><value>Morning brief</value></data>
+  <data name="PresetGoal0" xml:space="preserve"><value>Review recent commits and flag changes that need attention.</value></data>
+  <data name="PresetTime0" xml:space="preserve"><value>Weekdays 09:00</value></data>
+  <data name="PresetTitle1" xml:space="preserve"><value>Nightly tests</value></data>
+  <data name="PresetGoal1" xml:space="preserve"><value>Summarize test results and explain failures.</value></data>
+  <data name="PresetTime1" xml:space="preserve"><value>Daily 02:00</value></data>
+  <data name="PresetTitle2" xml:space="preserve"><value>Dependency check</value></data>
+  <data name="PresetGoal2" xml:space="preserve"><value>List project dependencies and available upgrades.</value></data>
+  <data name="PresetTime2" xml:space="preserve"><value>Mondays 08:30</value></data>
+  <data name="PresetTitle3" xml:space="preserve"><value>Changelog</value></data>
+  <data name="PresetGoal3" xml:space="preserve"><value>Write release notes from this week's commits.</value></data>
+  <data name="PresetTime3" xml:space="preserve"><value>Fridays 17:00</value></data>
+  <data name="PresetTitle4" xml:space="preserve"><value>Documentation review</value></data>
+  <data name="PresetGoal4" xml:space="preserve"><value>Find outdated links and examples.</value></data>
+  <data name="PresetTime4" xml:space="preserve"><value>Daily 14:00</value></data>
+  <data name="PresetTitle5" xml:space="preserve"><value>Weekly review</value></data>
+  <data name="PresetGoal5" xml:space="preserve"><value>Summarize what shipped and what remains open.</value></data>
+  <data name="PresetTime5" xml:space="preserve"><value>Fridays 18:00</value></data>
+  <data name="MarketTitle" xml:space="preserve"><value>Market</value></data>
+  <data name="MarketIntro" xml:space="preserve"><value>Preview templates for a new session. Star a template to save it on this device.</value></data>
+  <data name="Discover" xml:space="preserve"><value>Discover</value></data>
+  <data name="Dev" xml:space="preserve"><value>Code</value></data>
+  <data name="Design" xml:space="preserve"><value>Design</value></data>
+  <data name="Writing" xml:space="preserve"><value>Writing</value></data>
+  <data name="Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="MarketSearchHint" xml:space="preserve"><value>Search templates</value></data>
+  <data name="ApplyTemplate" xml:space="preserve"><value>Use in new session</value></data>
+  <data name="Favorite" xml:space="preserve"><value>Save</value></data>
+  <data name="CloseTemplate" xml:space="preserve"><value>Close</value></data>
+  <data name="UsageTitle" xml:space="preserve"><value>Usage</value></data>
+  <data name="ExportUsage" xml:space="preserve"><value>Export CSV</value></data>
+  <data name="Day" xml:space="preserve"><value>Today</value></data>
+  <data name="Week" xml:space="preserve"><value>7 days</value></data>
+  <data name="Month" xml:space="preserve"><value>30 days</value></data>
+  <data name="Quarter" xml:space="preserve"><value>90 days</value></data>
+  <data name="Year" xml:space="preserve"><value>1 year</value></data>
+  <data name="AnyTime" xml:space="preserve"><value>All</value></data>
+  <data name="AllSessions" xml:space="preserve"><value>All sessions</value></data>
+  <data name="ThisSession" xml:space="preserve"><value>This session</value></data>
+  <data name="RunsTitle" xml:space="preserve"><value>Runs</value></data>
+  <data name="CostTitle" xml:space="preserve"><value>Known cost (USD)</value></data>
+  <data name="CacheTitle" xml:space="preserve"><value>Cache reads</value></data>
+  <data name="BreakdownTitle" xml:space="preserve"><value>Breakdown</value></data>
+  <data name="ByModel" xml:space="preserve"><value>Model</value></data>
+  <data name="ByProject" xml:space="preserve"><value>Project</value></data>
+  <data name="UsageRowsTitle" xml:space="preserve"><value>Run details</value></data>
+  <data name="BaseRef" xml:space="preserve"><value>Base branch</value></data>
+  <data name="Channel" xml:space="preserve"><value>Channel for new Claude tasks</value></data>
+  <data name="ChannelNameHint" xml:space="preserve"><value>e.g. Development</value></data>
+  <data name="ModelHint" xml:space="preserve"><value>e.g. claude-sonnet-4-6</value></data>
+  <data name="TaskName" xml:space="preserve"><value>Task name</value></data>
+  <data name="Seconds" xml:space="preserve"><value>Run time limit (seconds)</value></data>
+  <data name="SecondsHint" xml:space="preserve"><value>Leave blank to keep the current value</value></data>
+  <data name="Cap" xml:space="preserve"><value>Task soft budget (microdollars)</value></data>
+  <data name="CapHint" xml:space="preserve"><value>1,000,000 microdollars = USD 1</value></data>
+  <data name="Rates" xml:space="preserve"><value>Rates (microdollars per million tokens)</value></data>
+  <data name="RatesHint" xml:space="preserve"><value>Input, cache read, cache write, output</value></data>
+  <data name="LineHint" xml:space="preserve"><value>cmd · Enter command</value></data>
+  <data name="IdeaExplain" xml:space="preserve"><value>Explore</value></data>
+  <data name="IdeaTest" xml:space="preserve"><value>Add tests</value></data>
+  <data name="IdeaDoc" xml:space="preserve"><value>Draft docs</value></data>
+  <data name="Reconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="LogLatest" xml:space="preserve"><value>↓  Latest output</value></data>
+  <data name="DismissError" xml:space="preserve"><value>Dismiss message</value></data>
+  <data name="FilesAll" xml:space="preserve"><value>All</value></data>
+  <data name="FilesChanges" xml:space="preserve"><value>Changes</value></data>
+  <data name="FilesLocal" xml:space="preserve"><value>Local files</value></data>
+  <data name="EmptyPlan" xml:space="preserve"><value>Create your first draft</value></data>
+  <data name="EmptyPlanHint" xml:space="preserve"><value>Start from scratch or choose an example below.</value></data>
+  <data name="WeekHeading" xml:space="preserve"><value>Weekly preview</value></data>
+  <data name="WeekReset" xml:space="preserve"><value>Show all</value></data>
+  <data name="CodeFormat" xml:space="preserve"><value>Code blocks</value></data>
+  <data name="WrapOn" xml:space="preserve"><value>Wrap</value></data>
+  <data name="WrapOff" xml:space="preserve"><value>Scroll</value></data>
+  <data name="MotionTitle" xml:space="preserve"><value>Page motion</value></data>
+  <data name="MotionSystem" xml:space="preserve"><value>System</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Off</value></data>
+  <data name="DemoChecksTitle" xml:space="preserve"><value>Demo checks</value></data>
+  <data name="PricingCase" xml:space="preserve"><value>Pricing logic</value></data>
+  <data name="CopyCase" xml:space="preserve"><value>Bilingual copy</value></data>
+  <data name="ManualReview" xml:space="preserve"><value>Manual review</value></data>
+  <data name="CheckHeading" xml:space="preserve"><value>Checks for new tasks</value></data>
+  <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key. Enter it again when editing.</value></data>
+  <data name="EditChannel" xml:space="preserve"><value>Edit</value></data>
+  <data name="NewChannel" xml:space="preserve"><value>＋ Add channel</value></data>
+  <data name="CancelChannel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ChannelName" xml:space="preserve"><value>Channel name</value></data>
+  <data name="Model" xml:space="preserve"><value>Model name</value></data>
+  <data name="Endpoint" xml:space="preserve"><value>Base URL</value></data>
+  <data name="SubmitHelp" xml:space="preserve"><value>Enter for a new line, Ctrl+Enter to send</value></data>
+  <data name="KeyLabel6" xml:space="preserve"><value>New line</value></data>
+  <data name="KeyLabel7" xml:space="preserve"><value>Stop current task</value></data>
+  <data name="KeyLabel8" xml:space="preserve"><value>Save plan draft</value></data>
+  <data name="KeyLabel9" xml:space="preserve"><value>Dismiss panel</value></data>
+  <data name="KeyLabel10" xml:space="preserve"><value>Resize details</value></data>
+  <data name="KeyLabel11" xml:space="preserve"><value>Reset width</value></data>
+  <data name="ShortcutNote" xml:space="preserve"><value>Focus the divider before using the arrow keys or Home. Shortcuts pause during IME composition.</value></data>
+</root>

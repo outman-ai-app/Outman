@@ -1,0 +1,29 @@
+{
+  "name": "agent-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.8.1",
+  "engines": {
+    "node": "24.16.x"
+  },
+  "scripts": {
+    "doctor": "pwsh -File scripts/doctor.ps1",
+    "build:server": "pnpm --filter @agent-workspace/server build && node scripts/stage.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:server": "node --test tests/*.server.test.mjs",
+    "test:contract": "node --test tests/contract.test.mjs",
+    "test:windows": "pwsh -File scripts/test-windows.ps1",
+    "test:ui": "pwsh -File scripts/test-ui.ps1",
+    "build:windows": "pwsh -File scripts/build-windows.ps1",
+    "package:windows": "pwsh -File scripts/package-windows.ps1",
+    "audit:windows": "pwsh -File scripts/audit-windows.ps1",
+    "dev": "pwsh -File scripts/launch.ps1",
+    "demo": "pwsh -File scripts/launch.ps1 -Demo"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "ajv": "8",
+    "prettier": "3",
+    "typescript": "5.9.3"
+  },
+  "type": "module"
+}
