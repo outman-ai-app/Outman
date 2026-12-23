@@ -7,6 +7,7 @@ import { Store, now } from "./index.ts";
 import { execute, clean } from "../../adapters/src/index.ts";
 import {
   project,
+  projectRefs,
   createTree,
   within,
   canonical,
@@ -495,6 +496,12 @@ async function route(path: string, method: string, b: Body) {
       return { worktree: await verify(t), active: busy(t.status) };
     }
     if (path === "projects") return { projects: projects() };
+    if (kind === "projects" && id && action === "refs") {
+      const saved = projects().find((p) => p.id === id);
+      ensure(saved, "PROJECT_NOT_FOUND");
+      const { info, branches } = await projectRefs(saved);
+      return { project: { ...saved, ...info }, branches };
+    }
     if (path === "tasks") {
       const list = tasks();
       const selected =

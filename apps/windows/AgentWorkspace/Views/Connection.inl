@@ -8,6 +8,14 @@ void actionError(wstring code)
     if (!ready || code.empty())
         return;
     static const std::map<wstring, std::pair<wstring, wstring>> messages{
+        {L"GIT_MISSING", {L"请安装 Git for Windows 后重启工作台。", L"Install Git for Windows and restart the app."}},
+        {L"NOT_GIT", {L"该目录不是 Git 仓库，请选择已有仓库。", L"Select an existing Git repository."}},
+        {L"SELECT_ROOT", {L"请选择 Git 仓库的根目录。", L"Select the root folder of the Git repository."}},
+        {L"EMPTY_REPO", {L"仓库暂无提交，请先在 Git 中创建首次提交。", L"Create the first Git commit before opening this repository."}},
+        {L"INVALID_ROOT", {L"项目目录不可用，请检查路径后重新打开。", L"Check the folder path and reopen the project."}},
+        {L"REPO_CHANGED", {L"仓库位置或分支已变化，请核对后重新打开。", L"The repository or branch changed. Verify and reopen it."}},
+        {L"INVALID_BASE", {L"基准分支或提交不可用，请在设置的项目页重新选择。", L"Choose a valid base branch or commit in Project settings."}},
+        {L"WORKTREE_FAILED", {L"无法创建任务目录，请检查 Git 状态和写入权限。", L"Check Git status and write access to the task directory."}},
         {L"STALE_APPROVAL",
          {L"审批请求已变更或过期，请重新查看当前任务。",
           L"This request changed or expired. Review the current task."}},
@@ -57,8 +65,9 @@ void showConnection()
     button(L"Reconnect").IsEnabled(!connecting);
     button(L"Refresh").IsEnabled(!connecting);
     for (auto name : {L"Allow", L"Deny", L"Retry", L"Budget", L"Rename", L"Open", L"Choose", L"CLI", L"Console",
-                      L"ShellTab", L"Diff"})
+                      L"ShellTab", L"Diff", L"BranchMenu"})
         button(name).IsEnabled(ready);
+    control<C::ComboBox>(L"ProjectPicker").IsEnabled(ready);
     updateDraft();
     if (!ready)
         for (auto name : {L"Auto", L"Repair", L"Accept", L"Stop", L"Export", L"AddChannel", L"Earlier"})

@@ -1,4 +1,4 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
@@ -112,10 +112,12 @@ function Wait-Evidence([string]$pattern){
   if(($texts -join ' ') -match $pattern){return};Start-Sleep -Milliseconds 250
  };throw "Missing evidence $pattern"
 }
-if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $TrayOnly -or $LayoutOnly){
+if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($LayoutOnly){
+  if($ProjectsOnly){
+   Test-LocalProjects
+  }elseif($LayoutOnly){
    . "$PSScriptRoot/test-layout.ps1"
    Test-WorkspaceLayout
   }elseif($TrayOnly){
@@ -135,6 +137,7 @@ if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $TrayOnly -or $LayoutOnly){
  }
  return
 }
+& "$PSCommandPath" -Executable $Executable -ProjectsOnly
 & "$PSCommandPath" -Executable $Executable -ListsOnly
 & "$PSCommandPath" -Executable $Executable -ChannelsOnly
 & "$PSCommandPath" -Executable $Executable -StreamOnly

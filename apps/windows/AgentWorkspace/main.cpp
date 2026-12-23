@@ -176,6 +176,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             text(L"Status", english ? L"Ready" : L"就绪");
         goal().PlaceholderText(english ? L"Task goal or follow-up" : L"输入任务目标或续聊内容");
         control<C::TextBox>(L"Search").PlaceholderText(english ? L"Search tasks" : L"搜索任务");
+        X::Automation::AutomationProperties::SetName(control<C::ComboBox>(L"ProjectPicker"),
+                                                     english ? L"Switch project" : L"切换项目");
+        button(L"BranchMenu").Content(box_value(hstring(english ? L"Branches" : L"选择分支")));
         labelInputs();
         for (auto id : {L"Send", L"Start"})
             C::ToolTipService::SetToolTip(
@@ -423,16 +426,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             return s;
         return english ? i->second.second : i->second.first;
     }
-    void setSession(JsonObject t)
+#include "Views/Projects.inl"
+    void setSession(JsonObject t, wstring nextProject = L"")
     {
-        drafts[selected ? get(selected, L"id") : L""] = goal().Text().c_str();
+        drafts[draftKey()] = goal().Text().c_str();
+        bool firstProject = !project && !selected && !nextProject.empty();
         selected = t;
         newTask = !t;
         if (t)
-            for (auto p : projects)
-                if (get(p.GetObject(), L"id") == get(t, L"projectId"))
-                    project = p.GetObject();
-        goal().Text(drafts[t ? get(t, L"id") : L""]);
+            changeProject(get(t, L"projectId"));
+        else if (!nextProject.empty())
+            changeProject(nextProject);
+        if (firstProject)
+            drafts[draftKey()] = drafts[L"new/"];
+        goal().Text(drafts[draftKey()]);
     }
     void selectTask(JsonObject t)
     {
@@ -622,6 +629,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             bool needs = taskLane(t) == 0;
             if (needs)
                 pending++;
+            if (project && get(t, L"projectId") != activeProjectId())
+                continue;
             if (t.GetNamedBoolean(L"archived"))
                 title = (english ? L"[Archived] " : L"[归档] ") + title;
             if (title.find(filter) == wstring::npos)
@@ -671,7 +680,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         text(L"Project", location);
         text(L"Location", location);
         for (auto id : {L"Project", L"Location"})
-            C::ToolTipService::SetToolTip(control<C::TextBlock>(id), box_value(hstring(location)));
+            C::ToolTipService::SetToolTip(control<C::TextBlock>(id),
+                                          box_value(hstring(project && !demo ? get(project, L"root") : location)));
         show(L"Dirty", project && project.GetNamedBoolean(L"dirty"));
         text(L"Dirty", english ? L"Uncommitted changes stay here." : L"未提交的改动不会带入任务");
         bool has = !!selected;
@@ -711,6 +721,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (demo)
             text(L"Hint", english ? L"Offline simulation with real Git worktrees. No model calls."
                                   : L"离线演示使用真实 Git 工作目录，不调用模型。 ");
+        else if (ready)
+        {
+            text(L"Hint", !gitReady ? (english ? L"Install Git for Windows and restart." : L"请安装 Git for Windows 后重启。")
+                         : !project ? (english ? L"Open a trusted Git repository to start." : L"请选择一个信任的 Git 仓库。")
+                         : !canSubmit() ? (english ? L"Choose the required CLI in Settings → Models." : L"请在设置 → 模型与渠道中选择所需的 CLI。")
+                         : (english ? L"Task context is shared with the selected provider." : L"必要上下文会发往所选模型提供方。"));
+            show(L"ProjectSettings", !!project);
+            if (project && refsLoaded)
+                text(L"BranchInfo", L"HEAD · " + get(project, L"head").substr(0, 8) +
+                     (english ? L"   ·   Select a local branch or enter a commit." : L"   ·   可选本地分支或输入提交号。"));
+        }
         X::Automation::AutomationProperties::SetName(goal(), has ? (english ? L"Follow-up message" : L"续聊消息")
                                                               : (english ? L"Task goal" : L"任务目标"));
         goal().PlaceholderText(has ? (english ? L"Send a follow-up…" : L"继续向 Agent 提问或补充要求…")
@@ -726,7 +747,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                            : L"每个任务都会使用独立的 Git 工作目录。"));
         text(L"Title", has ? get(selected, L"title") : (english ? L"New task" : L"新建任务"));
         text(L"Branch", has ? get(selected, L"branch") : L"");
-        text(L"BaseName", has ? get(selected, L"base").substr(0, 8) : project ? get(project, L"branch") : L"");
+        auto base = wstring(control<C::TextBox>(L"BaseRef").Text());
+        if (base.starts_with(L"refs/heads/"))
+            base.erase(0, 11);
+        if (project && (base.empty() || base == L"HEAD"))
+            base = get(project, L"branch").empty() ? get(project, L"head").substr(0, 8) : get(project, L"branch");
+        text(L"BaseName", has ? get(selected, L"base").substr(0, 8) : project ? base : L"");
         show(L"Shell", has && tab == L"Console");
         if (tab != L"Console" || logTask != sessionId())
         {
@@ -914,9 +940,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                 goal().Text(L"");
                             }
                             selected = item.GetObject();
-                            for (auto p : projects)
-                                if (get(p.GetObject(), L"id") == get(selected, L"projectId"))
-                                    project = p.GetObject();
+                            changeProject(get(selected, L"projectId"));
                         }
                     render();
                     if (view == L"Diff" && tab == view && key == sessionId() && selected)
@@ -997,12 +1021,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (service != api)
                         return;
                     auto previousAgent = agent().SelectedIndex();
-                    auto previousProject = project ? get(project, L"id") : L""s;
+                    auto previousProject = project ? activeProjectId() : restoreProject;
                     auto previousChannel = control<C::ComboBox>(L"Channel").SelectedIndex();
                     auto channelId = previousChannel > 0 && previousChannel <= (int)channels.Size()
                                          ? get(channels.GetAt(previousChannel - 1).GetObject(), L"id")
                                          : L""s;
                     ready = true;
+                    gitReady = health.GetNamedBoolean(L"git");
                     connecting = false;
                     recovering = mismatch = streamOnly = refreshing = false;
                     showConnection();
@@ -1015,6 +1040,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             project = v.GetObject();
                     if (demo && !projects.Size())
                         projects.Append(p);
+                    syncProjectPicker(true);
+                    readBranches();
                     installed = agents;
                     loadChannels(availableChannels);
                     // Reconcile a committed save whose response was lost on disconnect.
@@ -1051,7 +1078,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (!health.GetNamedBoolean(L"git"))
                         text(L"Hint", english ? L"Install Git for Windows and reopen the app."
                                               : L"请安装 Git for Windows 后重启。");
-                    refresh();
+                    auto initialTask = restoreProject == activeProjectId() ? restoreTask : L""s;
+                    if (!restoreProject.empty() && initialTask.empty())
+                        newTask = true;
+                    restoreTask.clear();
+                    restoreProject.clear();
+                    refresh(initialTask);
                 });
                 api->call(L"events?after=" + std::to_wstring(cursor), nullptr, [=, this](JsonObject) {
                     q.TryEnqueue([this, api] {
@@ -1228,7 +1260,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (pageCommand(name))
             return;
         if ((name == L"Send" || name == L"Start") &&
-            (!ready || page != L"Workspace" ||
+            (!canSubmit() || page != L"Workspace" ||
              wstring(goal().Text()).find_first_not_of(L" \t\r\n") == wstring::npos ||
              (selected && busy(get(selected, L"status")))))
             return;
@@ -1378,6 +1410,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         if (name == L"Refresh")
         {
+            readBranches();
             refresh();
             return;
         }
@@ -1438,8 +1471,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (path.empty() ||
                 MessageBoxW(
                     hwnd,
-                    (L"信任此项目并允许执行其代码？\n" + path + L"\n模型提供方会收到任务所需上下文。").c_str(),
-                    L"Agent Workspace", MB_YESNO | MB_ICONWARNING) != IDYES)
+                    (english ? L"Trust this project and allow its code to run?\n" + path +
+                                   L"\nThe selected provider will receive task context."
+                             : L"信任此项目并允许执行其代码？\n" + path + L"\n模型提供方会收到任务所需上下文。").c_str(),
+                    L"Agent Workspace", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
                 return;
         }
         else if (name == L"Start")
@@ -1490,7 +1525,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                 agent().Items().Append(box_value(a.GetObject().GetNamedString(L"id")));
                         if (agent().Items().Size())
                             agent().SelectedIndex(0);
-                        text(L"Status", L"CLI 已更新");
+                        render();
+                        text(L"Status", english ? L"CLI updated" : L"CLI 已更新");
                     });
                     return;
                 }
@@ -1500,10 +1536,18 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     field(b, L"root", path);
                     b.SetNamedValue(L"trusted", JsonValue::CreateBooleanValue(true));
                     auto result = api->call(L"projects", b).GetNamedObject(L"project");
-                    q.TryEnqueue([this, result] {
-                        projects.Append(result);
-                        project = result;
-                        selectTask(nullptr);
+                    q.TryEnqueue([this, api, result] {
+                        if (!ready || api != service)
+                            return;
+                        rememberProject(result);
+                        syncProjectPicker(true);
+                        auto id = get(result, L"id");
+                        if (id == activeProjectId())
+                        {
+                            project = result;
+                            readBranches();
+                        }
+                        switchProject(id);
                     });
                     return;
                 }
@@ -1694,12 +1738,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                     if (name == L"Start" || name == L"Send")
                     {
-                        auto source = name == L"Start" ? L""s : id;
-                        if (sessionId() == source && wstring(goal().Text()) == value)
+                        auto source = name == L"Start" ? L"new/" + get(p, L"id") : id;
+                        if (draftKey() == source && wstring(goal().Text()) == value)
                             goal().Text(L"");
                         if (auto it = drafts.find(source); it != drafts.end() && it->second == value)
                             drafts.erase(it);
-                        if (sessionId() != source || page != L"Workspace")
+                        if (draftKey() != source || page != L"Workspace")
                         {
                             refresh();
                             return;
@@ -1850,6 +1894,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             for (auto n : {L"Export", L"Accept", L"Repair", L"Stop"})
                 button(n).IsEnabled(false);
             connectInput();
+            connectProjects();
             connectPane();
             control<C::ComboBox>(L"Channel").SelectionChanged([this](auto &&, auto &&) {
                 show(L"ChannelFeedback", false);

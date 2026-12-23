@@ -4,7 +4,7 @@ wstring page = L"Workspace", filterMode = L"AllTasks", category = L"Discover", p
 bool board = false;
 struct Location
 {
-    wstring page, task, filter;
+    wstring page, task, filter, projectId;
 };
 std::vector<Location> previousPages, nextPages;
 wstring sessionId()
@@ -13,7 +13,7 @@ wstring sessionId()
 }
 Location currentPage()
 {
-    return {page, sessionId(), filterMode};
+    return {page, sessionId(), filterMode, activeProjectId()};
 }
 void recordPage()
 {
@@ -1233,7 +1233,7 @@ bool pageCommand(wstring const &n)
             auto target = from.back();
             from.pop_back();
             to.push_back(currentPage());
-            if (target.task != sessionId())
+            if (target.task != sessionId() || target.projectId != activeProjectId())
             {
                 JsonObject t{nullptr};
                 for (auto v : tasks)
@@ -1242,7 +1242,7 @@ bool pageCommand(wstring const &n)
                         t = v.GetObject();
                         break;
                     }
-                setSession(t);
+                setSession(t, target.projectId);
             }
             filterMode = target.filter;
             navigate(target.page, false);

@@ -2,6 +2,7 @@
 int restoreWidth = 1380, restoreHeight = 880, preferredPane = 0;
 bool wrapCode = true, pageMotion = true;
 bool restoreMaximized = false, dialogOpen = false;
+wstring restoreProject, restoreTask;
 void loadPreferences()
 {
     std::ifstream file(dataDir / L"window.json", std::ios::binary | std::ios::ate);
@@ -27,6 +28,8 @@ void loadPreferences()
         wrapCode = json.GetNamedBoolean(L"wrapCode", true);
         pageMotion = json.GetNamedBoolean(L"pageMotion", true);
         nav = json.GetNamedBoolean(L"sidebar", true);
+        restoreProject = get(json, L"projectId");
+        restoreTask = get(json, L"taskId");
         root.RequestedTheme(theme == L"system" ? X::ElementTheme::Default
                             : theme == L"dark" ? X::ElementTheme::Dark
                                                : X::ElementTheme::Light);
@@ -51,6 +54,11 @@ void savePreferences() noexcept
         }
         JsonObject json;
         json.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
+        if (!demo && project)
+        {
+            field(json, L"projectId", get(project, L"id"));
+            field(json, L"taskId", sessionId());
+        }
         auto theme = root.RequestedTheme();
         json.SetNamedValue(L"theme", JsonValue::CreateStringValue(theme == X::ElementTheme::Default ? L"system"
                                                                   : theme == X::ElementTheme::Dark ? L"dark"

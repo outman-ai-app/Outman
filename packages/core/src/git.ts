@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join, resolve, relative, basename, isAbsolute } from "node:path";
 import {
   realpathSync,
+  existsSync,
   mkdirSync,
   statSync,
   readFileSync,
@@ -39,6 +40,7 @@ export function within(root: string, file: string) {
   );
 }
 export async function project(dir: string) {
+  ensure(existsSync(dir), "INVALID_ROOT");
   const root = canonical(dir);
   ensure(statSync(root).isDirectory(), "INVALID_ROOT");
   ensure(gitExe, "GIT_MISSING");
@@ -61,6 +63,38 @@ export async function project(dir: string) {
     trees: await git(root, "worktree", "list", "--porcelain"),
   };
 }
+export async function projectRefs(p: { root: string; common: string }) {
+  const info = await project(p.root);
+  ensure(info.common === p.common, "REPO_CHANGED");
+  const refs = await git(
+    p.root,
+    "for-each-ref",
+    "--sort=refname",
+    "--format=%(refname:strip=2)",
+    "refs/heads/",
+  );
+  return { info, branches: refs.split(/\r?\n/).filter(Boolean) };
+}
+
+async function resolveBase(root: string, base: string) {
+  // Keep the argument a single ref or commit, never a revision expression.
+  ensure(
+    base.length <= 1024 &&
+      base !== "@" &&
+      !/^[./-]|[\s\x00-\x1f~^:?*\[\\]|\.\.|@\{|\/\/|\/\./.test(base),
+    "INVALID_BASE",
+  );
+  const sha = await git(
+    root,
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    base + "^{commit}",
+  ).catch(() => {
+    throw Error("INVALID_BASE");
+  });
+  return sha.trim();
+}
 export async function createTree(
   dir: string,
   p: { root: string; common: string },
@@ -75,10 +109,7 @@ export async function createTree(
   );
   const info = await project(p.root);
   ensure(info.common === p.common, "REPO_CHANGED");
-  ensure(/^[\w][\w./-]{0,200}$/.test(base));
-  const sha = (
-    await git(p.root, "rev-parse", "--verify", base + "^{commit}")
-  ).trim();
+  const sha = await resolveBase(p.root, base);
   const branch = "agent/" + id.slice(0, 12),
     worktree = join(folder, id);
   await git(p.root, "worktree", "add", "-b", branch, worktree, sha).catch(

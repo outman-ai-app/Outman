@@ -1,4 +1,93 @@
 # Local mode uses a disposable profile and process-only sample credentials.
+function Test-LocalProjects {
+ function Select-TestProject([string]$name){
+  $selector=(Wait-Control ProjectPicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $selector.Expand()
+  $entry=Wait-Control "$name · $(Join-Path $dir $name)" -ByName
+  $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  if($selector.Current.ExpandCollapseState -ne 'Collapsed'){$selector.Collapse()}
+  Wait-Evidence "$name 的历史"
+  if((Wait-Control Location).Current.Name -ne $name -or (Wait-Control Count).Current.Name -ne '1'){throw "History mixed for $name"}
+ }
+ node "$root/tests/fixtures/projects.mjs" $testId
+ if($LASTEXITCODE){throw 'Failed to prepare disposable repositories'}
+ Open-TestWindow -Local
+ Wait-Evidence '项目 [AB] 的历史'
+ Assert-WithinWindow ProjectPicker
+ $first=(Wait-Control Location).Current.Name
+ $other=if($first -eq '项目 A'){'项目 B'}else{'项目 A'}
+ Press-Control New
+ (Get-Field Goal).SetValue('草稿甲')
+ Press-Control Options; Press-Control Pref1
+ Press-Control BranchMenu
+ (Wait-Control '发布/一' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ if((Get-Field BaseRef).Current.Value -ne 'refs/heads/发布/一'){throw 'Branch selection failed'}
+ (Wait-Control GitStatus).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+ Press-Control Done
+ Select-TestProject $other
+ Assert-Goal '^$'
+ (Get-Field Goal).SetValue('草稿乙')
+ Press-Control Options; Press-Control Pref1
+ if((Get-Field BaseRef).Current.Value -ne 'HEAD' -or
+    (Wait-Control GitStatus).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off'){throw 'Settings leaked into second project'}
+ Press-Control Done
+ Select-TestProject $first
+ Assert-Goal '^草稿甲$'
+ Press-Control GoBack; Assert-Goal '^草稿乙$'
+ Press-Control GoForward; Assert-Goal '^草稿甲$'
+ Press-Control Options; Press-Control Pref1
+ if((Get-Field BaseRef).Current.Value -ne 'refs/heads/发布/一' -or
+    (Wait-Control GitStatus).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'On'){throw 'First project settings lost'}
+ Press-Control Done
+ Select-TestProject $other
+ Close-TestWindow
+ Open-TestWindow -Local
+ Wait-Evidence "$other 的历史"
+ Assert-Goal '^$'
+ if((Wait-Control Location).Current.Name -ne $other -or (Find-Control Send)){throw 'New task selection lost on restart'}
+ $row=(Wait-Control Tasks).FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem))
+ $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ $null=Wait-Control CurrentAgent
+ Close-TestWindow
+ Open-TestWindow -Local
+ $null=Wait-Control CurrentAgent
+ if((Wait-Control Location).Current.Name -ne $other){throw 'Selected task lost on restart'}
+ Write-Output 'T01/T02 UIA local project history, branch selection, draft isolation, navigation and restart'
+ Close-TestWindow
+ # Restrict only the child processes launched by this test. Never change user settings.
+ $savedPath=$env:Path
+ $savedAppData=$env:APPDATA
+ $gitDir=Split-Path (Get-Command git.exe).Source
+ try{
+  $env:APPDATA=$dir
+  $env:Path="$env:SystemRoot\System32"
+  Open-TestWindow -Local
+  Wait-Evidence '请安装 Git for Windows'
+  Press-Control New
+  (Get-Field Goal).SetValue('缺少 Git')
+  if((Find-Control Start).Current.IsEnabled){throw 'Submission enabled without Git'}
+  Close-TestWindow
+  $env:Path="$gitDir;$env:SystemRoot\System32"
+  Open-TestWindow -Local
+  Wait-Evidence '选择所需的 CLI'
+  (Get-Field Goal).SetValue('缺少 CLI')
+  if((Find-Control Start).Current.IsEnabled){throw 'Submission enabled without a CLI'}
+  Press-Control Options; Press-Control Pref2; $null=Wait-Control CLI
+  Close-TestWindow
+ }finally{
+  $env:Path=$savedPath
+  $env:APPDATA=$savedAppData
+ }
+ # Simulate the saved repository having an unborn HEAD on reopen.
+ git -C (Join-Path $dir $other) symbolic-ref HEAD refs/heads/unborn
+ if($LASTEXITCODE){throw 'Could not prepare unborn HEAD'}
+ Open-TestWindow -Local
+ Wait-Evidence '暂无提交'
+ Select-TestProject $first
+ if(Find-Control ErrorText){throw 'Old project error still visible'}
+ Write-Output 'T01 UIA missing Git, missing CLI, unborn HEAD and recovery by project switch'
+}
+
 function Test-ChannelEditor {
  Open-TestWindow -Local
  Press-Control Options; Press-Control Pref2; Press-Control NewChannel

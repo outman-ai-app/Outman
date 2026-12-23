@@ -11,10 +11,17 @@
 ## 路由
 
 - GET /health、/agents、/projects、/tasks、/inbox、/usage、/providers
+- GET /projects/:id/refs
 - POST /projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
 - GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
 - PUT /tasks/:id/budget、/tasks/:id/settings、/agents/:id、/providers/:id
 - GET /events?after=seq 返回可重放事件查询，生产 SSE 使用同一事件序列和心跳。
+
+## 项目与基准
+
+`POST /projects` 需要 `trusted: true`、`version: 0` 和本地绝对路径 `root`。重复打开同一规范根目录会保留项目 ID 并递增版本。只读的 `GET /projects/:id/refs` 重新探测已注册仓库，返回含最新 `head`、`branch`、`dirty` 的 `project` 和按名称排序的本地分支短名数组 `branches`，不会递增版本。未注册的项目返回 404 `PROJECT_NOT_FOUND`。
+
+`POST /projects/:id/tasks` 使用最新项目版本。可将 `base` 设为 `refs/heads/<分支名>` 或提交号，省略时使用 HEAD。版本过期返回 409 `STALE_VERSION`，无效基准返回 400 `INVALID_BASE`。成功后任务的 `base` 为解析出的提交哈希。此操作只创建草稿和独立工作目录，运行需要单独调用 `POST /tasks/:id/runs`。
 
 ## Claude 渠道
 

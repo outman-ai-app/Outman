@@ -113,10 +113,23 @@ void highlightResult(int index)
     else
         X::Automation::AutomationProperties::SetItemStatus(search, L"");
 }
+bool canSubmit()
+{
+    if (!ready || !project || !gitReady)
+        return false;
+    if (demo)
+        return true;
+    if (!selected)
+        return agent().SelectedIndex() >= 0;
+    for (auto a : installed)
+        if (get(a.GetObject(), L"id") == get(selected, L"agent"))
+            return a.GetObject().GetNamedBoolean(L"available");
+    return false;
+}
 void updateDraft()
 {
     auto draft = goal().Text();
-    bool enabled = ready && std::wstring_view(draft).find_first_not_of(L" \t\r\n") != std::wstring_view::npos;
+    bool enabled = canSubmit() && std::wstring_view(draft).find_first_not_of(L" \t\r\n") != std::wstring_view::npos;
     button(L"Start").IsEnabled(enabled && !selected);
     button(L"Send").IsEnabled(enabled && selected && !busy(get(selected, L"status")));
     auto size = draft.size();
