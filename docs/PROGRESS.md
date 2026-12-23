@@ -35,6 +35,13 @@
 - 针对性 `node --test tests/m5.server.test.mjs` 通过。M6 全回归将覆盖全部阶段。
 - T15 保持部分通过，缺少真实供应商在中断后迟到事件的独立验证。
 
+## 2026-12-23 · M6 当前版本完整回归
+
+- 本轮 Windows 页面和交互范围完成。项目切换、基准分支、多项目草稿隔离和 Git/CLI 错误恢复已经纳入 Debug 和发布解压版 UI Automation。前端收尾清单为 100%。
+- 当前代码通过 `pnpm typecheck`、`pnpm test:contract`、`pnpm test:windows`、`pnpm test:server`（20/20）及完整 `pnpm test:ui`。当前正式包通过 `pnpm package:windows` 与 `pnpm audit:windows`，打包审计记录见 [AUDIT.md](AUDIT.md)。
+- 前端清单完成度为 100%。产品整体 22 项标准为 13 项通过、7 项部分通过、2 项未验证。未通过剩余真实 CLI 与干净机器条件的标准没有算作完成。
+- 下一项需分别验证真实 Codex 文件创建、续聊和用量，以及 Claude CLI 的版本、认证和真实文件变更。任务书禁止开发测试隐式消费模型额度，因此需要显式授权的模型冒烟。另一个外部验收项是在干净 Windows 11 用户环境启动 ZIP。
+
 ## 2026-12-23 · M6 前端收尾
 
 **本轮 Windows Alpha 前端收尾清单完成 100%。** 启动修复、键盘与布局专项、Debug 完整 UI 回归、Release 打包和解压审计均已通过。该比例只针对本轮清单，不代表 22 项跨环境验收全部通过。
