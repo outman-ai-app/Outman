@@ -96,3 +96,63 @@ test("T11 and T12 soft limits, budget change, month boundary, late bill", () => 
   reconcile(l, "790000", 500000);
   assert.equal(totals(l.entries).micros, 730000);
 });
+
+test("T12 task, project-day and global-month scopes stay separate", () => {
+  const l = empty();
+  const usd = (id, taskId, projectId, at, amount) =>
+    record(l, {
+      taskId,
+      projectId,
+      runId: id,
+      id,
+      at,
+      agent: "fixture",
+      provider: "default",
+      model: "default",
+      repair: false,
+      units: null,
+      cli: amount,
+    });
+  const jan = new Date(2026, 0, 31, 12).toISOString();
+  const feb = new Date(2026, 1, 1, 12).toISOString();
+  usd("a", "task-a", "project-a", jan, 600000);
+  usd("b", "task-b", "project-a", jan, 400000);
+  usd("c", "task-c", "project-b", jan, 400000);
+  const cap = { task: 700000, day: 1000000, month: 1200000 };
+  const first = budget(l, "task-a", "project-a", cap, jan);
+  assert.equal(first.blocked, true);
+  assert.ok(first.alerts.includes("task:task-a:80"));
+  assert.ok(first.alerts.includes("day:project-a2026-1-31:100"));
+  assert.ok(first.alerts.includes("month:2026-1:100"));
+  assert.equal(
+    budget(
+      l,
+      "task-b",
+      "project-a",
+      { task: 700000, day: 1100000, month: 1500000 },
+      jan,
+    ).blocked,
+    false,
+  );
+  assert.equal(
+    budget(l, "task-c", "project-b", { day: 1000000, month: 1200000 }, jan)
+      .blocked,
+    true,
+  );
+  assert.equal(
+    budget(l, "task-a", "project-a", { day: 1000000, month: 1200000 }, feb)
+      .blocked,
+    false,
+  );
+  usd("d", "task-d", "project-a", feb, 300000);
+  assert.equal(
+    budget(l, "task-d", "project-a", { day: 1000000, month: 1500000 }, feb)
+      .blocked,
+    false,
+  );
+  assert.equal(
+    budget(l, "task-d", "project-a", { day: 1000000, month: 200000 }, feb)
+      .blocked,
+    true,
+  );
+});
