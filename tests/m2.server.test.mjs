@@ -76,3 +76,30 @@ test(
     );
   },
 );
+
+test("T04 isolates Codex threads and turns, rejects stale approvals and fails closed", async (t) => {
+  const cwd = temp(t),
+    file = resolve("tests/fixtures/codex-edge.mjs");
+  const run = (scenario, approve = async () => false) => {
+    const text = [];
+    const promise = codex(
+      { cwd, signal: new AbortController().signal, message: "edge" },
+      { ...hooks, text: (s) => text.push(s), approve },
+      process.execPath,
+      [file, scenario],
+    );
+    return { promise, text };
+  };
+  const cross = run("cross-thread");
+  await cross.promise;
+  assert.deepEqual(cross.text, ["SAFE"]);
+  const denied = run("reject-hook", async () => {
+    throw Error("dialog closed");
+  });
+  await denied.promise;
+  assert.deepEqual(denied.text, ["SAFE"]);
+  const stale = run("cross-turn");
+  await stale.promise;
+  assert.deepEqual(stale.text, []);
+  await assert.rejects(run("failed-turn").promise, /TURN_FAILED/);
+});

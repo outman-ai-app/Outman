@@ -84,6 +84,7 @@ export async function codex(
   };
   const send = (id: number, method: string, params: unknown) =>
     write({ id, method, params });
+  const approvals = new Set<number | string>();
   let thread = "",
     turn = "",
     done = false,
@@ -108,12 +109,24 @@ export async function codex(
   try {
     for await (const line of lines) {
       if (line.length > 4000000) throw Error("LINE_TOO_LONG");
-      const m = JSON.parse(line),
-        p = m.params ?? {};
+      let m;
+      try {
+        m = JSON.parse(line);
+      } catch {
+        throw Error(initialized ? "AGENT_PROTOCOL" : "HANDSHAKE_FAILED");
+      }
+      if (!m || typeof m !== "object" || Array.isArray(m))
+        throw Error(initialized ? "AGENT_PROTOCOL" : "HANDSHAKE_FAILED");
+      const p = m.params ?? {};
       if (!m.method) {
+        // Each process runs one turn. Replayed responses must never replace it.
+        const expected = !initialized ? 1 : !thread ? 2 : !turn ? 3 : undefined;
+        if (expected === undefined || m.id !== expected) continue;
         if (m.error)
           throw Error(initialized ? "AGENT_ERROR" : "HANDSHAKE_FAILED");
         if (m.id === 1 && !initialized) {
+          if (typeof m.result?.userAgent !== "string")
+            throw Error("HANDSHAKE_FAILED");
           initialized = true;
           write({ method: "initialized", params: {} });
           if (handshakeOnly) {
@@ -130,8 +143,12 @@ export async function codex(
             send(2, "thread/resume", { ...params, threadId: input.session });
           else send(2, "thread/start", params);
         } else if (m.id === 2 && initialized && !thread) {
-          thread = m.result.thread.id;
-          if (!thread || (input.session && thread !== input.session))
+          thread = m.result?.thread?.id;
+          if (
+            typeof thread !== "string" ||
+            !thread ||
+            (input.session && thread !== input.session)
+          )
             throw Error("SESSION_CHANGED");
           h.session(thread);
           send(3, "turn/start", {
@@ -139,50 +156,53 @@ export async function codex(
             input: [{ type: "text", text: input.message, text_elements: [] }],
           });
         } else if (m.id === 3) {
-          turn = m.result.turn.id;
+          turn = m.result?.turn?.id;
+          if (typeof turn !== "string" || !turn) throw Error("AGENT_PROTOCOL");
           clearTimeout(timeout);
         }
         continue;
       }
-      if (
-        (p.threadId && p.threadId !== thread) ||
-        (turn && p.turnId && p.turnId !== turn)
-      )
-        continue;
+      const current = !!thread && !!turn && p.threadId === thread;
       if (m.id !== undefined) {
         if (
           [
             "item/commandExecution/requestApproval",
             "item/fileChange/requestApproval",
-          ].includes(m.method) &&
-          thread &&
-          p.threadId === thread &&
-          turn &&
-          p.turnId === turn
+          ].includes(m.method)
         ) {
-          void h
-            .approve(
-              String(m.id),
-              clean(
-                JSON.stringify({
-                  method: m.method,
-                  command: p.command,
-                  reason: p.reason,
-                  cwd: p.cwd,
-                  itemId: p.itemId,
-                }),
-              ).slice(0, 4000),
-            )
-            .then((ok) => {
-              if (!done)
-                write({
-                  id: m.id,
-                  result: {
-                    decision:
-                      ok && !input.signal.aborted ? "accept" : "decline",
-                  },
-                });
-            });
+          if (!current || p.turnId !== turn || input.signal.aborted) {
+            write({ id: m.id, result: { decision: "decline" } });
+            continue;
+          }
+          if (approvals.has(m.id)) continue;
+          approvals.add(m.id);
+          const decide = async () => {
+            let ok = false;
+            try {
+              ok = await h.approve(
+                String(m.id),
+                clean(
+                  JSON.stringify({
+                    method: m.method,
+                    command: p.command,
+                    reason: p.reason,
+                    cwd: p.cwd,
+                    itemId: p.itemId,
+                  }),
+                ).slice(0, 4000),
+              );
+            } catch {
+              // A failed prompt cannot grant permission.
+            }
+            if (!done)
+              write({
+                id: m.id,
+                result: {
+                  decision: ok && !input.signal.aborted ? "accept" : "decline",
+                },
+              });
+          };
+          void decide();
         } else
           write({
             id: m.id,
@@ -190,6 +210,22 @@ export async function codex(
           });
         continue;
       }
+      if (!current) continue;
+      if (m.method === "turn/completed") {
+        if (
+          p.turn?.id !== turn ||
+          (p.turnId !== undefined && p.turnId !== turn)
+        )
+          continue;
+        interrupted = p.turn.status === "interrupted";
+        done = p.turn.status === "completed" || interrupted;
+        if (!done) throw Error("TURN_FAILED");
+        break;
+      }
+      if (p.turnId !== turn) continue;
+      // Final usage may arrive while interrupt is pending.
+      if (input.signal.aborted && m.method !== "thread/tokenUsage/updated")
+        continue;
       switch (m.method) {
         case "item/agentMessage/delta":
           if (typeof p.delta === "string") h.text(clean(p.delta));
@@ -219,16 +255,11 @@ export async function codex(
         case "thread/tokenUsage/updated":
           if (p.tokenUsage?.total) h.usage(p.turnId, p.tokenUsage.total);
           break;
-        case "turn/completed":
-          if (thread && turn && p.turn?.id === turn) {
-            interrupted = p.turn.status === "interrupted";
-            done = p.turn.status === "completed" || interrupted;
-            if (!done) throw Error("TURN_FAILED");
-          }
-          break;
       }
-      if (done) break;
     }
+  } catch (error) {
+    child.kill();
+    throw error;
   } finally {
     clearTimeout(timeout);
     input.signal.removeEventListener("abort", abort);
