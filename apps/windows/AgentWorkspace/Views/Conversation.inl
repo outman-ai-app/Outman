@@ -8,6 +8,10 @@ bool followTail = true, loadingHistory = false;
 double previousHeight = 0, lastFlowOffset = 0;
 int copyIndex = 0;
 std::set<wstring> foldedBlocks, wrapOverrides;
+std::set<wstring> openActivities;
+std::map<wstring, C::StackPanel> turnAnchors;
+wstring jumpRun;
+int activityIndex = 0;
 wstring blockPrefix;
 int runBlock = 0;
 void mergeThread(JsonObject data, bool prepend = false)
@@ -16,6 +20,8 @@ void mergeThread(JsonObject data, bool prepend = false)
     if (id != threadId)
     {
         foldedBlocks.clear();
+        openActivities.clear();
+        jumpRun.clear();
         wrapOverrides.clear();
         entries.clear();
         beforeSeq = 0;
@@ -71,17 +77,19 @@ void earlier()
             button(L"Earlier").IsEnabled(ready);
             if (!result)
             {
+                jumpRun.clear();
                 text(L"Status", english ? L"Could not load history" : L"读取历史失败，请重试");
                 return;
             }
             if (sessionId() != key || cursor != beforeSeq)
                 return;
             auto flow = control<C::ScrollViewer>(L"Flow");
-            previousHeight = flow.ScrollableHeight() - flow.VerticalOffset();
+            previousHeight = jumpRun.empty() ? flow.ScrollableHeight() - flow.VerticalOffset() : 0;
             followTail = false;
             mergeThread(result, true);
             paintedThread.clear();
             render();
+            if (!jumpRun.empty()) jumpToTurn(jumpRun);
         });
     }).detach();
 }
@@ -134,7 +142,7 @@ void updateWait()
             SystemTimeToFileTime(&utc, &file))
             waitStart = winrt::clock::from_file_time(file);
     }
-    auto phase = state == L"running" ? (english ? L"Processing"s : L"处理中"s) : label(state);
+    auto phase = state == L"running" ? (english ? L"Thinking"s : L"正在思考"s) : label(state);
     if (control<C::TextBlock>(L"WaitPhase").Text() != phase)
         text(L"WaitPhase", phase);
     tickWait();
@@ -183,7 +191,9 @@ void connectFlow()
         if (page != L"Workspace" || !selected || flow.ViewportHeight() <= 0)
             return;
         auto offset = flow.VerticalOffset();
-        if (flow.ScrollableHeight() - offset < 32)
+        if (!jumpRun.empty())
+            followTail = false;
+        else if (flow.ScrollableHeight() - offset < 32)
             followTail = true;
         else if (offset + 1 < lastFlowOffset)
             followTail = false;
@@ -273,7 +283,7 @@ C::RichTextBlock formattedReply(wstring const &body)
     }
     return text;
 }
-void codePanel(C::StackPanel parent, wstring lang, wstring value)
+void codePanel(C::StackPanel parent, wstring lang, wstring value, wstring key = {})
 {
     C::StackPanel panel;
     panel.CornerRadius({11, 11, 11, 11});
@@ -286,7 +296,7 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value)
     tools.Width({1, X::GridUnitType::Auto});
     header.ColumnDefinitions().Append(caption);
     header.ColumnDefinitions().Append(tools);
-    auto key = blockPrefix + std::to_wstring(runBlock++);
+    if (key.empty()) key = blockPrefix + std::to_wstring(runBlock++);
     auto suffix = std::to_wstring(copyIndex++);
     if (lang == L"js")
         lang = L"JavaScript";
@@ -342,8 +352,8 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value)
     C::Grid::SetColumn(actions, 1);
     header.Children().Append(actions);
     panel.Children().Append(header);
-    C::ScrollViewer viewport;
-    viewport.MaxHeight(250);
+    // Flow owns vertical scrolling. Wrapped output needs no nested scroll viewer.
+    C::Border viewport;
     viewport.Padding({14, 10, 14, 12});
     viewport.Background(control<C::Border>(L"Composer").Background());
     viewport.BorderBrush(panel.BorderBrush());
@@ -356,13 +366,28 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value)
     auto lineLabel = std::to_wstring(lines) + (english ? (lines == 1 ? L" line" : L" lines") : L" 行");
     auto captionText = wstring(kind.Text());
     kind.Text(captionText + L"   ·   " + lineLabel);
-    viewport.Content(source);
     auto applyWrap = [this, viewport, source, key](C::Button const &b) {
         bool wrapped = wrapCode != wrapOverrides.contains(key);
+        if (auto old = viewport.Child().try_as<C::ScrollView>())
+            old.Content(nullptr);
+        viewport.Child(nullptr);
         source.TextWrapping(wrapped ? X::TextWrapping::Wrap : X::TextWrapping::NoWrap);
-        viewport.HorizontalScrollMode(wrapped ? C::ScrollMode::Disabled : C::ScrollMode::Enabled);
-        viewport.HorizontalScrollBarVisibility(wrapped ? C::ScrollBarVisibility::Disabled
-                                                       : C::ScrollBarVisibility::Auto);
+        if (wrapped)
+            viewport.Child(source);
+        else
+        {
+            // A horizontal-only ScrollViewer remaps vertical wheel input to X.
+            // Leave wheel input to Flow even when the line overflows horizontally.
+            C::ScrollView horizontal;
+            horizontal.ContentOrientation(C::ScrollingContentOrientation::Horizontal);
+            horizontal.IgnoredInputKinds(C::ScrollingInputKinds::MouseWheel);
+            horizontal.VerticalScrollMode(C::ScrollingScrollMode::Disabled);
+            horizontal.VerticalScrollBarVisibility(C::ScrollingScrollBarVisibility::Hidden);
+            horizontal.HorizontalScrollMode(C::ScrollingScrollMode::Enabled);
+            horizontal.HorizontalScrollBarVisibility(C::ScrollingScrollBarVisibility::Auto);
+            horizontal.Content(source);
+            viewport.Child(horizontal);
+        }
         auto label = hstring(wrapped ? (english ? L"Unwrap" : L"取消换行") : (english ? L"Wrap" : L"自动换行"));
         b.Content(box_value(label));
         X::Automation::AutomationProperties::SetName(b, label);
@@ -385,6 +410,7 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value)
     };
     applyFold(fold);
     fold.Click([this, key, applyFold](auto const &sender, auto &&) {
+        followTail = false;
         if (!foldedBlocks.erase(key))
             foldedBlocks.insert(key);
         applyFold(sender.template as<C::Button>());
@@ -435,16 +461,6 @@ void appendActivity(C::StackPanel parent, JsonObject e, JsonObject task)
                      L"   ·   "s + get(a, L"summary");
         }
     }
-    else if (kind == L"run.activity")
-    {
-        auto phase = get(e, L"phase"), name = get(e, L"name");
-        if (name == L"commandExecution")
-            name = english ? L"Command" : L"执行命令";
-        if (name == L"fileChange")
-            name = english ? L"File change" : L"文件变更";
-        detail = name + L"   ·   " +
-                 (phase == L"start" ? (english ? L"Started" : L"开始") : (english ? L"Ended" : L"结束"));
-    }
     else if (kind.starts_with(L"run."))
         detail = label(kind.substr(4));
     if (detail.empty())
@@ -459,12 +475,13 @@ void appendActivity(C::StackPanel parent, JsonObject e, JsonObject task)
     parent.Children().Append(activity);
 }
 
+#include "Activity.inl"
 void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
 {
     auto checks = report.GetNamedArray(L"checks"), files = report.GetNamedArray(L"files");
     bool pass = get(report, L"result") == L"passed", stale = report.GetNamedBoolean(L"stale");
     wstring title = stale            ? (english ? L"Outdated" : L"结果已过期")
-                    : !checks.Size() ? (english ? L"Manual review" : L"需人工检查")
+                    : !checks.Size() ? (english ? L"No automated checks ran" : L"未执行自动检查")
                     : pass           ? (english ? L"Checks passed" : L"检查通过")
                                      : (english ? L"Check failed" : L"检查未通过");
     C::StackPanel card;
@@ -487,7 +504,6 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
     heading.Margin({25, 0, 90, 0});
     heading.Foreground(ink);
     header.Children().Append(heading);
-    if (checks.Size())
     {
         auto open = mini(L"RunChecks" + std::to_wstring(i), english ? L"Details  ›" : L"检查详情  ›");
         open.HorizontalAlignment(X::HorizontalAlignment::Right);
@@ -511,6 +527,8 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
         header.Children().Append(open);
     }
     card.Children().Append(header);
+    if (report.HasKey(L"review"))
+        card.Children().Append(note(reviewLabel(report), 13, true));
     for (auto c : checks)
     {
         auto check = c.GetObject(), spec = check.GetNamedObject(L"spec");
@@ -565,9 +583,9 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
         fit.Width({1, X::GridUnitType::Auto});
         links.ColumnDefinitions().Append(fit);
         links.Children().Append(more);
-        if (latest)
+        if (latest && !stale)
         {
-            auto diff = mini(L"RunDiff", english ? L"Changes  ›" : L"查看变更  ›");
+            auto diff = mini(L"RunDiff", english ? L"Current changes  ›" : L"当前变更  ›");
             diff.Foreground(tone(L"BlueBrush"));
             diff.VerticalAlignment(X::VerticalAlignment::Top);
             diff.Margin({0, 8, 0, 0});
@@ -686,10 +704,12 @@ void drawThread(JsonObject task)
                      std::to_wstring(english) + L"/" + std::to_wstring((int)root.ActualTheme());
     if (signature == paintedThread)
         return;
-    if (!paintedThread.starts_with(id + L"/") && previousHeight == 0)
-        followTail = true;
+    // mergeThread enables tail-follow on task changes. Redrawing the same
+    // conversation must not override a user's scroll position or review jump.
     paintedThread = signature;
     copyIndex = 0;
+    activityIndex = 0;
+    turnAnchors.clear();
     rows.Clear();
     show(L"Earlier", loaded && beforeSeq > 0);
     button(L"Earlier").IsEnabled(ready && !loadingHistory);
@@ -723,6 +743,8 @@ void drawThread(JsonObject task)
         if (!repair)
             user(get(run, L"message"));
         C::StackPanel turn;
+        turnAnchors.emplace(runId, turn);
+        X::Automation::AutomationProperties::SetAutomationId(turn, L"Turn" + std::to_wstring(i + 1));
         turn.Spacing(12);
         C::Grid head;
         head.ColumnSpacing(10);
@@ -770,30 +792,30 @@ void drawThread(JsonObject task)
             if (!events.empty())
                 pendingOlder = false;
         }
-        wstring body, command, toolId;
+        wstring body;
+        std::vector<JsonObject> activities;
         auto flush = [&] {
             if (!body.empty())
                 appendText(turn, body);
-            if (!command.empty())
-                codePanel(turn, english ? L"Command output" : L"命令输出", command);
+            if (!activities.empty())
+                appendTools(turn, activities, latest && busy(get(task, L"status")) && get(run,L"end").empty());
             body.clear();
-            command.clear();
+            activities.clear();
         };
         for (auto &e : events)
         {
             auto type = get(e, L"type");
             if (type == L"run.output")
             {
-                if (!command.empty())
+                if (!activities.empty())
                     flush();
                 body += get(e, L"text");
             }
-            else if (type == L"run.activity" && get(e, L"phase") == L"output")
+            else if (type == L"run.activity")
             {
-                if (!body.empty() || toolId != get(e, L"itemId"))
+                if (!body.empty())
                     flush();
-                toolId = get(e, L"itemId");
-                command += get(e, L"text");
+                activities.push_back(e);
             }
             else
             {

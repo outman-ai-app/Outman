@@ -176,6 +176,9 @@ export class Store {
                   name: payload.name,
                   itemId: payload.itemId,
                   text: payload.text,
+                  files: payload.files,
+                  failed: payload.failed,
+                  declined: payload.declined,
                 }
               : type === "run.output"
                 ? { text: payload.text }

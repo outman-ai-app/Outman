@@ -19,6 +19,7 @@ void actionError(wstring code)
         {L"STALE_APPROVAL",
          {L"审批请求已变更或过期，请重新查看当前任务。",
           L"This request changed or expired. Review the current task."}},
+        {L"REPORT_STALE", {L"文件或检查条件已变化，请重新检查后再验收。", L"Files or checks changed. Run checks again before reviewing."}},
         {L"STALE_VERSION",
          {L"任务状态已变化，请刷新后再试。", L"The task changed. Refresh before trying again."}},
         {L"TASK_BUSY", {L"任务正在运行，请等当前操作结束。", L"Wait for the current run to finish."}},

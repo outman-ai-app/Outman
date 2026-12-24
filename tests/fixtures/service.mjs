@@ -4,17 +4,19 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 export function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), "AW 测试 "));
   t.after(async () => {
     for (const stop of t.stops ?? []) await stop();
-    rmSync(dir, {
+    // Windows can retain a CLI's working directory briefly after exit.
+    await rm(dir, {
       recursive: true,
       force: true,
-      maxRetries: 5,
+      maxRetries: 10,
       retryDelay: 100,
     });
   });

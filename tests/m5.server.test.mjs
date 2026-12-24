@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { temp, start } from "./fixtures/service.mjs";
 import { execute } from "../packages/adapters/src/index.ts";
-import { canRepair } from "../packages/core/src/review.ts";
+import { canRepair, repairMessage } from "../packages/core/src/review.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 test("T13 success, nonzero, missing, timeout and cancel", async (t) => {
@@ -81,6 +81,17 @@ test("T14 T15 automatic repair, stale snapshot, recheck and approval", async (t)
   await api(path + "checks", { version: changed.task.version });
   a = await until(a.id, "needs_review");
   assert.equal(a.reports.at(-1).result, "unconfigured");
+  const returned = (
+    await api(path + "review", {
+      ...review(a),
+      decision: "rejected",
+      reason: "补充测试 · token=private-placeholder",
+    })
+  ).task;
+  assert.equal(returned.status, "check_failed");
+  assert.equal(returned.runs.length, a.runs.length);
+  assert.match(repairMessage(returned), /补充测试/);
+  assert.doesNotMatch(JSON.stringify(returned), /private-placeholder/);
   const fail = a.reports[0];
   assert.equal(canRepair({ ...a, reports: [fail, fail] }, false), false);
   assert.equal(canRepair({ ...a, reports: [fail] }, true), false);

@@ -45,6 +45,72 @@ C::ScrollViewer preview(wstring value)
     scroll.Content(prose(value, true));
     return scroll;
 }
+void styleDecision(C::ContentDialog const &dialog)
+{
+    dialog.PrimaryButtonStyle(button(L"Allow").Style());
+    dialog.CloseButtonStyle(button(L"Deny").Style());
+    auto surface = control<C::Grid>(L"DragRegion").Background();
+    dialog.Background(surface);
+    // WinUI uses AccentButtonStyle for the default (Cancel) action.
+    auto colors = dialog.Resources();
+    colors.Insert(box_value(L"AccentButtonBackground"), surface);
+    colors.Insert(box_value(L"AccentButtonForeground"), tone(L"Title"));
+    colors.Insert(box_value(L"AccentButtonBorderBrush"), control<C::Border>(L"Composer").BorderBrush());
+}
+winrt::fire_and_forget reviewCurrent()
+{
+    if (dialogOpen || !ready || !selected || get(selected, L"status") != L"needs_review") co_return;
+    auto reports = selected.GetNamedArray(L"reports");
+    if (!reports.Size()) co_return;
+    auto report = reports.GetAt(reports.Size() - 1).GetObject();
+    auto taskId = sessionId();
+    auto taskVersion = selected.GetNamedNumber(L"version");
+    auto generation = connectionGeneration;
+    dialogOpen = true;
+    try
+    {
+        auto dialog = prompt(english ? L"Review latest result" : L"验收最新结果", L"\uE9D5",
+                             english ? L"Accept" : L"确认通过");
+        styleDecision(dialog);
+        dialog.SecondaryButtonText(english ? L"Return" : L"退回修改");
+        C::StackPanel body;
+        body.Spacing(10);
+        body.Children().Append(note(english ? L"Request for this turn" : L"本轮要求", 13, true));
+        body.Children().Append(preview(reviewGoal(selected, report)));
+        auto checks = report.GetNamedArray(L"checks"), files = report.GetNamedArray(L"files");
+        wstring evidence = std::to_wstring(files.Size()) + (english ? L" changed files" : L" 个文件变更");
+        evidence += checks.Size() ? (english ? L" · Automated checks passed" : L" · 自动检查已通过")
+                                  : (english ? L" · No automated checks ran" : L" · 未执行自动检查");
+        body.Children().Append(note(evidence, 14));
+        C::TextBox reason;
+        reason.MaxLength(500);
+        reason.Header(box_value(hstring(english ? L"Review notes" : L"验收意见")));
+        reason.PlaceholderText(english ? L"What did you verify or what needs work?" : L"写下核对结果或需要修改的地方");
+        reason.TextWrapping(X::TextWrapping::Wrap);
+        X::Automation::AutomationProperties::SetAutomationId(reason, L"ReviewNotes");
+        body.Children().Append(reason);
+        body.Children().Append(note(english ? L"Only this snapshot is reviewed. If you return it, notes are sent when you request a repair."
+                                           : L"结论只针对本次快照。退回后，手动发起修复时才会将意见交给模型。", 13, true));
+        dialog.Content(body);
+        auto result = co_await dialog.ShowAsync();
+        if (result != C::ContentDialogResult::None)
+        {
+            if (!ready || generation != connectionGeneration || taskId != sessionId() ||
+                !selected || taskVersion != selected.GetNamedNumber(L"version"))
+                actionError(L"STALE_VERSION");
+            else
+            {
+                bool accept = result == C::ContentDialogResult::Primary;
+                wstring notes(reason.Text());
+                if (notes.find_first_not_of(L" \t\r\n") == wstring::npos)
+                    notes = english ? L"No notes added" : L"未填写意见";
+                action(accept ? L"ApproveReview" : L"RejectReview", L"", notes);
+            }
+        }
+    }
+    catch (...) { actionError(L"REVIEW_FAILED"); }
+    dialogOpen = false;
+}
 // Bind the decision to the exact folder and service instance shown in the dialog.
 winrt::fire_and_forget confirmProject(wstring path)
 {
@@ -57,16 +123,8 @@ winrt::fire_and_forget confirmProject(wstring path)
         auto generation = connectionGeneration;
         auto dialog = prompt(english ? L"Trust this project?" : L"信任此项目？", L"\uEA18",
                              english ? L"Trust and open" : L"信任并打开");
-        dialog.PrimaryButtonStyle(button(L"Allow").Style());
-        dialog.CloseButtonStyle(button(L"Deny").Style());
-        auto surface = control<C::Grid>(L"DragRegion").Background();
+        styleDecision(dialog);
         auto inset = control<C::Border>(L"RailTop").Background();
-        dialog.Background(surface);
-        // WinUI uses AccentButtonStyle for the default (Cancel) action.
-        auto colors = dialog.Resources();
-        colors.Insert(box_value(L"AccentButtonBackground"), surface);
-        colors.Insert(box_value(L"AccentButtonForeground"), tone(L"Title"));
-        colors.Insert(box_value(L"AccentButtonBorderBrush"), control<C::Border>(L"Composer").BorderBrush());
         C::StackPanel body;
         body.Spacing(16);
         C::Grid folder;

@@ -1,4 +1,4 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
@@ -126,10 +126,10 @@ if($CredentialSmoke){
  Test-CredentialFlow
  return
 }
-if($TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
+if($ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
+  if($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
    Test-FailedTurn
   }elseif($ProjectsOnly){
    Test-LocalProjects
@@ -141,7 +141,7 @@ if($TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or 
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if(($TrustOnly -or $ChatOnly -or $RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
+  if(($ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
    # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
@@ -162,11 +162,14 @@ if($TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or 
  }
  return
 }
-& "$PSCommandPath" -Executable $Executable -RunsOnly -Screenshots:$RunScreenshots
-& "$PSCommandPath" -Executable $Executable -ProjectsOnly
-& "$PSCommandPath" -Executable $Executable -ListsOnly
-& "$PSCommandPath" -Executable $Executable -ChannelsOnly
-& "$PSCommandPath" -Executable $Executable -StreamOnly
+if(!$WorkspaceOnly){
+ & "$PSCommandPath" -Executable $Executable -RunsOnly -Screenshots:$RunScreenshots
+ & "$PSCommandPath" -Executable $Executable -ActivityOnly -Screenshots:$RunScreenshots
+ & "$PSCommandPath" -Executable $Executable -ProjectsOnly
+ & "$PSCommandPath" -Executable $Executable -ListsOnly
+ & "$PSCommandPath" -Executable $Executable -ChannelsOnly
+ & "$PSCommandPath" -Executable $Executable -StreamOnly
+}
 try{
  Open-TestWindow
  Assert-WithinWindow IdeaTest
@@ -277,6 +280,9 @@ try{
  $firstLog.Collapse()
  Write-Output 'T14 T17 earlier failed check opens after repair without expanding successful output'
  (Get-Field Goal).SetValue("返回会话保留草稿`n第二行`n第三行`n第四行`n第五行")
+ # Reading an earlier report now preserves the scroll position. The budget notice is at the tail.
+ if(Find-Control Latest){Press-Control Latest}
+ Assert-Scroll Flow $true
  Assert-WithinWindow ReviewLimit
  Press-Control ReviewLimit;Wait-Evidence 'USD 1\.000000';Wait-Evidence 'USD 0\.850000';Wait-Evidence '85%'
  (Get-Field Seconds).SetValue('86401');Wait-Evidence '86400'
@@ -317,7 +323,7 @@ try{
  Invoke-TestPicker ExportUsage '用量 明细.csv'
  $rows=Import-Csv -LiteralPath "$dir/用量 明细.csv"
  if(@($rows).Count -lt 2 -or ($rows|Measure-Object -Property microUSD -Sum).Sum -ne 850000){throw 'CSV amount mismatch'}
- Press-Control GoBack;Press-Control Checks;Press-Control Accept;Wait-Evidence 'accepted'
+ Press-Control GoBack;Press-Control Checks;Press-Control Accept;Press-Control PrimaryButton;Wait-Evidence '人工已通过'
  Write-Output 'T03 T14 T17 UIA checks 1 and 0, usage, approval, theme and language'
  Invoke-TestPicker Export '验收 报告.md'
  if((Get-Content -LiteralPath "$dir/验收 报告.md" -Raw) -notmatch 'node --test'){throw 'Missing checks in report'}
@@ -337,9 +343,9 @@ try{
  $null=Wait-Control Send
  if(Find-Control Search){throw 'Reconnect changed collapsed sidebar'}
  Press-Control Sidebar
- $null=Wait-Control '就绪' -ByName;Wait-Evidence 'accepted'
+ $null=Wait-Control '就绪' -ByName;Wait-Evidence '人工已通过'
  Assert-Goal '(?s)保留这条草稿.*不要自动发送'
- Close-TestWindow;Open-TestWindow;Wait-Evidence '(?s)exit 1.*exit 0';Wait-Evidence 'accepted';$null=Wait-Control CopyCode1;Wait-Evidence 'output\*5'
+ Close-TestWindow;Open-TestWindow;Wait-Evidence '(?s)exit 1.*exit 0';Wait-Evidence '人工已通过';$null=Wait-Control CopyCode1;Wait-Evidence 'output\*5'
  if(@(Get-ChildItem "$dir/evidence" -File).Count -ne 2){throw 'Evidence count changed'}
  Write-Output 'T16 T19 UIA service crash, reconnect and reopen preserved exactly two checks'
  $longText="请继续检查计费规则`n"+("长消息滚动测试 — 这是保留中文的独立行。🚀`n"*160)+'消息末行'

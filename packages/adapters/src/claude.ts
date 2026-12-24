@@ -91,6 +91,20 @@ export async function claude(
   let streamed = false,
     success = false;
   const seen = new Set<string>();
+  // Claude Code can emit an assistant snapshot per content block before
+  // message_delta supplies the final cumulative output count.
+  let pending: { id: string; usage?: Record<string, number> } | undefined;
+  const billed = new Set<string>();
+  function record(id: string, usage?: Record<string, number>) {
+    if (!usage || billed.has(id)) return;
+    billed.add(id);
+    h.usage(id, usage);
+  }
+  function finishMessage() {
+    if (pending) record(pending.id, pending.usage);
+    pending = undefined;
+    streamed = false;
+  }
   try {
     for await (const line of createInterface({
       input: child.stdout,
@@ -103,9 +117,18 @@ export async function claude(
         typeof m.session_id === "string"
       )
         h.session(m.session_id);
-      if (m.type === "stream_event" && m.event?.delta?.type === "text_delta") {
-        streamed = true;
-        h.text(clean(m.event.delta.text));
+      if (m.type === "stream_event") {
+        const event = m.event;
+        if (event?.type === "message_start" && event.message?.id) {
+          finishMessage();
+          pending = { id: event.message.id, usage: event.message.usage };
+        } else if (event?.type === "message_delta" && pending && event.usage) {
+          pending.usage = { ...pending.usage, ...event.usage };
+        } else if (event?.type === "message_stop") finishMessage();
+        else if (event?.delta?.type === "text_delta") {
+          streamed = true;
+          h.text(clean(event.delta.text));
+        }
       }
       if (m.type === "assistant" && m.message?.id && !seen.has(m.message.id)) {
         const msg = m.message;
@@ -117,20 +140,30 @@ export async function claude(
           for (const item of msg.content ?? [])
             if (item.type === "text") h.text(clean(item.text));
         streamed = false;
-        if (msg.usage) h.usage(msg.id, msg.usage);
+        if (pending && pending.id === msg.id) {
+          if (msg.usage) pending.usage = { ...msg.usage, ...pending.usage };
+        } else record(msg.id, msg.usage);
       }
       if (m.type === "user" && Array.isArray(m.message?.content))
         for (const item of m.message.content)
           if (item.type === "tool_result")
-            h.activity?.("end", "tool", undefined, item.tool_use_id);
+            h.activity?.(
+              "end",
+              "tool",
+              undefined,
+              item.tool_use_id,
+              item.is_error ? { failed: true } : undefined,
+            );
       if (m.type === "result") {
         success = m.subtype === "success" && !m.is_error;
-        if (!seen.size && m.usage && m.uuid) h.usage(m.uuid, m.usage);
+        finishMessage();
+        if (!billed.size && m.uuid) record(m.uuid, m.usage);
       }
     }
   } finally {
     input.signal.removeEventListener("abort", stop);
     if (!success) child.kill();
+    finishMessage();
   }
   const code = await closed;
   input.signal.throwIfAborted();

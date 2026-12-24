@@ -11,6 +11,7 @@ export type AgentHooks = {
     name: string,
     text?: string,
     itemId?: string,
+    detail?: { files?: number[]; failed?: boolean; declined?: boolean },
   ) => void;
   session: (s: string) => void;
   approve: (native: string, summary: string) => Promise<boolean>;
@@ -227,6 +228,8 @@ export async function codex(
   const send = (id: number, method: string, params: unknown) =>
     write({ id, method, params });
   const delivered = new Set<string>();
+  // Keep paths local to this turn. The transcript only needs distinct file IDs.
+  const files = new Map<string, number>();
   const approvals = new Set<number | string>();
   let thread = "",
     turn = "",
@@ -512,13 +515,41 @@ export async function codex(
             !["agentMessage", "plan", "reasoning", "userMessage"].includes(
               p.item.type,
             )
-          )
+          ) {
+            const item = p.item;
+            const end = m.method === "item/completed";
+            const failed =
+              item.status === "failed" ||
+              (typeof item.exitCode === "number" && item.exitCode !== 0);
+            const declined = item.status === "declined";
+            const ids = new Set<number>();
+            if (
+              end &&
+              item.type === "fileChange" &&
+              item.status === "completed" &&
+              Array.isArray(item.changes)
+            ) {
+              for (const change of item.changes) {
+                if (typeof change?.path !== "string" || !change.path) continue;
+                const path = change.path.replaceAll("\\", "/");
+                if (!files.has(path)) files.set(path, files.size + 1);
+                ids.add(files.get(path)!);
+              }
+            }
             h.activity?.(
-              m.method === "item/started" ? "start" : "end",
-              p.item.type,
+              end ? "end" : "start",
+              item.type,
               undefined,
-              p.item.id,
+              item.id,
+              end && (failed || declined || ids.size)
+                ? {
+                    ...(failed && { failed }),
+                    ...(declined && { declined }),
+                    ...(ids.size && { files: [...ids] }),
+                  }
+                : undefined,
             );
+          }
           break;
         case "thread/tokenUsage/updated":
           if (p.tokenUsage?.total) h.usage(p.turnId, p.tokenUsage.total);

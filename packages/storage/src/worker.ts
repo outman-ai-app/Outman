@@ -293,7 +293,7 @@ function hooks(
 ): AgentHooks {
   return {
     text: (s) => log(id, runId, s),
-    activity: (phase, name, text, itemId) => {
+    activity: (phase, name, text, itemId, detail) => {
       const t = task(id);
       if (t.runs.at(-1)?.id !== runId || signal.aborted) return;
       store.event(t, runId, "run.activity", {
@@ -302,6 +302,7 @@ function hooks(
         itemId:
           typeof itemId === "string" ? clean(itemId).slice(0, 128) : undefined,
         text: text ? clean(text).slice(0, 8000) : undefined,
+        ...detail,
       });
     },
     approve: (native, summary) => ask(id, runId, native, summary, signal),
@@ -1102,7 +1103,7 @@ async function route(path: string, method: string, b: Body) {
       throw Error("REPORT_STALE");
     }
     ensure(b.decision === "accepted" || b.decision === "rejected");
-    r.review = b.decision + " · " + now() + " · " + str(b.reason, 500);
+    r.review = b.decision + " · " + now() + " · " + clean(str(b.reason, 500));
     t.status = b.decision === "accepted" ? "accepted" : "check_failed";
     t.notices = [];
     return commit(() => {

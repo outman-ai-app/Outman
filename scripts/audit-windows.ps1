@@ -15,6 +15,7 @@ try{
  & "$dir/service/node.exe" scripts/scan-package.mjs $dir
  if($LASTEXITCODE){throw 'Package scan failed'}
  $exe=Join-Path $dir 'outman.exe'
+ & "$PSScriptRoot/test-portable.ps1" -Executable $exe
  $version=(Get-Item -LiteralPath $exe).VersionInfo
  if($version.ProductName -cne 'Outman' -or $version.FileDescription -cne 'Outman' -or $version.OriginalFilename -cne 'outman.exe'){throw 'Unexpected outman file properties'}
  $binary=[Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($exe))

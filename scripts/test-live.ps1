@@ -1,4 +1,73 @@
 # Local mode uses a disposable profile and process-only sample credentials.
+function Test-ActivityHistory {
+ . "$PSScriptRoot/test-layout.ps1"
+ node "$root/tests/fixtures/activity.mjs" $testId
+ if($LASTEXITCODE){throw 'Could not prepare activity fixture'}
+ Open-TestWindow -Local
+ Set-DemoSize 1230 800
+ Press-Control Checks
+ $null=Wait-Control ReviewTurn1
+ Press-Control ReviewTurn1
+ Wait-Evidence '入口位于 main.cpp'
+ Wait-Evidence '已编辑 2 个文件.*已运行 2 条命令'
+ Wait-Evidence '1 项失败'
+ if(Find-Control CopyCode0){throw 'Tool output expanded by default'}
+ $flow=(Wait-Control Flow).GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+ Start-Sleep -Milliseconds 450
+ $line=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object {$_.Current.Name -match '入口位于 main.cpp'} | Select-Object -First 1
+ $first=$line.Current.BoundingRectangle
+ Save-LayoutShot review-first
+ $view=(Wait-Control Flow).Current.BoundingRectangle
+ Write-Output "First reply: $first in $view, scroll $($flow.Current.VerticalScrollPercent)"
+ if(!$line -or $first.IsEmpty -or $first.Top -lt $view.Top -or $first.Bottom -gt $view.Bottom){throw 'First turn not in view'}
+ Press-Control ReviewTurn2
+ $null=Wait-Control '2 个文件变更' -ByName
+ Save-LayoutShot activity-review
+ Press-Control Activity0
+ $null=Wait-Control CopyCode0
+ Wait-Evidence '137 行'
+ Wait-Evidence '173 行'
+ function Assert-ThreadScroll {
+  $container=Wait-Control Flow
+  $scrollable=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty,$true)
+  foreach($nested in $container.FindAll([Windows.Automation.TreeScope]::Descendants,$scrollable)){
+   if($nested.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern).Current.VerticallyScrollable){throw 'Unexpected nested vertical scroll region'}
+  }
+  foreach($position in 70,9){
+   $flow.SetScrollPercent(-1,$position)
+   Start-Sleep -Milliseconds 350
+   $prior=$flow.Current.VerticalScrollPercent
+   $flow.Scroll([Windows.Automation.ScrollAmount]::NoAmount,[Windows.Automation.ScrollAmount]::LargeDecrement)
+   Start-Sleep -Milliseconds 400
+   Write-Output "Conversation scroll: $prior -> $($flow.Current.VerticalScrollPercent)"
+   if($flow.Current.VerticalScrollPercent -ge $prior){throw 'Cannot scroll conversation'}
+  }
+  $flow.SetScrollPercent(-1,0)
+  Start-Sleep -Milliseconds 400
+  if($flow.Current.VerticalScrollPercent -gt 1){throw 'Cannot scroll to the start'}
+ }
+ Assert-ThreadScroll
+ Press-Control WrapCode0
+ $null=Wait-Control '自动换行' -ByName
+ Assert-ThreadScroll
+ Press-Control WrapCode0
+ Press-Control Activity0
+ Start-Sleep -Milliseconds 300
+ if(Find-Control CopyCode0){throw 'Tool output did not collapse'}
+ Press-Control Accept
+ $null=Wait-Control ReviewNotes
+ Wait-Evidence '2 个文件变更 · 未执行自动检查'
+ Save-LayoutShot review-decision
+ Press-Control CloseButton
+ Start-Sleep -Milliseconds 350
+ Press-Control Accept
+ (Get-Field ReviewNotes).SetValue('请补充测试覆盖')
+ Press-Control SecondaryButton
+ Wait-Evidence '已退回修改'
+ Wait-Evidence '请补充测试覆盖'
+ $null=Wait-Control Repair
+ Write-Output 'Activity grouping, 137 and 173 lines, both wrap modes, paging, review navigation, cancellation and return passed'
+}
 function Test-TrustProject {
  . "$PSScriptRoot/test-layout.ps1"
  Open-TestWindow -Local
@@ -65,7 +134,7 @@ function Test-PlainChat {
   Wait-Evidence 'Shift\+Enter 发送'
   if($Screenshots){Save-LayoutShot chat-start}
   if(![DemoLayout]::ShiftEnter($proc.MainWindowHandle,$proc.Id)){throw 'Chat input not focused'}
-  $null=Wait-Control '处理中' -ByName
+  $null=Wait-Control '正在思考' -ByName
   $before=(Wait-Control WaitElapsed).Current.Name
   if($before -notmatch '^(\d+) 秒$'){throw "Unexpected elapsed time $before"}
   $startSeconds=[int]$Matches[1]

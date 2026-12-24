@@ -160,9 +160,12 @@ test("T04 Codex stdio handshake, split UTF8, resume, decline, approve, usage, ca
       activity,
       allow
         ? [
-            ["start", "commandExecution", undefined, "exec1"],
+            ["start", "commandExecution", undefined, "exec1", undefined],
             ["output", "commandExecution", "hello", "exec1"],
-            ["end", "commandExecution", undefined, "exec1"],
+            ["end", "commandExecution", undefined, "exec1", undefined],
+            ["end", "fileChange", undefined, "file1", { files: [1, 2] }],
+            ["end", "fileChange", undefined, "file2", { files: [2] }],
+            ["end", "commandExecution", undefined, "exec2", { failed: true }],
           ]
         : [],
     );

@@ -500,12 +500,37 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         setSession(t);
         navigate(L"Workspace", false);
     }
+    wstring reviewGoal(JsonObject task, JsonObject report)
+    {
+        for (auto value : task.GetNamedArray(L"runs"))
+        {
+            auto run = value.GetObject();
+            if (get(run, L"id") != get(report, L"runId")) continue;
+            if (run.GetNamedBoolean(L"repair", false))
+                return (english ? L"Repair · "s : L"返工 · "s) + get(task, L"goal");
+            if (!get(run, L"message").empty()) return get(run, L"message");
+        }
+        return get(task, L"goal");
+    }
+    wstring reviewLabel(JsonObject report)
+    {
+        auto review = get(report, L"review");
+        if (review.empty()) return {};
+        auto split = review.find(L" · ");
+        auto reason = split == wstring::npos ? split : review.find(L" · ", split + 3);
+        wstring result = review.starts_with(L"accepted") ? (english ? L"Accepted manually" : L"人工已通过")
+                                                         : (english ? L"Changes requested" : L"已退回修改");
+        if (split != wstring::npos) result += L"  " + localClock(review.substr(split + 3));
+        if (reason != wstring::npos && review.substr(reason + 3) != L"用户手动确认当前快照")
+            result += L"\n" + review.substr(reason + 3);
+        return result;
+    }
     void renderChecks(JsonObject t)
     {
         auto stack = control<C::StackPanel>(L"Evidence");
         auto reports = t.GetNamedArray(L"reports");
         text(L"PaneTitle", english ? L"Review" : L"任务验收");
-        text(L"PaneNote", reports.Size() ? (english ? L"Check history" : L"检查记录")
+        text(L"PaneNote", reports.Size() ? (english ? L"Select a request to revisit its reply." : L"点击需求标题，回看对应回复")
                                          : (english ? L"No results yet" : L"等待检查结果"));
         auto signature = get(t, L"id") + std::to_wstring((int)t.GetNamedNumber(L"version")) +
                          std::to_wstring(english) + std::to_wstring((int)root.ActualTheme());
@@ -552,19 +577,48 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             symbol.FontSize(14);
             symbol.Foreground(tone(manual ? L"History" : passed ? L"PassColor" : L"FailColor"));
             heading.Children().Append(symbol);
-            heading.Children().Append(note((english ? L"Check "s : L"第 "s) + std::to_wstring(reportNumber) +
-                                               (english ? L"" : L" 次检查"),
-                                           15));
+            heading.Children().Append(note((english ? L"Review "s : L"记录 "s) + std::to_wstring(reportNumber), 13, true));
             row.Children().Append(heading);
             auto clock = note(localClock(get(r, L"at")), 12, true);
             clock.VerticalAlignment(X::VerticalAlignment::Center);
             clock.HorizontalAlignment(X::HorizontalAlignment::Right);
             row.Children().Append(clock);
             card.Children().Append(row);
+            auto runId = get(r, L"runId");
+            auto request = reviewGoal(t, r);
+            auto link = mini(L"ReviewTurn" + std::to_wstring(reportNumber), request);
+            link.HorizontalAlignment(X::HorizontalAlignment::Stretch);
+            link.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
+            link.Padding({0, 3, 0, 3});
+            auto caption = note(request + L"  ›", 15);
+            caption.MaxLines(3);
+            caption.TextTrimming(X::TextTrimming::CharacterEllipsis);
+            caption.Foreground(tone(L"BlueBrush"));
+            link.Content(caption);
+            link.IsEnabled(!runId.empty());
+            link.Click([this, runId, id = get(t,L"id")](auto &&, auto &&) {
+                if (id == sessionId()) jumpToTurn(runId);
+            });
+            card.Children().Append(link);
+            auto files = r.GetNamedArray(L"files");
+            if (files.Size())
+            {
+                C::Expander list;
+                list.HorizontalAlignment(X::HorizontalAlignment::Stretch);
+                list.Header(box_value(hstring(std::to_wstring(files.Size()) +
+                    (english ? L" files at review" : L" 个文件变更"))));
+                wstring names;
+                for (auto file : files) names += wstring(file.GetString()) + L"\n";
+                list.Content(prose(names, true));
+                card.Children().Append(list);
+            }
+            else line(english ? L"No file changes recorded" : L"未记录文件变更");
             if (r.GetNamedBoolean(L"stale"))
                 line(english ? L"Outdated. Run checks again." : L"结果已过期，请重新检查");
             if (!checks.Size())
-                line(english ? L"No automatic checks configured" : L"未配置自动检查");
+                line(english ? L"No automated checks ran" : L"未执行自动检查");
+            else line(passed ? (english ? L"Automated checks passed" : L"自动检查通过")
+                             : (english ? L"Automated checks failed" : L"自动检查未通过"));
             int checkNumber = 0;
             for (auto c : checks)
             {
@@ -613,7 +667,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 }
             }
             if (r.HasKey(L"review"))
-                line(get(r, L"review"));
+                line(reviewLabel(r));
+            else if (get(t,L"status") == L"needs_review" && reportNumber == (int)reports.Size())
+                line(english ? L"Awaiting your decision" : L"等待人工验收").Foreground(tone(L"BlueBrush"));
             stack.Children().Append(card);
         }
     }
@@ -1382,8 +1438,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         });
         root.KeyboardAccelerators().Append(a);
     }
-    void action(wstring name, wstring approvalId = L"")
+    void action(wstring name, wstring approvalId = L"", wstring reviewReason = L"")
     {
+        if (name == L"Accept")
+        {
+            reviewCurrent();
+            return;
+        }
         if (name == L"ToggleHistory")
         {
             historyOpen = !historyOpen;
@@ -1950,15 +2011,15 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     });
                     return;
                 }
-                else if (name == L"Accept")
+                else if (name == L"ApproveReview" || name == L"RejectReview")
                 {
                     url += L"review";
                     auto reports = t.GetNamedArray(L"reports");
                     auto r = reports.GetAt(reports.Size() - 1).GetObject();
                     field(b, L"reportId", get(r, L"id"));
                     field(b, L"snapshotId", get(r, L"snapshotId"));
-                    field(b, L"decision", L"accepted");
-                    field(b, L"reason", L"用户手动确认当前快照");
+                    field(b, L"decision", name == L"ApproveReview" ? L"accepted" : L"rejected");
+                    field(b, L"reason", reviewReason);
                 }
                 else if (name == L"Start" || name == L"Send" || name == L"Repair")
                 {

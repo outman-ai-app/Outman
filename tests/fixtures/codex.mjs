@@ -44,6 +44,31 @@ for await (const line of createInterface({ input: process.stdin })) {
         params: { threadId, turnId, itemId: item.id, delta: "hello" },
       });
       reply({ method: "item/completed", params: { threadId, turnId, item } });
+      for (const [id, paths] of [
+        ["file1", ["a", "b", "a"]],
+        ["file2", ["b"]],
+      ])
+        reply({
+          method: "item/completed",
+          params: {
+            threadId,
+            turnId,
+            item: {
+              id,
+              type: "fileChange",
+              status: "completed",
+              changes: paths.map((path) => ({ path })),
+            },
+          },
+        });
+      reply({
+        method: "item/completed",
+        params: {
+          threadId,
+          turnId,
+          item: { ...item, id: "exec2", exitCode: 1 },
+        },
+      });
     }
     reply({
       method: "item/agentMessage/delta",

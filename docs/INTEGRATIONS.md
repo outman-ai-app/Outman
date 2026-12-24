@@ -10,13 +10,13 @@
 | Nuxt / Nitro | 4.7.1 / 2.14.0 | 生产构建和 node-listener 验证 |
 | Git | 2.45.1.windows.1 | Worktree、Diff 和检查验证 |
 | Codex CLI | 0.171.0 | 本机模拟与 CodeProxy 实测通过，验证首轮写文件、续聊读文件、用量和拒绝授权 |
-| Claude Code | 未安装 | 未验证 |
+| Claude Code | 2.1.358 Windows x64 | 临时安装，官方签名有效。本机模拟 Messages 服务验证普通对话、项目、重启续聊与用量。真实模型读写文件待验证 |
 
 ## 普通对话
 
 普通对话仍由本机 CLI 发起请求。每轮在新建的临时目录中运行，Codex 使用独立配置和临时线程。渠道请求仅包含文本对话、固定说明、模型与选定参数。首轮不附项目路径，后续从 SQLite 中读取同一会话最近的完整问答，连同当前消息最多 64,000 个 UTF-16 代码单元。失败或取消的轮次不进入上下文。临时目录在每轮后清理。程序异常退出时可能留下临时目录。
 
-仅允许已保存的 Responses 或 Anthropic 渠道。复用每轮凭据校验和用量记录，网关限制每轮一个生成请求，不提供工具，流式响应中的工具调用在交给 CLI 前被拦截。模型需要支持流式输出。CLI 默认认证保留在项目模式。Codex 通过本机模拟端点及 CodeProxy 单轮普通对话验证，Claude Code 尚未实机验证。
+仅允许已保存的 Responses 或 Anthropic 渠道。复用每轮凭据校验和用量记录，网关限制每轮一个生成请求，不提供工具，流式响应中的工具调用在交给 CLI 前被拦截。模型需要支持流式输出。CLI 默认认证保留在项目模式。Codex 通过本机模拟端点及 CodeProxy 单轮普通对话验证，Claude Code 通过本机模拟端点验证。
 
 ## Codex 输入框
 
@@ -38,7 +38,9 @@ Codex 通过 app-server stdio JSON 行协议启动。每个子进程只接受当
 
 设置页会调用 codex login status，只把结果归类为 ChatGPT 账号、API Key、未登录或未知，不把命令输出返回给客户端。登录按钮在 Windows PowerShell 中打开 codex login 或 codex login --with-api-key，输入过程和凭据由 Codex CLI 管理。工作台的受限服务环境不会接收 API Key。
 
-Claude 通过 stream-json 启动，读取 init、文本增量、assistant usage 和 result。自定义渠道使用 Anthropic Messages 兼容端点，默认要求 HTTPS，本机测试允许 127.0.0.1 HTTP。配置中的密钥只经原生宿主私有请求传入单次子进程。
+Claude 通过 stream-json 启动。按消息 ID 合并 message_start、assistant 和 message_delta 的用量，收到 message_stop 后记账，异常中断时保留已收到的用量。同一消息只记一次。自定义渠道使用 Anthropic Messages 兼容端点，默认要求 HTTPS，本机测试允许 127.0.0.1 HTTP。配置中的密钥只经原生宿主私有请求传入单次子进程。
+
+会话中的 run.activity 事件可携带 failed、declined 和 files。Codex 在每轮内按路径分配文件编号，事件只保存编号供同一组内去重。没有文件编号的历史记录显示变更次数。折叠摘要不额外保存命令行或文件路径。
 
 ## 已保存的模型渠道
 

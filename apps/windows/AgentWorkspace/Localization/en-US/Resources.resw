@@ -17,7 +17,7 @@
   <data name="Deny" xml:space="preserve"><value>Deny</value></data>
   <data name="Retry" xml:space="preserve"><value>Recheck</value></data>
   <data name="Repair" xml:space="preserve"><value>Ask agent to fix</value></data>
-  <data name="Accept" xml:space="preserve"><value>Accept</value></data>
+  <data name="Accept" xml:space="preserve"><value>Review changes</value></data>
   <data name="Export" xml:space="preserve"><value>Export</value></data>
   <data name="Language" xml:space="preserve"><value>中文</value></data>
   <data name="More" xml:space="preserve"><value>Task actions</value></data>

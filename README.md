@@ -19,7 +19,9 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
 - 在[定时任务](docs/screenshots/schedule.png)中从示例起草计划，填写名称、周期、本地时间和任务内容。保存后从[一周预览](docs/screenshots/schedule-week.png)选择星期几查看当天的草稿，再次点选可清除筛选。点击“保存草稿”或在编辑时按 Ctrl+S 保存到本机。重启后可以继续编辑，草稿不会自动运行。
 - [市场](docs/screenshots/market-refresh.png)可按分类或关键词查找本地模板。点击星标保存到本机，重启后可在“收藏”中找到。搜索框中按 Enter 预览首个匹配项，按 Esc 收起预览。点卡片[预览提示](docs/screenshots/market-detail.png)。点击“在新会话中使用”会保留原草稿并追加提示，发送前仍可修改。
-- [会话页](docs/screenshots/run-repaired.png)按轮次展示消息、工具活动、代码块和检查结果。消息支持标题、无序列表、引用、加粗和行内代码。代码块标注语言和原始行数，可以复制，也可取消换行后横向滚动。点击某轮的[检查详情](docs/screenshots/run-log.png)会展开该轮第一份有输出的失败日志。右侧按检查序号和时间展开日志，重开后可继续查看历史。
+- [会话页](docs/screenshots/layout-activity-review.png)将连续的命令和文件操作折叠成一行，显示执行进度、成功数量及失败提示。点摘要展开或收起详情。长输出随会话一起上下滚动，取消换行后可横向滚动。代码块支持复制，消息支持标题、列表、引用、加粗和行内代码。
+- 在「验收」点[当轮需求标题](docs/screenshots/layout-review-first.png)回到对应回复。核对文件清单、[检查日志](docs/screenshots/run-log.png)和人工意见。历史报告保留当时的检查证据和文件清单，不能还原当时的完整源码。最新有效结果可查看当前变更。
+- 点[开始验收](docs/screenshots/layout-review-decision.png)后可填写意见，再选择「确认通过」「退回修改」或「取消」。退回不会自动调用模型，手动发起修复时会附上退回意见。代码或检查定义变更后需要重新检查。
 - [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
 - [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
@@ -105,6 +107,6 @@ package:windows 生成未签名免安装 ZIP。当前包路径为 dist/outman-wi
 
 服务只监听 127.0.0.1，拒绝无 Bearer、错误 Host、网页 Origin 和重定向。桌面服务与终端子进程使用受限环境变量、匿名管道和 Job Object。工作区没有操作系统级网络或文件沙箱，用户批准的检查脚本仍可执行任意项目代码。
 
-Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。当前 Alpha 尚未在干净第三方 Windows 用户环境、所有 DPI、Narrator、IME 和真实 Claude CLI 上完成验收。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
+Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。Claude Code 2.1.358 已通过本机模拟服务的对话、用量和重启续聊测试，尚未验证真实模型写入和读回。干净 Windows 用户环境、其他 DPI、Narrator 和真实输入法仍待验证。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
 
 这是免安装包。关闭应用后删除发布目录即可卸载。正式数据需要单独删除 %LOCALAPPDATA%\\AgentWorkspace，删除前请导出需要保留的报告。应用不会自动删除用户项目、Worktree 或项目中的代码。

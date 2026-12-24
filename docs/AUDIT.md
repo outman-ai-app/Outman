@@ -1,5 +1,13 @@
 # Windows Alpha 审计
 
+## 2026-12-25 · 命令滚动、验收与发布版
+
+- Windows 11 Home x64，175% 缩放。使用临时 Git 仓库和两轮记录，第二轮包含 137 行和 173 行命令输出、两份变更文件和一次失败。点第一轮需求载入超过 256 条事件的历史，确认回复出现在视口上方。命令初始折叠。展开、两种换行模式下滚到开头、收起、取消验收、退回并显示意见均通过。
+- T17 滚轮复现方法为展开摘要，让指针停在第一段输出的文字上，往下滚入正文，再原地往上滚到第一条提问。开启换行时从约第 22 行回到会话开头。关闭换行时，第一版即使禁用了纵向滚动，WinUI ScrollViewer 仍把滚轮转换成横向移动。最终版改用忽略鼠标滚轮的横向 ScrollView。通过桌面自动化在原生窗口注入滚轮，从长行滚到第 30 行再原地向上滚，看到首条提问，输出仍展开。仅调用外层滚动条的自动化不能覆盖此问题，后续需保留上述桌面复测。
+- 初版运行 `pwsh -File scripts/audit-windows.ps1 -Variant activity-review`，通过私有运行时、118 个模块、回环鉴权、项目、渠道、断线和终端等检查。查看旧日志后，预算按钮位于视口之外，旧测试中断。补上「回到最新」和底部位置断言后，`-WorkspaceOnly` 复测通过，覆盖确认通过、报告导出、预算、重启和审批。另用 `-ChatOnly` 验证普通对话、发送、续聊和历史删除。
+- 最终版 `dist/scroll-review/outman-windows-x64.zip` 未签名，75,522,805 字节，SHA-256 为 `4F80153F4488FB99182C899A7D6E53A9F5D304727BC9E55AD21D00A7198CE690`。Release 构建、610 个 XAML 名称检查和 NativeTests 通过。解压到中文空格路径后扫描 206 个文件。`scripts/test-ui.ps1 -Executable <解压目录>/outman.exe -ActivityOnly -Screenshots`、`-TrustOnly` 以及 `scripts/test-portable.ps1 -Executable <解压目录>/outman.exe` 通过。未在最终包重跑整套审计。精简 PATH 验证了两次启动、私有 Node 和 WinUI、SQLite、语言恢复和退出，独立 Windows 用户环境仍待验证。
+- T06 / T14 类型检查、接口契约及 45 项服务端测试通过。Claude Code 2.1.358 使用临时安装和本机模拟 Messages 服务，普通对话、项目模式各两轮，覆盖重启续聊、文本及最终用量去重。回放覆盖异常中断。退回意见脱敏，退回本身不新增运行。未使用真实收费模型。
+
 ## 2026-12-24 · 原生信任弹窗与等待状态
 
 - Windows 11 x64，175% 缩放。Release 版本通过 610 个 XAML 名称检查、NativeTests 和独立进程临时凭据测试。

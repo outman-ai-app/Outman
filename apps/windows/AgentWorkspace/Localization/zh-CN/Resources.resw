@@ -17,7 +17,7 @@
   <data name="Deny" xml:space="preserve"><value>拒绝</value></data>
   <data name="Retry" xml:space="preserve"><value>重跑检查</value></data>
   <data name="Repair" xml:space="preserve"><value>交给原 Agent 修复</value></data>
-  <data name="Accept" xml:space="preserve"><value>人工验收</value></data>
+  <data name="Accept" xml:space="preserve"><value>开始验收</value></data>
   <data name="Export" xml:space="preserve"><value>导出</value></data>
   <data name="Language" xml:space="preserve"><value>EN</value></data>
   <data name="More" xml:space="preserve"><value>会话操作</value></data>
