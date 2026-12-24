@@ -12,8 +12,12 @@ void revealChannel()
     // the first focus request can leave the save row below the viewport.
     auto scroll = control<C::ScrollViewer>(L"Settings");
     scroll.UpdateLayout();
-    if (stack(L"ChannelEditor").ActualHeight() <= scroll.ViewportHeight())
+    scroll.ChangeView(nullptr, scroll.ScrollableHeight(), nullptr, true);
+    queue.TryEnqueue([this] {
+        auto scroll = control<C::ScrollViewer>(L"Settings");
+        scroll.UpdateLayout();
         scroll.ChangeView(nullptr, scroll.ScrollableHeight(), nullptr, true);
+    });
 }
 void channelIssue(wstring code, hstring focus = {})
 {

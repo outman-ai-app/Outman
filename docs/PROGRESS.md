@@ -48,7 +48,7 @@
 - 新增 ChatGPT 登录和 API Key 登录入口。按钮打开 PowerShell 中的 Codex CLI 登录命令，凭据继续由 CLI 管理，工作台不会读取、显示或保存 API Key。刷新按钮重新探测状态。
 - 参考 Kettu 的设置页信息卡布局，保持 Windows 原生 WinUI 3 + XAML，不引入 WebView 或跨端 UI。
 - 已通过 Codex 状态分类测试、类型检查、契约测试、Windows 原生测试、完整服务端测试（21/21）、完整 UI Automation、Windows 打包和解压审计。
-- 当前发布 ZIP 的 SHA-256 为 75783CD67A79DF2C8DC9603F3DDB423AC7F12F17FC7221D947BFD93D082C4026。实际 Codex 模型仍未调用，当前机器的 CLI 状态是未登录。
+- 当前发布 ZIP 的 SHA-256 为 7F86FF794FD01562ED1B6A21ACF0472F676080002A21C93E1EA715FDC1999978。实际 Codex 模型仍未调用，当前机器的 CLI 状态是未登录。
 
 ## 2026-12-23 · M6 前端收尾
 
