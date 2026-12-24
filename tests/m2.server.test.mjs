@@ -2,13 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { temp } from "./fixtures/service.mjs";
-import { codex, binary } from "../packages/adapters/src/codex.ts";
+import {
+  codex,
+  binary,
+  classifyCodexAuth,
+} from "../packages/adapters/src/codex.ts";
 const hooks = {
   text: () => {},
   session: () => {},
   approve: async () => false,
   usage: () => {},
 };
+test("Codex auth status is classified without exposing credential text", () => {
+  assert.equal(
+    classifyCodexAuth("Logged in with ChatGPT", "passed"),
+    "chatgpt",
+  );
+  assert.equal(
+    classifyCodexAuth("Logged in using API key", "passed"),
+    "api_key",
+  );
+  assert.equal(classifyCodexAuth("Not logged in", "failed"), "signed_out");
+  assert.equal(
+    classifyCodexAuth("unexpected output sk-secret", "failed"),
+    "unknown",
+  );
+});
 test("T04 Codex stdio handshake, split UTF8, resume, decline, approve, usage, cancellation", async (t) => {
   const cwd = temp(t),
     args = [resolve("tests/fixtures/codex.mjs")];

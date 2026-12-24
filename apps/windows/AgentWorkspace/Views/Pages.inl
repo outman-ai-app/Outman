@@ -1046,9 +1046,12 @@ void drawSettings()
                          : L"新任务从已提交版本创建，原目录未提交的修改不会复制。检查会执行项目中的代码。"));
     auto cards = stack(L"AgentCards").Children();
     cards.Clear();
+    JsonObject codex{nullptr};
     for (auto item : installed)
     {
         auto a = item.GetObject();
+        if (get(a, L"id") == L"codex")
+            codex = a;
         bool ok = a.GetNamedBoolean(L"available");
         C::StackPanel row;
         row.Spacing(6);
@@ -1092,6 +1095,26 @@ void drawSettings()
             info.Foreground(tone(L"PassColor"));
         row.Children().Append(info);
         cards.Append(entry);
+    }
+    bool showCodexAuth = !demo && codex && codex.GetNamedBoolean(L"available", false);
+    show(L"CodexAuth", showCodexAuth);
+    if (showCodexAuth)
+    {
+        auto auth = get(codex, L"auth");
+        auto status = auth == L"chatgpt" ? (english ? L"●  ChatGPT account connected" : L"●  ChatGPT 账号已连接")
+                    : auth == L"api_key" ? (english ? L"●  API key connected" : L"●  API Key 已连接")
+                    : auth == L"signed_out" ? (english ? L"○  Not signed in" : L"○  尚未登录")
+                    : (english ? L"○  Login status unavailable" : L"○  暂无登录状态");
+        text(L"CodexAuthTitle", english ? L"Codex connection" : L"Codex 连接");
+        text(L"CodexAuthStatus", status);
+        control<C::TextBlock>(L"CodexAuthStatus").Foreground(
+            tone(auth == L"chatgpt" || auth == L"api_key" ? L"PassColor" : L"History"));
+        text(L"CodexAuthHint", english
+                                  ? L"Login is managed by Codex CLI. The key stays in the CLI credential store and is never saved by this app."
+                                  : L"登录由 Codex CLI 管理。密钥保存在 CLI 的凭据存储中，工作台不会保存或显示密钥。");
+        button(L"CodexLogin").Content(box_value(hstring(english ? L"Sign in with ChatGPT" : L"使用 ChatGPT 登录")));
+        button(L"CodexApiKeyLogin").Content(box_value(hstring(english ? L"Use API key" : L"使用 API Key 登录")));
+        button(L"CodexAuthRefresh").Content(box_value(hstring(english ? L"Refresh" : L"刷新")));
     }
     text(L"ModelAdvice",
          demo ? (english ? L"Demo mode uses no model quota. Start without --demo to configure local tools and "

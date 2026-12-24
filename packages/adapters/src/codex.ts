@@ -45,6 +45,20 @@ export function binary(name: string) {
       : undefined)
   );
 }
+export type CodexAuth = "chatgpt" | "api_key" | "signed_out" | "unknown";
+export function classifyCodexAuth(output: string, status: string): CodexAuth {
+  const text = output.toLowerCase();
+  if (/not logged in|not authenticated|no authentication/.test(text))
+    return "signed_out";
+  if (/api key|apikey/.test(text)) return "api_key";
+  if (/chatgpt|openai account|logged in/.test(text) && status === "passed")
+    return "chatgpt";
+  return "unknown";
+}
+async function codexAuth(file: string, cwd: string): Promise<CodexAuth> {
+  const result = await execute(cwd, file, ["login", "status"], 6000);
+  return classifyCodexAuth(result.out + "\n" + result.err, result.status);
+}
 export async function probe(id: string, cwd: string) {
   const file = binary(id);
   const result = file ? await execute(cwd, file, ["--version"], 6000) : null;
@@ -54,6 +68,10 @@ export async function probe(id: string, cwd: string) {
     available,
     version: clean(result?.out.trim() ?? "").slice(0, 120),
     reason: available ? "" : "CLI_MISSING",
+    auth:
+      id === "codex" && file && available
+        ? await codexAuth(file, cwd)
+        : "unknown",
     capabilities:
       id === "codex"
         ? ["resume", "interrupt", "approval", "tokenUsage"]

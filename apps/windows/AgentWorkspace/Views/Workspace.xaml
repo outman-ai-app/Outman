@@ -1602,6 +1602,23 @@
             <StackPanel x:Name="ModelSection" Spacing="14" Margin="0,8,0,0">
               <TextBlock x:Name="AgentsHeading" Text="本机 Agent" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
               <StackPanel x:Name="AgentCards" Spacing="10"/>
+              <Border x:Name="CodexAuth" Visibility="Collapsed" Background="{ThemeResource Box}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18,16">
+                <StackPanel Spacing="11">
+                  <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Spacing="3">
+                      <TextBlock x:Name="CodexAuthTitle" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}"/>
+                      <TextBlock x:Name="CodexAuthStatus" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                    <Button x:Name="CodexAuthRefresh" Grid.Column="1" Style="{StaticResource QuietButton}" VerticalAlignment="Center"/>
+                  </Grid>
+                  <TextBlock x:Name="CodexAuthHint" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="CodexLogin" Style="{StaticResource PanelButton}"/>
+                    <Button x:Name="CodexApiKeyLogin" Style="{StaticResource PanelButton}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
               <Button x:Name="CLI" Content="选择 codex.exe 或 claude.exe" Style="{StaticResource PanelButton}" HorizontalAlignment="Left" />
               <TextBlock x:Name="ModelAdvice" Text="" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap" />
             <Border x:Name="ChannelSettings" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0">

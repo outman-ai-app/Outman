@@ -54,7 +54,7 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 
 ## 真实 Agent
 
-在设置中手选经过确认的 codex.exe 或 claude.exe。Codex 需要用户已经完成 CLI 登录，Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+在设置的「模型与渠道」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
 
 ## 测试、打包和审计
 

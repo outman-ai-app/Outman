@@ -85,6 +85,7 @@ function Test-LocalProjects {
  Wait-Evidence '暂无提交'
  Select-TestProject $first
  if(Find-Control ErrorText){throw 'Old project error still visible'}
+ Close-TestWindow
  Write-Output 'T01 UIA missing Git, missing CLI, unborn HEAD and recovery by project switch'
 }
 
@@ -132,6 +133,11 @@ function Test-ChannelEditor {
  if((Get-Field ChannelName).Current.Value){throw 'Cancelled form retained the name'}
  Press-Control CancelChannel;Close-TestWindow
  Open-TestWindow -Local;Press-Control Options;Press-Control Pref2
+ if(Find-Control CodexAuthRefresh){
+  $null=Wait-Control CodexLogin
+  $null=Wait-Control CodexApiKeyLogin
+  $null=Wait-Control CodexAuthStatus
+ }
  $selector=(Wait-Control Channel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
  $selector.Expand()
  $entry=Wait-Control '本地开发 · edited-model' -ByName

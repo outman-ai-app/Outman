@@ -102,6 +102,14 @@ static void saveMarkdown(wstring markdown, bool usageCsv = false)
     if (!file)
         throw hresult_error(E_FAIL, L"保存失败");
 }
+static bool openCodexLogin(bool apiKey)
+{
+    auto command = apiKey ? L"codex login --with-api-key"s : L"codex login"s;
+    wstring args = L"-NoExit -Command \""s + command + L"\"";
+    auto result = reinterpret_cast<INT_PTR>(
+        ShellExecuteW(hwnd, L"open", L"powershell.exe", args.c_str(), nullptr, SW_SHOWNORMAL));
+    return result > 32;
+}
 struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
 {
     X::XamlTypeInfo::XamlControlsXamlMetaDataProvider provider;
@@ -1465,6 +1473,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                             L"Agent Workspace", MB_YESNO | MB_DEFBUTTON2) != IDYES)
                 return;
         }
+        else if (name == L"CodexLogin" || name == L"CodexApiKeyLogin")
+        {
+            if (!openCodexLogin(name == L"CodexApiKeyLogin"))
+                throw hresult_error(E_FAIL, L"无法打开登录终端");
+            text(L"Status", english ? L"Login terminal opened" : L"已打开登录终端");
+            return;
+        }
+        else if (name == L"CodexAuthRefresh")
+        {
+            installed = service->call(L"agents").GetNamedArray(L"agents");
+            drawSettings();
+            text(L"Status", english ? L"Connection status refreshed" : L"连接状态已刷新");
+            return;
+        }
         else if (name == L"Open")
         {
             path = folder();
@@ -1870,7 +1892,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"Favorite",      L"CloseTemplate", L"ExportUsage",  L"Day",          L"Week",
                   L"Month",         L"Quarter",       L"Year",         L"AnyTime",      L"ByAgent",
                   L"ByModel",       L"ByProject",     L"Done",         L"SetLight",     L"SetDark",
-                  L"SetSystem",     L"SetLang",       L"SetZh",        L"CLI",          L"AddChannel",
+                  L"SetSystem",     L"SetLang",       L"SetZh",        L"CLI",          L"CodexLogin",
+                  L"CodexApiKeyLogin", L"CodexAuthRefresh", L"AddChannel",
                   L"Rename",        L"Budget",        L"Checks",       L"Diff",         L"ShellTab",
                   L"HidePane",      L"Enter",         L"Break",        L"EndShell",     L"Auto",
                   L"Retry",         L"Export",        L"Repair",       L"Accept",       L"ReviewLimit",

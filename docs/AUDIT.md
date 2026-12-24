@@ -1,5 +1,11 @@
 # Windows Alpha 审计
 
+## 2026-12-23 · Codex 连接设置回归
+
+- 模型与渠道页新增原生 Codex 连接卡片。发布包重新构建后，ZIP SHA-256 为 75783CD67A79DF2C8DC9603F3DDB423AC7F12F17FC7221D947BFD93D082C4026。
+- 完整 UI Automation 重跑通过，包含项目切换、模型与渠道页、草稿、预算、审批、断线恢复和重启。一次早期重跑出现已有的窗口坐标暂空，第二次完整重跑通过，未改变业务代码。
+- 连接状态只显示安全分类。登录命令在 PowerShell 中打开，工作台不接收 API Key。未执行真实模型请求。
+
 ## 2026-12-23 · M1/M2 发布回归
 
 - `pnpm package:windows` 完成 Debug/Release 原生构建、Node 24.16.0 私有运行时和 Nitro 生产输出。发布 ZIP 共 75,169,205 字节，SHA-256 为 `B02A96801053AC51451CEC5EC9C43EF3D7C8696F5527F94173337BCB9841E7A3`，客户端 SHA-256 为 `CF6FCB1F4C7A4C68E39F011C8C44B176FF9CA840F1A129EA21DA830605F0C9E9`。
