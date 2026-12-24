@@ -11,6 +11,7 @@
 ## 路由
 
 - GET /health、/agents、/projects、/tasks、/inbox、/usage、/providers
+- GET /catalog
 - GET /projects/:id/refs
 - POST /projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
 - GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
@@ -22,6 +23,12 @@
 `POST /projects` 需要 `trusted: true`、`version: 0` 和本地绝对路径 `root`。重复打开同一规范根目录会保留项目 ID 并递增版本。只读的 `GET /projects/:id/refs` 重新探测已注册仓库，返回含最新 `head`、`branch`、`dirty` 的 `project` 和按名称排序的本地分支短名数组 `branches`，不会递增版本。未注册的项目返回 404 `PROJECT_NOT_FOUND`。
 
 `POST /projects/:id/tasks` 使用最新项目版本。可将 `base` 设为 `refs/heads/<分支名>` 或提交号，省略时使用 HEAD。版本过期返回 409 `STALE_VERSION`，无效基准返回 400 `INVALID_BASE`。成功后任务的 `base` 为解析出的提交哈希。此操作只创建草稿和独立工作目录，运行需要单独调用 `POST /tasks/:id/runs`。
+
+## 模型服务商目录
+
+`GET /catalog` 返回只读的 `{source, catalogs}`。source 为 database（后台导出的本机公开快照）或 builtin（无快照时的内置目录）。每项包含 id、name、baseURL、category、description、badge、icon、enabled、sort、version。只返回启用项，按 partner、common、coding 分组，再按 sort 和 id 排序。有效空快照不回退。
+
+后台增改、停用及同步见 [数据库说明](../../docs/DATABASE.md)。本机接口不接受目录写请求。目录不包含凭据或协议承诺，选择后需单独创建个人渠道。
 
 ## Claude 渠道
 

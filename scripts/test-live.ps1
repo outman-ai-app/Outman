@@ -91,7 +91,29 @@ function Test-LocalProjects {
 
 function Test-ChannelEditor {
  Open-TestWindow -Local
- Press-Control Options; Press-Control Pref2; Press-Control NewChannel
+ Press-Control Options; Press-Control Pref2
+ $null=Wait-Control 'CodeProxy · https://codeproxy.dev/v1' -ByName
+ Press-Control Provider_codeproxy
+ $null=Wait-Control ConfirmProtocol
+ if((Get-Field ChannelName).Current.Value -ne 'CodeProxy' -or (Get-Field Endpoint).Current.Value -ne 'https://codeproxy.dev/v1'){throw 'Invalid catalog preset'}
+ if((Find-Control AddChannel).Current.IsEnabled){throw 'Unconfirmed protocol'}
+ (Wait-Control ConfirmProtocol).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+ $null=Wait-Control AddChannel
+ Press-Control CancelChannel
+ $cards=foreach($group in 'partner','common','coding'){
+  foreach($n in 1..3){
+   @{id="$group-$n";name="$group $n";baseURL="https://example.invalid/$n";icon='AI';description='示例';badge='测试';category=$group;enabled=$true;sort=$n;version=1}
+  }
+ }
+ $cards|ConvertTo-Json|Set-Content -Encoding utf8NoBOM "$dir/providers.v1.json"
+ Press-Control ReloadProviders
+ foreach($key in 'partner-1','common-1','coding-1'){$null=Wait-Control "Provider_$key"}
+ if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
+ Press-Control Provider_coding-1
+ $null=Wait-Control ConfirmProtocol
+ if((Get-Field ChannelName).Current.Value -ne 'coding 1'){throw 'Catalog refresh lost provider name'}
+ Press-Control CancelChannel
+ Press-Control NewChannel
  $null=Wait-Control ChannelName
  Assert-WithinWindow AddChannel
  $left=(Wait-Control ChannelName).Current.BoundingRectangle

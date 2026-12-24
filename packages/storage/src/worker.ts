@@ -41,6 +41,7 @@ type Provider = {
   protocol: string;
 };
 const providers = () => store.list<Provider>("providers");
+import { catalog } from "./catalog.ts";
 import {
   empty,
   budget,
@@ -491,6 +492,7 @@ async function route(path: string, method: string, b: Body) {
       return { rows, ...totals(rows), soft: true, billing: "not_connected" };
     }
     if (path === "providers") return { providers: providers() };
+    if (path === "catalog") return catalog(dir, store);
     if (kind === "tasks" && action === "terminal") {
       const t = task(id);
       return { worktree: await verify(t), active: busy(t.status) };

@@ -1052,6 +1052,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     readBranches();
                     installed = agents;
                     loadChannels(availableChannels);
+                    catalogLoading = false;
+                    if (pref == L"Pref2")
+                        reloadProviders();
                     // Reconcile a committed save whose response was lost on disconnect.
                     if (channelEditing)
                     {
@@ -1882,6 +1885,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             });
             root.SizeChanged([this](auto &&, auto &&) { layout(); });
             control<C::Grid>(L"MainPanel").SizeChanged([this](auto &&, auto &&) { fitComposer(); });
+            auto confirm = control<C::CheckBox>(L"ConfirmProtocol");
+            confirm.Checked([this](auto &&, auto &&) { channelControls(); });
+            confirm.Unchecked([this](auto &&, auto &&) { channelControls(); });
+            stack(L"CatalogCards").SizeChanged([this](auto &&, auto &&) {
+                if (pref == L"Pref2" && providerColumns() != catalogColumns)
+                    drawProviders();
+            });
             render();
             control<C::TextBox>(L"MarketSearch").TextChanged([this](auto &&, auto &&) {
                 detail = -1;
@@ -1890,7 +1900,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             control<C::ComboBox>(L"Scope").SelectionChanged([this](auto &&, auto &&) { drawUsage(); });
             for (auto name :
                  {L"WrapOn",        L"WrapOff",       L"MotionSystem", L"MotionOff",    L"NewChannel", L"EditChannel",
-                  L"CancelChannel", L"EmptyAction",   L"FilesAll",     L"FilesLocal",   L"FilesChanges",
+                  L"CancelChannel", L"ReloadProviders", L"EmptyAction",   L"FilesAll",     L"FilesLocal",   L"FilesChanges",
                   L"EmptyPlan",     L"WeekReset",     L"WeekDay0",     L"WeekDay1",     L"WeekDay2",
                   L"WeekDay3",      L"WeekDay4",      L"WeekDay5",     L"WeekDay6",     L"ResetMarket",
                   L"Pref0",         L"Pref1",         L"Pref2",        L"Pref3",        L"Earlier",

@@ -1,7 +1,7 @@
 // This editor owns one provider ID until cancelled. A lost reply must never
 // cause a second provider to be created when the user retries.
 bool channelSaving = false, channelEditing = false, channelTemporary = false;
-wstring editingId, channelError;
+wstring editingId, channelError, presetName;
 JsonObject editingProvider{nullptr};
 
 void revealChannel()
@@ -53,19 +53,31 @@ void channelIssue(wstring code, hstring focus = {})
         revealChannel();
     }
 }
+bool protocolConfirmed()
+{
+    return presetName.empty() || control<C::CheckBox>(L"ConfirmProtocol").IsChecked().Value();
+}
 void channelControls()
 {
     auto combo = control<C::ComboBox>(L"Channel");
     combo.IsEnabled(ready);
+    stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
+    show(L"CatalogSection", !demo && !channelEditing);
     show(L"Channel", !channelEditing);
     show(L"NewChannel", !channelEditing);
     show(L"EditChannel", !channelEditing && combo.SelectedIndex() > 0);
     button(L"EditChannel").IsEnabled(ready);
     button(L"NewChannel").IsEnabled(ready);
     show(L"ChannelEditor", channelEditing);
-    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && ready);
+    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && ready && protocolConfirmed());
     text(L"ChannelTitle", editingProvider ? (english ? L"Edit channel" : L"编辑渠道")
                                           : (english ? L"New channel" : L"添加渠道"));
+    show(L"ConfirmProtocol", !presetName.empty());
+    if (!presetName.empty())
+    {
+        text(L"ChannelTitle", (english ? L"Add "s : L"添加服务商  "s) + presetName);
+        control<C::CheckBox>(L"ConfirmProtocol").Content(box_value(english ? L"I verified this endpoint supports Anthropic Messages." : L"我已确认此地址支持 Anthropic Messages 接口"));
+    }
     text(L"ChannelFeedback",
          channelTemporary
              ? (english ? L"Channel selected. The key is available only until you close this app."
@@ -78,7 +90,7 @@ void channelControls()
 void channelBusy(bool saving)
 {
     channelSaving = saving;
-    for (auto id : {L"ChannelName", L"Model", L"Endpoint", L"Secret", L"CancelChannel"})
+    for (auto id : {L"ChannelName", L"Model", L"Endpoint", L"Secret", L"ConfirmProtocol", L"CancelChannel"})
         control<C::Control>(id).IsEnabled(!saving);
     auto save = button(L"AddChannel");
     save.Content(box_value(saving ? hstring(english ? L"Saving…" : L"保存中…")
@@ -92,6 +104,8 @@ void channelForm(bool open, bool edit = false)
         return;
     editingProvider = edit ? channels.GetAt(index - 1).GetObject() : nullptr;
     editingId = edit ? get(editingProvider, L"id") : open ? randomHex() : L""s;
+    presetName.clear();
+    control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
     channelEditing = open;
     channelError.clear();
     show(L"ChannelFeedback", false);
@@ -138,7 +152,7 @@ void acceptChannel(JsonObject provider)
 }
 void saveChannel()
 {
-    if (!ready || demo || channelSaving || !channelEditing)
+    if (!ready || demo || channelSaving || !channelEditing || !protocolConfirmed())
         return;
     auto read = [this](hstring id) {
         wstring v(control<C::TextBox>(id).Text());

@@ -1,10 +1,14 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { existsSync, copyFileSync } from "node:fs";
+import { existsSync, copyFileSync, readFileSync } from "node:fs";
 export const now = () => new Date().toISOString();
 const migrations = [
   "CREATE TABLE projects(id TEXT PRIMARY KEY, doc TEXT NOT NULL); CREATE TABLE tasks(id TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),doc TEXT NOT NULL); CREATE TABLE events(seq INTEGER PRIMARY KEY AUTOINCREMENT,eventId TEXT UNIQUE,task TEXT REFERENCES tasks(id),doc TEXT NOT NULL);CREATE INDEX task_events ON events(task,seq); CREATE TABLE commands(id TEXT PRIMARY KEY,digest TEXT NOT NULL,result TEXT NOT NULL);",
   "CREATE TABLE providers(id TEXT PRIMARY KEY,doc TEXT NOT NULL);CREATE INDEX task_project ON tasks(project);CREATE TABLE settings(id TEXT PRIMARY KEY,doc TEXT NOT NULL);",
+  readFileSync(
+    new URL("./migrations/001_model_catalog.sql", import.meta.url),
+    "utf8",
+  ),
 ];
 export class Store {
   db: DatabaseSync;
@@ -41,7 +45,9 @@ export class Store {
       throw e;
     }
   }
-  list<T>(table: "projects" | "tasks" | "providers" | "settings"): T[] {
+  list<T>(
+    table: "projects" | "tasks" | "providers" | "settings" | "model_catalog",
+  ): T[] {
     return this.db
       .prepare("SELECT doc FROM " + table + " ORDER BY rowid")
       .all()

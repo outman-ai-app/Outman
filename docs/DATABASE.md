@@ -1,0 +1,42 @@
+# PostgreSQL 服务商目录
+
+后台仅存储公开目录，Windows 端不接触 PostgreSQL 账号。任务、历史和个人渠道继续使用本机 SQLite。服务商 API Key 由 Windows 凭据管理器保管，无法持久化时只留在当前会话。
+
+## 首次配置
+
+从项目根目录运行。若 `.env.catalog.local` 不存在，复制 [空模板](../config/catalog.env.example) 到该路径。Git 忽略此文件，桌面构建不包含它。此文件为本机明文，请限制文件读取权限，勿将其放入共享目录。密码含空格或 # 时请用一对引号包裹。
+
+- 填写 `CATALOG_DB_HOST`、`CATALOG_DB_PORT`、`CATALOG_DB_USER` 和 `CATALOG_DB_PASSWORD`。默认库名为 `outman`。
+- 默认使用 `verify-full` 校验 PostgreSQL 证书和主机名。私有 CA 可在 `CATALOG_DB_CA_FILE` 填写 PEM 绝对路径。仅对本地回环地址 127.0.0.1 或 ::1 允许 `disable`，远程测试库可通过本机安全隧道连接。
+- `pnpm catalog:check` 仅检查配置格式。账号密码不要放进命令行。
+- `pnpm catalog:init` 连接维护库 postgres，检查同名库的所有者。仅在缺少 outman 时执行 [独立建库 SQL](../database/000_create_database.sql)，此步骤需要 CREATEDB。接下来连接 outman，执行 [独立建表及种子 SQL](../database/001_model_providers.sql)，核对 CodeProxy 后同步本机。建库独立于建表事务，后续失败可以重试。
+- 已有指定业务库可以直接运行 `pnpm catalog:migrate`，需要目标库 public 模式的建表权限以及表的 SELECT、INSERT 权限。初始化只补缺失的 codeproxy，不改动已有记录。日常同步仅需 SELECT，日常维护另需 INSERT、UPDATE。
+
+## 后台维护
+
+运行 `pnpm catalog:list` 查看所有公开条目及当前版本。将一条完整记录存为本机 JSON 文件，使用 `pnpm catalog:save 文件路径` 新增或保存。新增传 version 0，修改传读取到的当前版本，冲突后应重新读取。停用时将 enabled 设为 false。禁止在任何公开字段中放置凭据。
+
+```json
+{
+  "id": "codeproxy",
+  "name": "CodeProxy",
+  "baseURL": "https://codeproxy.dev/v1",
+  "category": "common",
+  "description": "",
+  "badge": "",
+  "icon": "CP",
+  "enabled": true,
+  "sort": 10,
+  "version": 1
+}
+```
+
+分类为 partner（合作伙伴）、common（常用）、coding（编程套餐）。服务商按组内 sort 升序排列，同序按 id 排列。icon 为短文本。地址必须为 HTTPS，不接受账号、查询参数或片段。目录最多 500 条。
+
+## 同步与使用
+
+运行 `pnpm catalog:sync`，将启用记录写入当前 Windows 用户的 `%LOCALAPPDATA%\AgentWorkspace\providers.v1.json`。使用临时文件原子替换，校验失败会保留旧目录。在「设置 → 模型与渠道」点击「刷新目录」即可重新读取。其他电脑需单独分发这份公开快照，不要分发数据库配置。本版没有远程自动推送或网页管理台。
+
+本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
+
+点击服务商只填入名称和地址。当前自定义渠道使用 Claude Code，必须先核实服务商支持 Anthropic Messages，再确认接口、填入模型和 API Key。CodeProxy 的协议、价格及真实模型调用未经验证。

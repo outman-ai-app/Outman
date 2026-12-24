@@ -17,11 +17,20 @@
     "package:windows": "pwsh -File scripts/package-windows.ps1",
     "audit:windows": "pwsh -File scripts/audit-windows.ps1",
     "dev": "pwsh -File scripts/launch.ps1",
-    "demo": "pwsh -File scripts/launch.ps1 -Demo"
+    "demo": "pwsh -File scripts/launch.ps1 -Demo",
+    "catalog:init": "node scripts/catalog.ts init",
+    "catalog:migrate": "node scripts/catalog.ts migrate",
+    "catalog:sync": "node scripts/catalog.ts sync",
+    "catalog:save": "node scripts/catalog.ts save",
+    "catalog:list": "node scripts/catalog.ts list",
+    "catalog:check": "node scripts/catalog.ts check"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "24",
+    "@types/pg": "^8.23.1",
     "ajv": "8",
+    "pg": "^8.23.1",
     "prettier": "3",
     "typescript": "5.9.3"
   },

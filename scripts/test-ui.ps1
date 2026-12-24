@@ -297,7 +297,11 @@ try{
  if((Get-Content -LiteralPath "$dir/验收 报告.md" -Raw) -notmatch 'node --test'){throw 'Missing checks in report'}
  Write-Output 'UIA task menu, archive and restore, CSV amounts and Markdown evidence'
  (Get-Field Goal).SetValue("保留这条草稿`n不要自动发送")
+ # A narrow window hides navigation when the details pane opens.
+ if(!(Find-Control Search)){Press-Control Sidebar; $null=Wait-Control Search}
  Press-Control Sidebar
+ for($i=0;$i -lt 40 -and (Find-Control Search);$i++){Start-Sleep -Milliseconds 50}
+ if(Find-Control Search){throw 'Sidebar was not collapsed before disconnect'}
  Stop-TestService
  Assert-WithinWindow Reconnect
  Wait-Evidence '不会自动重发消息'

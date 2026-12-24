@@ -1600,6 +1600,18 @@
             </Border>
             </StackPanel>
             <StackPanel x:Name="ModelSection" Spacing="14" Margin="0,8,0,0">
+              <Border x:Name="CatalogSection" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1" Padding="0,0,0,20">
+                <StackPanel Spacing="10">
+                  <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="CatalogTitle" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                    <Button x:Name="ReloadProviders" Grid.Column="1" Style="{StaticResource QuietButton}"/>
+                  </Grid>
+                  <TextBlock x:Name="CatalogSubtitle" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                  <StackPanel x:Name="CatalogCards" Spacing="6"/>
+                  <TextBlock x:Name="CatalogHint" FontSize="12" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
               <TextBlock x:Name="AgentsHeading" Text="本机 Agent" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
               <StackPanel x:Name="AgentCards" Spacing="10"/>
               <Border x:Name="CodexAuth" Visibility="Collapsed" Background="{ThemeResource Box}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18,16">
@@ -1644,6 +1656,7 @@
                   </Grid>
                   <TextBox x:Name="Endpoint" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com" IsSpellCheckEnabled="False"/>
                   <TextBlock x:Name="EndpointIssue" Margin="0,-6,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                  <CheckBox x:Name="ConfirmProtocol" Visibility="Collapsed" />
                   <PasswordBox x:Name="Secret" Header="API Key" CornerRadius="8" PasswordRevealMode="Hidden" MaxLength="1280"/>
                   <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>

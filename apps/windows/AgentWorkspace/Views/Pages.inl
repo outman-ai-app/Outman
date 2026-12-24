@@ -996,6 +996,7 @@ void drawLimits()
 }
 JsonArray installed;
 #include "Channels.inl"
+#include "Providers.inl"
 void drawSettings()
 {
     group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref3"});
@@ -1122,6 +1123,7 @@ void drawSettings()
                          : L"演示模式不消耗模型额度。正常启动后，可选择本机程序并配置 Claude 渠道。")
               : (english ? L"Select the Codex or Claude Code executable if it was not detected."
                          : L"未自动识别时，可手动选择 Codex 或 Claude Code 的可执行文件。"));
+    drawProviders();
     drawLimits();
 }
 
@@ -1225,6 +1227,11 @@ bool pageCommand(wstring const &n)
         savePreferences();
         return true;
     }
+    if (n == L"ReloadProviders")
+    {
+        reloadProviders();
+        return true;
+    }
     if (n == L"NewChannel" || n == L"EditChannel" || n == L"CancelChannel")
     {
         if (!demo && !channelSaving)
@@ -1235,6 +1242,8 @@ bool pageCommand(wstring const &n)
     {
         bool changed = pref != n;
         pref = n;
+        if (pref == L"Pref2")
+            reloadProviders();
         drawSettings();
         if (changed)
             reveal(stack(pref == L"Pref0"   ? L"GeneralSection"

@@ -1,5 +1,12 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · PostgreSQL 服务商目录与 CodeProxy
+
+- 设置的模型与渠道页支持合作伙伴、常用、编程套餐三组响应式卡片。只显示已启用的非空分组。首次使用时 CodeProxy 位于常用，地址为 https://codeproxy.dev/v1。选择后先核对地址和协议，未进行模型调用。
+- [数据库说明](DATABASE.md) 记录后台维护、版本冲突和本机同步。建库、建表和初始数据分别见 database/000_create_database.sql、database/001_model_providers.sql。本机 Nitro 通过 GET /api/v1/catalog 提供只读目录。后台导出启用记录后可手动刷新，数据库配置不会分发。
+- 类型检查、生产服务构建、契约、原生测试、渠道交互、Release 打包和解压版完整 UI 审计通过。首次高并发服务端测试有 8 项超时，使用 node --test --test-concurrency=2 tests/*.server.test.mjs 复测 24/24 通过，未放宽断言。覆盖隔离 PostgreSQL 引擎执行、失败回滚、重复迁移、启停与排序、同步及重启。
+- 远端测试库暂未写入，服务器认证返回 28P01。下一步是核对连接后初始化 outman 并回读 CodeProxy。T01–T22 仍为 13 通过、7 部分通过、2 未验证。
+
 ## 2026-12-23 · M1 本机多项目与 Git 基准
 
 - 侧栏按项目切换最近任务，收件箱和总览仍能查看所有项目。重复打开保留同一个项目 ID。返回、前进和重开窗口可定位项目与任务。未发送的文字、检查选项和基准只在当前窗口按项目暂存。
