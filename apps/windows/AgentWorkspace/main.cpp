@@ -1482,9 +1482,26 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         else if (name == L"CodexAuthRefresh")
         {
-            installed = service->call(L"agents").GetNamedArray(L"agents");
-            drawSettings();
-            text(L"Status", english ? L"Connection status refreshed" : L"连接状态已刷新");
+            auto api = service;
+            auto q = queue;
+            std::thread([this, api, q] {
+                init_apartment();
+                try
+                {
+                    auto updated = api->call(L"agents").GetNamedArray(L"agents");
+                    q.TryEnqueue([this, api, updated] {
+                        if (api != service)
+                            return;
+                        installed = updated;
+                        drawSettings();
+                        text(L"Status", english ? L"Connection status refreshed" : L"连接状态已刷新");
+                    });
+                }
+                catch (...)
+                {
+                    q.TryEnqueue([this] { actionError(L"OPERATION_FAILED"); });
+                }
+            }).detach();
             return;
         }
         else if (name == L"Open")
