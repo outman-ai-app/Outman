@@ -1,5 +1,13 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · M3 / M6 服务商卡片和导航悬停
+
+- 修复从官方渠道重复打开空白添加页的问题。点击 CodeProxy 卡片按服务地址打开[已保存配置](screenshots/layout-provider-reopen.png)，有多个匹配项时先选择渠道。密钥字段显示固定长度圆点和凭据状态，地址变更后仍需重新填写密钥。
+- 移除目录预设的额外协议勾选框。添加和保存无需先查询或指定默认模型。模型查询成功时显示数量和[可点击的模型标签](screenshots/layout-saved-credential.png)，可展开完整列表并设置默认模型。[窄窗口](screenshots/layout-saved-credential-narrow.png)自动换行。
+- 已保存的渠道移到最后一组[第三方服务商](screenshots/layout-saved-providers-dark.png)，与合作伙伴使用相同的卡片布局。设置页移除重复的渠道下拉框，在新会话里切换渠道。
+- [侧栏悬停](screenshots/layout-nav-hover.png)移除重复菜单名称提示，整行在 125 毫秒内放大 3.5%，离开后复原。遵循系统和应用的动效开关，保留屏幕阅读器名称。
+- Windows Alpha 前端清单 100%。T01–T22 保持 13 通过、7 部分通过、2 未验证。下一步支持对话失败后保留输入、换模型重开并核对每轮用量。详见[审计记录](AUDIT.md)。
+
 ## 2026-12-24 · M3 渠道编辑、模型同步与官方渠道
 
 - [Outman 官方渠道](screenshots/layout-providers-dark.png)独立排在合作伙伴之前。CodeProxy 默认归入官方渠道。后台支持四类目录，空分组隐藏。已在本机只读核对旧快照，远端数据库未改动。

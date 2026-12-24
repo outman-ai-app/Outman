@@ -7,27 +7,70 @@ int providerColumns()
     auto width = stack(L"CatalogCards").ActualWidth();
     return width >= 750 ? 3 : width >= 524 ? 2 : 1;
 }
+void editSavedChannel(wstring const &id)
+{
+    if (!ready || channelEditing || channelSaving)
+        return;
+    for (uint32_t i = 0; i < channels.Size(); ++i)
+        if (get(channels.GetAt(i).GetObject(), L"id") == id)
+            return channelForm(true, true, int(i + 1));
+}
+void addPreset(wstring const &name, wstring const &address)
+{
+    if (!ready || channelEditing || channelSaving)
+        return;
+    channelForm(true);
+    control<C::TextBox>(L"ChannelName").Text(name);
+    control<C::TextBox>(L"Endpoint").Text(address);
+    presetName = name;
+    if (address == codeproxyEndpoint)
+        control<C::ComboBox>(L"ChannelProtocol").SelectedIndex(1);
+    channelControls();
+    control<C::PasswordBox>(L"Secret").Focus(X::FocusState::Keyboard);
+    revealChannel();
+}
 C::Button providerCard(JsonObject item)
 {
     auto name = get(item, L"name"), address = get(item, L"baseURL");
-    auto card = tile(L"Provider_" + get(item, L"id"), name, L"", [this, name, address] {
-        if (!ready || channelEditing || channelSaving)
-            return;
-        channelForm(true);
-        control<C::TextBox>(L"ChannelName").Text(name);
-        control<C::TextBox>(L"Endpoint").Text(address);
-        presetName = name;
-        if (address == codeproxyEndpoint)
-            control<C::ComboBox>(L"ChannelProtocol").SelectedIndex(1);
-        channelControls();
-        control<C::PasswordBox>(L"Secret").Focus(X::FocusState::Keyboard);
-        revealChannel();
+    auto id = get(item, L"id");
+    bool saved = get(item, L"category") == L"saved";
+    std::vector<JsonObject> matches;
+    if (!saved)
+    {
+        // Only exact endpoint matches may open a saved profile. Never match by brand or host.
+        auto endpoint = address;
+        while (endpoint.ends_with(L"/"))
+            endpoint.pop_back();
+        for (auto value : channels)
+            if (get(value.GetObject(), L"base") == endpoint)
+                matches.push_back(value.GetObject());
+    }
+    auto target = saved ? id : matches.size() == 1 ? get(matches.front(), L"id") : L""s;
+    auto card = tile((saved ? L"EditSaved_" : L"Provider_") + id, name, L"",
+                     [this, target, name, address, multiple = matches.size() > 1] {
+        if (!target.empty())
+            editSavedChannel(target);
+        else if (!multiple)
+            addPreset(name, address);
     });
+    if (matches.size() > 1)
+    {
+        C::MenuFlyout menu;
+        for (auto const &profile : matches)
+        {
+            C::MenuFlyoutItem option;
+            auto agentName = get(profile, L"protocol") == L"responses" ? L"Codex" : L"Claude Code";
+            option.Text(get(profile, L"name") + L" · " + agentName + L" · " + get(profile, L"model"));
+            option.Click([this, key = get(profile, L"id")](auto &&, auto &&) { editSavedChannel(key); });
+            menu.Items().Append(option);
+        }
+        card.Flyout(menu);
+    }
+    card.Style(button(L"NewChannel").Style());
     card.ClearValue(C::Control::BackgroundProperty());
     card.ClearValue(C::Control::BorderBrushProperty());
-    card.BorderThickness({0, 0, 0, 0});
-    card.Padding({9, 10, 9, 10});
-    card.MinHeight(62);
+    card.Padding({13, 12, 13, 12});
+    card.MinHeight(72);
     C::Grid row;
     row.ColumnSpacing(10);
     C::ColumnDefinition first;
@@ -38,7 +81,7 @@ C::Button providerCard(JsonObject item)
     logo.Width(40);
     logo.Height(40);
     logo.CornerRadius({10, 10, 10, 10});
-    bool codeproxy = get(item, L"id") == L"codeproxy" && address == codeproxyEndpoint;
+    bool codeproxy = (saved || id == L"codeproxy") && address == codeproxyEndpoint;
     if (codeproxy)
     {
         C::Image image;
@@ -101,6 +144,8 @@ C::Button providerCard(JsonObject item)
         description = codeproxy ? (english ? L"One API for GPT and Claude"s : L"统一接入 GPT 和 Claude 模型"s)
                                 : (english ? L"Model API at "s : L"模型接入服务  ·  "s) +
                                       address.substr(8, address.find(L'/', 8) - 8);
+    if (!matches.empty())
+        description += english ? L"  ·  Edit" : L"  ·  编辑";
     auto summary = note(description, 13, true);
     summary.MaxLines(2);
     summary.TextTrimming(X::TextTrimming::CharacterEllipsis);
@@ -109,7 +154,7 @@ C::Button providerCard(JsonObject item)
     row.Children().Append(copy);
     card.Content(row);
     auto hint = name + L" · " + address;
-    X::Automation::AutomationProperties::SetName(card, hint);
+    X::Automation::AutomationProperties::SetName(card, saved ? (english ? L"Edit "s : L"编辑 "s) + name : hint);
     X::Automation::AutomationProperties::SetHelpText(card, description + L" · " + badge);
     C::ToolTipService::SetToolTip(card, box_value(hstring(hint + L"\n" + description + L" · " + badge)));
     return card;
@@ -144,7 +189,29 @@ void drawProviders()
     };
     show(L"ProviderSearch", allProviders);
     show(L"MissingProvider", pageSize > 0);
-    auto countText = std::to_wstring(catalogItems.Size());
+    JsonArray entries;
+    for (auto value : catalogItems)
+        entries.Append(value);
+    for (auto value : channels)
+    {
+        auto p = value.GetObject();
+        auto count = p.HasKey(L"models") ? p.GetNamedArray(L"models").Size() : 0;
+        auto info = get(p, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
+        if (!get(p, L"model").empty())
+            info += L" · " + get(p, L"model");
+        if (count)
+            info += L" · " + std::to_wstring(count) + (english ? L" models" : L" 个模型");
+        JsonObject item;
+        field(item, L"id", get(p, L"id"));
+        field(item, L"name", get(p, L"name"));
+        field(item, L"baseURL", get(p, L"base"));
+        field(item, L"category", L"saved");
+        field(item, L"icon", get(p, L"protocol") == L"responses" ? L"CX" : L"CC");
+        field(item, L"description", info);
+        field(item, L"badge", english ? L"Edit" : L"编辑");
+        entries.Append(item);
+    }
+    auto countText = std::to_wstring(entries.Size());
     button(L"AllProviders")
         .Content(box_value(hstring(allProviders
                                        ? (english ? L"Back"s : L"返回"s)
@@ -152,11 +219,11 @@ void drawProviders()
     auto cards = stack(L"CatalogCards").Children();
     cards.Clear();
     catalogColumns = providerColumns();
-    for (wstring group : {L"official", L"partner", L"common", L"coding"})
+    for (wstring group : {L"official", L"partner", L"common", L"coding", L"saved"})
     {
-        int columns = group == L"partner" && catalogColumns == 3 ? 2 : catalogColumns;
+        int columns = (group == L"partner" || group == L"saved") && catalogColumns == 3 ? 2 : catalogColumns;
         int count = 0;
-        for (auto value : catalogItems)
+        for (auto value : entries)
             if (matches(value.GetObject()) && get(value.GetObject(), L"category") == group)
                 ++count;
         if (!count)
@@ -168,7 +235,7 @@ void drawProviders()
         for (int i = 0; i < columns; ++i)
             grid.ColumnDefinitions().Append(C::ColumnDefinition());
         int index = 0;
-        for (auto value : catalogItems)
+        for (auto value : entries)
         {
             auto item = value.GetObject();
             if (!matches(item) || get(item, L"category") != group)
@@ -182,7 +249,8 @@ void drawProviders()
             ++index;
         }
 
-        auto title = note(group == L"official" ? (english ? L"Outman official channels" : L"Outman 官方渠道")
+        auto title = note(group == L"saved" ? (english ? L"Third-party providers" : L"第三方服务商")
+                          : group == L"official" ? (english ? L"Outman official channels" : L"Outman 官方渠道")
                           : group == L"partner"  ? (english ? L"Partners" : L"合作伙伴")
                           : group == L"common" ? (english ? L"Common" : L"常用")
                                                : (english ? L"Coding plans" : L"编程套餐"),

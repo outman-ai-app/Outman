@@ -63,9 +63,9 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 从目录按名称或域名搜索，或打开[自定义地址](docs/screenshots/layout-provider-custom.png)。[CodeProxy](https://codeproxy.dev/keys) 预设使用 Codex 与 OpenAI Responses。Claude Code 须使用支持 Anthropic Messages 的渠道。保存后会选中渠道并尝试切换到已安装的对应 Agent。切换回 CLI 默认认证可解除绑定。
 - “从链接导入”接受纯基础地址或 `outman://provider?baseURL=https%3A%2F%2Fapi.example.com%2Fv1&name=Example&protocol=responses&model=example`。只在输入框粘贴，手动核对后再保存。请勿包含凭据。
 - [高级设置](docs/screenshots/layout-provider-advanced.png)允许覆盖同源接口、选择认证和添加最多 8 个请求头。免密接口请明确选择“无需密钥”。
-- 可直接添加，无需先查询或填写默认模型。在[已添加的服务商](docs/screenshots/layout-saved-providers.png)中点击对应行的“编辑”。[密钥框](docs/screenshots/layout-saved-credential.png)显示保存状态，所有凭据留空可以沿用原值。更换地址、协议、认证方式或请求头配置后须重新输入凭据。仅本次运行有效的凭据在退出后失效。
+- 可直接添加，无需先查询或填写默认模型。点击目录卡片即可编辑同一地址的已保存配置。有多份配置时，先选择要编辑的渠道。也可在页面末尾的[第三方服务商](docs/screenshots/layout-saved-providers-dark.png)点击卡片修改。新建会话时在输入框下方切换渠道。[密钥框](docs/screenshots/layout-saved-credential.png)显示保存状态，所有凭据留空可以沿用原值。更换地址、协议、认证方式或请求头配置后须重新输入凭据。仅本次运行有效的凭据在退出后失效。
 - 新建会话时选择已保存的渠道，首次展开没有缓存的[模型列表](docs/screenshots/layout-synced-models.png)会自动查询。可手动刷新或输入模型 ID，发送时需要选定模型。升级前请退出旧版。首次从 SQLite v3 升级至 v4 时会自动备份，详见[渠道版本说明](docs/INTEGRATIONS.md#已保存的模型渠道)。
-- 在设置中点击“查询模型”可按需同时查询余额和套餐。已保存渠道的连接配置和凭据未变时，成功获取的非空模型列表会同步到新建会话。模型列表接口不代表推理能力，无法列出时仍可手填。OpenAI Chat 和 Gemini 地址仅用于读取模型。余额数值按返回单位展示，指定币种只修改标识，不做汇率换算。New API 原始额度按 units 展示。
+- 在设置中点击“查询模型”可按需同时查询余额和套餐。点击模型标签可设为默认模型，点击“显示全部”查看完整列表。已保存渠道的连接配置和凭据未变时，成功获取的非空模型列表会同步到新建会话。模型列表接口不代表推理能力，无法列出时仍可手填。OpenAI Chat 和 Gemini 地址仅用于读取模型。余额数值按返回单位展示，指定币种只修改标识，不做汇率换算。New API 原始额度按 units 展示。
 - 套餐使用同源 GET 地址，支持根对象或 data 内的 account 与 windows 数组。每项读取 remaining 或 limit 减 used。当前以本机样例验证，尚未核实第三方套餐协议。
 
 ## 测试、打包和审计

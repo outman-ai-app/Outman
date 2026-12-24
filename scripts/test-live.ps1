@@ -89,6 +89,13 @@ function Test-LocalProjects {
  Write-Output 'T01 UIA missing Git, missing CLI, unborn HEAD and recovery by project switch'
 }
 
+function Edit-SavedProvider([string]$Name) {
+ (Wait-Control "编辑 $Name" -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ $null=Wait-Control '编辑服务商' -ByName
+}
+function Select-ModelTag([string]$Name) {
+ (Wait-Control $Name -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
 function Test-ProviderSetup {
  function Select-ProviderOption($id,$value){
   $picker=(Wait-Control $id).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
@@ -123,13 +130,13 @@ function Test-ProviderSetup {
   (Get-Field Secret).SetValue('sample-'+[guid]::NewGuid().ToString('N'))
   Press-Control CheckProvider
   Wait-Evidence '模型列表请求被拒绝（403）'
-  if((Find-Control DetectedModels).Current.IsEnabled){throw 'Restricted list selectable'}
+  if(Find-Control ModelTag_0){throw 'Restricted list selectable'}
   if($Screenshots){Save-LayoutShot provider-restricted}
   Press-Control UseCodexModel
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Local Codex model not imported'}
   (Get-Field Model).SetValue('sample-default')
   Press-Control AddChannel
-  $null=Wait-Control EditChannel
+  $null=Wait-Control '编辑 Restricted' -ByName
   if(Find-Control TestChat){throw 'Separate chat test is still visible'}
   Press-Control Done
   Press-Control New
@@ -176,16 +183,16 @@ function Test-ProviderSetup {
   Select-ProviderOption ComposerChannel 'CLI 默认认证'
   if(Find-Control ComposerModel){throw 'Model leaked to default CLI'}
   Press-Control Options; Press-Control Pref4
-  Assert-ChannelSelection Channel 'CLI 默认认证'
+  if((Find-Control Channel) -or (Find-Control EditChannel)){throw 'Duplicate settings selector'}
   Press-Control Done
   Select-ProviderOption ComposerChannel 'Restricted'
   Assert-Model 'sample-default'
   Assert-Goal '切换渠道时保留草稿'
   (Get-Field Goal).SetValue('')
   Press-Control Options; Press-Control Pref4
-  Assert-ChannelSelection Channel 'Restricted · sample-default'
-  Write-Output 'T08 composer channel matches settings, switch keeps draft, no test chat action'
-  Press-Control EditChannel
+  $null=Wait-Control '第三方服务商' -ByName
+  Write-Output 'T08 composer selects channel, switch keeps draft, no test chat action'
+  Edit-SavedProvider Restricted
   if((Get-Field Model).Current.Value -ne 'sample-default'){throw 'Model lost after restricted list'}
   Press-Control CloseChannel
   Press-Control ImportProvider
@@ -201,17 +208,17 @@ function Test-ProviderSetup {
   Press-Control CheckProvider
   Wait-Evidence '12.5 USD'
   Wait-Evidence 'Daily 3 / 5'
-  Select-ProviderOption DetectedModels 'sample-model'
+  Select-ModelTag 'sample-model'
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Selected model not applied'}
   Press-Control AddChannel
-  $null=Wait-Control EditChannel
+  $null=Wait-Control '编辑 Gateway' -ByName
   Press-Control Done
   Assert-ChannelSelection ComposerChannel 'Gateway'
   Assert-Model 'sample-model'
   Select-ProviderOption ComposerModel 'sample-2'
   Assert-Model 'sample-2'
   Press-Control Options; Press-Control Pref4
-  Press-Control EditChannel
+  Edit-SavedProvider Gateway
   Press-Control Advanced
   if((Get-Field QuotaUrl).Current.Value -ne "$base/quota"){throw 'Quota configuration lost'}
   Press-Control AddHeader
@@ -220,7 +227,7 @@ function Test-ProviderSetup {
   (Get-Field ExtraValue).SetValue($privateValue)
   Press-Control AddChannel
   Wait-Evidence '密钥仅在本次运行中可用'
-  Press-Control EditChannel
+  Edit-SavedProvider Gateway
   Press-Control Advanced
   if((Get-Field ExtraName).Current.Value -ne 'X-Team'){throw 'Header name lost'}
   (Get-Field ExtraValue).SetValue($privateValue)
@@ -237,7 +244,7 @@ function Test-ProviderSetup {
   (Get-Field Secret).SetValue($discoveryKey)
   if((Get-Field Model).Current.Value){throw 'Unexpected model on imported channel'}
   Press-Control AddChannel
-  $null=Wait-Control EditChannel
+  $null=Wait-Control '编辑 Available' -ByName
   Press-Control Done
   Assert-ChannelSelection ComposerChannel 'Available'
   Assert-Model ''
@@ -258,18 +265,31 @@ function Test-ProviderSetup {
    $selector.Collapse()
   }
   Press-Control Options; Press-Control Pref4
-  Wait-Evidence '19 个模型'
+  if((Wait-Control '编辑 Available' -ByName).Current.HelpText -notmatch '19 个模型'){throw 'Count missing on saved card'}
   if($Screenshots){Save-LayoutShot saved-providers}
   (Wait-Control '编辑 Available' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
   Wait-Evidence '凭据仅本次运行有效'
-  if(!(Wait-Control DetectedModels).Current.IsEnabled){throw 'Saved model list was lost'}
+  $null=Wait-Control ModelTag_0
   Press-Control CheckProvider
   Wait-Evidence '19 · 已同步至新会话'
-  if($Screenshots){Save-LayoutShot saved-credential}
+  if($Screenshots){
+   Save-LayoutShot saved-credential
+   Set-DemoSize 480 720
+   (Get-ScrollView ChannelScroll).SetScrollPercent(-1,100)
+   Save-LayoutShot saved-credential-narrow
+   Set-DemoSize 1360 790
+  }
+  # A replacement key must not inherit the previous key's validation status.
+  (Get-Field Secret).SetValue($discoveryKey)
+  if(Find-Control KeyStatus){throw 'Stale validation badge after changing the key'}
+  Press-Control CheckProvider
+  Wait-Evidence '19 · 保存渠道后可在新会话选择'
+  $null=Wait-Control AddChannel
   (Get-Field ChannelName).SetValue('Updated')
-  Select-ProviderOption DetectedModels 'test-model-3'
+  Press-Control MoreModels
+  Select-ModelTag 'test-model-3'
   Press-Control AddChannel
-  $null=Wait-Control EditChannel
+  $null=Wait-Control '编辑 Updated' -ByName
   (Wait-Control '编辑 Updated' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
   if((Get-Field Model).Current.Value -ne 'test-model-3'){throw 'Edit was lost'}
   Wait-Evidence '凭据仅本次运行有效'
@@ -324,14 +344,14 @@ function Test-ChannelEditor {
  }
  Test-ProviderSetup
  Press-Control Provider_codeproxy
- $null=Wait-Control ConfirmProtocol
+ $null=Wait-Control ChannelProtocol
  $null=Wait-Control ChannelLogo
  Press-Control UseCodexModel
  Wait-Evidence '未找到同地址'
  if((Get-Field Model).Current.Value){throw 'Local model imported from different provider'}
  Press-Control CloseChannel
  Press-Control Provider_codeproxy
- $null=Wait-Control ConfirmProtocol
+ $null=Wait-Control ChannelProtocol
  if($Screenshots){
   Save-LayoutShot provider-editor
   Press-Control Advanced
@@ -350,14 +370,33 @@ function Test-ChannelEditor {
  $null=Wait-Control ChannelLogo
  Press-Control Pref2
  $null=Wait-Control CLI
- if(Find-Control ConfirmProtocol){throw 'Provider editor visible on Agents page'}
+ if(Find-Control ChannelProtocol){throw 'Provider editor visible on Agents page'}
  Press-Control Pref4
- $null=Wait-Control ConfirmProtocol
+ $null=Wait-Control ChannelProtocol
  if((Get-Field ChannelName).Current.Value -ne 'CodeProxy' -or (Get-Field Endpoint).Current.Value -ne 'https://codeproxy.dev/v1'){throw 'Invalid catalog preset'}
- if((Find-Control AddChannel).Current.IsEnabled){throw 'Unconfirmed protocol'}
- (Wait-Control ConfirmProtocol).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
- $null=Wait-Control AddChannel
- Press-Control CancelChannel
+ if(Find-Control ConfirmProtocol){throw 'Extra confirmation required'}
+ (Get-Field Secret).SetValue('sample-'+[guid]::NewGuid().ToString('N'))
+ Press-Control AddChannel
+ Wait-Evidence '密钥仅在本次运行中可用'
+ Press-Control Provider_codeproxy
+ $null=Wait-Control '编辑服务商' -ByName
+ Wait-Evidence '凭据仅本次运行有效'
+ Wait-Evidence '✓ 本次有效'
+ if((Get-Field ChannelName).Current.Value -ne 'CodeProxy'){throw 'Catalog did not reopen saved CodeProxy'}
+ (Get-Field ChannelName).SetValue('My proxy')
+ Press-Control AddChannel
+ $null=Wait-Control '编辑 My proxy' -ByName
+ Press-Control Provider_codeproxy
+ Wait-Evidence '凭据仅本次运行有效'
+ if((Get-Field ChannelName).Current.Value -ne 'My proxy'){throw 'Renamed catalog profile did not reopen'}
+ if($Screenshots){Save-LayoutShot provider-reopen}
+ Press-Control CloseChannel
+ if($Screenshots){
+  Press-Control Theme
+  Save-LayoutShot saved-providers-dark
+  Press-Control Theme
+ }
+ Write-Output 'T08 CodeProxy preset saves without confirmation, reopens the saved key and survives rename'
  $cards=foreach($group in 'official','partner','common','coding'){
   foreach($n in 1..3){
    @{id="$group-$n";name="$group $n";baseURL="https://example.invalid/$n";icon='AI';description='示例';badge='测试';category=$group;enabled=$true;sort=$n;version=1}
@@ -372,7 +411,7 @@ function Test-ChannelEditor {
  if($Screenshots){Save-LayoutShot provider-groups}
  if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
  Press-Control Provider_coding-1
- $null=Wait-Control ConfirmProtocol
+ $null=Wait-Control ChannelProtocol
  if(Find-Control ChannelLogo){throw 'Unexpected logo for custom provider'}
  if((Get-Field ChannelName).Current.Value -ne 'coding 1'){throw 'Catalog refresh lost provider name'}
  Press-Control CancelChannel
@@ -399,7 +438,7 @@ function Test-ChannelEditor {
  (Get-Field Secret).SetValue($marker)
  Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
  $null=Wait-Control '就绪' -ByName
- Press-Control EditChannel
+ Edit-SavedProvider 本地开发
  if((Get-Field Endpoint).Current.Value -ne 'http://127.0.0.1:8111'){throw 'Saved address was not normalized'}
  (Get-Field Model).SetValue('edited-model')
  (Get-Field Secret).SetValue($marker)
@@ -410,7 +449,7 @@ function Test-ChannelEditor {
  if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel draft lost on reconnect'}
  Wait-Evidence '凭据仅本次运行有效'
  Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
- Press-Control EditChannel
+ Edit-SavedProvider 本地开发
  if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel edit did not stick'}
  (Get-Field Secret).SetValue($marker)
  Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
@@ -428,19 +467,14 @@ function Test-ChannelEditor {
  Press-Control Pref4
  (Wait-Control '编辑 Updated' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
  Wait-Evidence '未找到已保存的凭据'
- $null=Wait-Control DetectedModels
+ $null=Wait-Control ModelTag_0
  Press-Control CloseChannel
- $selector=(Wait-Control Channel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
- $selector.Expand()
- $entry=Wait-Control '本地开发 · edited-model' -ByName
- $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
- if($selector.Current.ExpandCollapseState -ne 'Collapsed'){$selector.Collapse()}
- Press-Control EditChannel
+ Edit-SavedProvider 本地开发
  if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel edit lost on restart'}
  (Get-Field Model).SetValue('reopened-model')
  (Get-Field Secret).SetValue($marker)
  Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
- Press-Control EditChannel
+ Edit-SavedProvider 本地开发
  if((Get-Field Model).Current.Value -ne 'reopened-model'){throw 'Could not update channel after restart'}
  # The window can exit before its private service releases SQLite.
  $child=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'" |

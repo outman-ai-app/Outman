@@ -52,28 +52,88 @@ wstring trimmed(hstring id)
     auto start = val.find_first_not_of(L" \t\r\n");
     return start == val.npos ? L""s : val.substr(start, val.find_last_not_of(L" \t\r\n") - start + 1);
 }
+std::vector<wstring> detectedModels;
+bool expandedModels = false, modelsConfirmed = false;
+int modelTagsWidth = 0;
+void drawModelTags()
+{
+    auto tags = stack(L"ModelTags");
+    auto count = detectedModels.size();
+    show(L"ModelPanel", count != 0);
+    tags.Children().Clear();
+    if (!count)
+        return;
+    auto current = trimmed(L"Model");
+    auto label = (english ? L"Models · "s : L"可选模型 · "s) + std::to_wstring(count);
+    text(L"ModelCount", label);
+    constexpr size_t preview = 8;
+    show(L"MoreModels", count > preview);
+    button(L"MoreModels").Content(box_value(hstring(expandedModels ? (english ? L"Less" : L"收起")
+                                                                  : (english ? L"Show all" : L"显示全部"))));
+    modelTagsWidth = int(tags.ActualWidth());
+    auto width = float(std::max(100, modelTagsWidth));
+    C::StackPanel row{nullptr};
+    float used = 0;
+    for (size_t i = 0; i < count && (expandedModels || i < preview); ++i)
+    {
+        auto const &id = detectedModels[i];
+        C::Button tag;
+        tag.Style(button(L"NewChannel").Style());
+        tag.MaxWidth(width);
+        tag.Padding({8, 4, 8, 4});
+        tag.MinHeight(28);
+        auto name = note(id, 13);
+        name.TextWrapping(X::TextWrapping::NoWrap);
+        name.TextTrimming(X::TextTrimming::CharacterEllipsis);
+        name.Foreground(tone(L"BlueBrush"));
+        tag.Content(name);
+        tag.Background(control<C::Border>(L"ActiveBrush").Background());
+        if (id == current)
+            tag.BorderBrush(tone(L"BlueBrush"));
+        else
+            tag.BorderThickness({0, 0, 0, 0});
+        X::Automation::AutomationProperties::SetAutomationId(tag, L"ModelTag_" + std::to_wstring(i));
+        X::Automation::AutomationProperties::SetName(tag, id);
+        C::ToolTipService::SetToolTip(tag, box_value(hstring((english ? L"Set default · "s : L"设为默认模型 · "s) + id)));
+        tag.Click([this, id](auto &&, auto &&) {
+            control<C::TextBox>(L"Model").Text(id);
+            if (channelError == L"model")
+                channelIssue(L"");
+        });
+        // The button template is not applied until it is in the tree. Measure
+        // the text directly and include both insets and the selection stroke.
+        name.Measure({width, 60});
+        auto size = std::min(width, float(std::ceil(name.DesiredSize().Width)) + 26.f);
+        tag.Width(size);
+        if (!row || used + size > width - 1.f)
+        {
+            row = C::StackPanel();
+            row.Orientation(C::Orientation::Horizontal);
+            row.Spacing(6);
+            tags.Children().Append(row);
+            used = 0;
+        }
+        row.Children().Append(tag);
+        used += size + 6;
+    }
+}
 void invalidateInspection()
 {
     ++inspectionRevision;
     checkingProvider = false;
     show(L"InspectResult", false);
-    auto models = control<C::ComboBox>(L"DetectedModels");
-    models.PlaceholderText(english ? L"Choose after listing" : L"查询后选择");
-    models.Items().Clear();
-    models.IsEnabled(false);
+    detectedModels.clear();
+    expandedModels = modelsConfirmed = false;
     button(L"CheckProvider").IsEnabled(ready && !channelSaving);
-    button(L"AddChannel").IsEnabled(ready && channelEditing && !channelSaving && protocolConfirmed());
+    button(L"AddChannel").IsEnabled(ready && channelEditing && !channelSaving);
     if (channelEditing && editingProvider && editingProvider.HasKey(L"models") &&
         matchesModelProtocol(pick(L"InspectProtocol")) && savedRoute(readOptions(false)) && blankCredentials())
     {
         for (auto item : editingProvider.GetNamedArray(L"models"))
-            models.Items().Append(box_value(item.GetString()));
-        if (models.Items().Size())
-        {
-            models.IsEnabled(true);
-            models.PlaceholderText((english ? L"Saved · "s : L"已保存 · "s) + std::to_wstring(models.Items().Size()));
-        }
+            detectedModels.emplace_back(item.GetString());
     }
+    drawModelTags();
+    updateKeyHint();
 }
 void clearHeaderSecrets()
 {
@@ -133,10 +193,18 @@ void updateKeyHint()
     bool stored = savedKey != State::Missing && savedRoute(readOptions(false));
     bool temporary = savedKey == State::Session;
     auto box = control<C::PasswordBox>(L"Secret");
+    bool entered = !box.Password().empty();
+    bool keep = stored && !entered && !noKey;
     box.PlaceholderText(noKey ? (english ? L"No key required" : L"无需密钥")
-        : !stored ? (english ? L"Paste the provider API key" : L"粘贴服务商的 API Key")
-        : temporary ? (english ? L"••••••••   This session" : L"••••••••   本次运行有效")
-                    : (english ? L"••••••••   Saved" : L"••••••••   已保存"));
+                        : keep ? L"••••••••••••••••"
+                               : (english ? L"Paste the provider API key" : L"粘贴服务商的 API Key"));
+    auto status = modelsConfirmed ? (english ? L"✓ Models loaded" : L"✓ 已获取模型")
+                : keep ? (temporary ? (english ? L"✓ This session" : L"✓ 本次有效")
+                                    : (english ? L"✓ Saved" : L"✓ 已保存"))
+                       : L"";
+    text(L"KeyStatus", status);
+    show(L"KeyStatus", *status != 0);
+    box.Padding({34, 6, *status ? (english ? 128. : 98.) : 10., 6});
     auto rows = stack(L"HeaderRows").Children();
     for (auto child : rows)
         child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().PlaceholderText(
@@ -144,6 +212,9 @@ void updateKeyHint()
     wstring hint;
     if (noKey && !rows.Size())
         hint = english ? L"No API key is sent." : L"当前接口不发送 API Key。";
+    else if (entered)
+        hint = stored ? (english ? L"Saving replaces the previous key." : L"保存后将替换原密钥。")
+                      : (english ? L"Your key will be saved in Windows Credential Manager." : L"保存后密钥将由 Windows 凭据管理器保管。");
     else if (stored)
     {
         hint = temporary ? (english ? L"Available until Outman closes." : L"凭据仅本次运行有效。")
@@ -153,7 +224,7 @@ void updateKeyHint()
                             : L"全部留空沿用原凭据，替换时请一并填写密钥和请求头值。";
         else
             hint += english ? L" Leave blank to keep it, or enter a replacement."
-                            : L"留空可直接查询或保存，输入新密钥即可替换。";
+                            : L"可直接查询或保存，输入新密钥即可替换。";
     }
     else if (editingProvider && savedKey != State::Missing)
         hint = english ? L"Connection settings changed. Enter credentials again."
@@ -388,7 +459,7 @@ void applyModelList(JsonObject const &updated)
         channels.SetAt(i, updated);
         if (editingProvider && modelListId(editingProvider) == id)
             editingProvider = updated;
-        if (pick(L"Channel") == int(i + 1))
+        if (pick(L"ComposerChannel") == int(i + 1))
         {
             text(L"ModelFeedback", L"");
             show(L"ModelFeedback", false);
@@ -410,7 +481,7 @@ void applyModelList(JsonObject const &updated)
                 restoreModel(previous);
             }
         }
-        drawSavedChannels();
+        drawProviders();
         return;
     }
 }
@@ -421,7 +492,7 @@ void modelFeedback(wstring const &message)
 }
 void refreshModelList(bool automatic)
 {
-    int index = pick(L"Channel");
+    int index = pick(L"ComposerChannel");
     if (!ready || demo || selected || refreshingModels || channelSaving || channelEditing ||
         index <= 0 || index > (int)channels.Size())
         return;
@@ -469,7 +540,7 @@ void refreshModelList(bool automatic)
             refreshingModels = false;
             fitComposer();
             applyModelList(updated);
-            if (pick(L"Channel") != index || index > (int)channels.Size() ||
+            if (pick(L"ComposerChannel") != index || index > (int)channels.Size() ||
                 modelListId(channels.GetAt(index - 1).GetObject()) != id)
                 return;
             if (updated)
@@ -529,18 +600,20 @@ void inspectProvider()
             if (rev != inspectionRevision || !channelEditing)
                 return;
             checkingProvider = false;
-            button(L"AddChannel").IsEnabled(ready && !channelSaving && protocolConfirmed());
+            button(L"AddChannel").IsEnabled(ready && !channelSaving);
             button(L"CheckProvider").IsEnabled(ready && !channelSaving);
             auto reason = [this](wstring const &code) { return inspectionError(code, pick(L"AuthMode") == 4); };
-            auto models = control<C::ComboBox>(L"DetectedModels");
-            if (result && result.HasKey(L"models") && result.GetNamedArray(L"models").Size())
-                models.Items().Clear();
-            if (result && result.HasKey(L"models"))
-                for (auto v : result.GetNamedArray(L"models"))
-                    models.Items().Append(box_value(v.GetString()));
             auto count = result ? result.GetNamedArray(L"models", JsonArray()).Size() : 0;
-            models.IsEnabled(models.Items().Size() > 0);
             auto err = result ? get(result, L"modelError") : L"LOCAL_SERVICE"s;
+            modelsConfirmed = err.empty() && count > 0;
+            if (modelsConfirmed)
+            {
+                detectedModels.clear();
+                for (auto v : result.GetNamedArray(L"models"))
+                    detectedModels.emplace_back(v.GetString());
+            }
+            drawModelTags();
+            updateKeyHint();
             wstring summary;
             if (err == L"FORBIDDEN" || err == L"UNSUPPORTED" || (err.empty() && !count))
             {
@@ -548,13 +621,10 @@ void inspectProvider()
                                               : (english ? L"No model list available." : L"未获取到模型列表。");
                 summary += english ? L" You can still save this provider."
                                    : L"尚未验证对话权限，仍可保存渠道。";
-                if (!models.Items().Size())
-                    models.PlaceholderText(english ? L"Enter a model name" : L"请直接填写模型名称");
             }
             else if (err.empty())
             {
                 summary = (english ? L"Models returned · "s : L"已获取模型 · "s) + std::to_wstring(count);
-                models.PlaceholderText((english ? L"Choose · "s : L"选择模型 · "s) + std::to_wstring(count));
                 if (updated)
                     summary += english ? L" · Synced to new chats" : L" · 已同步至新会话";
                 else if (!matching)
@@ -744,7 +814,9 @@ void connectProviderEditor()
         if (channelError == L"model")
             channelIssue(L"");
     });
+    control<C::TextBox>(L"ChannelName").TextChanged([this](auto &&, auto &&) { updateSaveLabel(); });
     control<C::TextBox>(L"Model").TextChanged([this](auto &&, auto &&) {
+        drawModelTags();
         show(L"LocalModelHint", false);
         show(L"UseCodexModel", pick(L"ChannelProtocol") && trimmed(L"Model").empty());
     });
@@ -763,20 +835,25 @@ void connectProviderEditor()
     control<C::TextBox>(L"Endpoint").TextChanging([this](auto &&, auto &&) {
         control<C::PasswordBox>(L"Secret").Password(L"");
         clearHeaderSecrets();
-        control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
     });
     control<C::TextBox>(L"Endpoint").TextChanging(changed);
-    control<C::PasswordBox>(L"Secret").PasswordChanging([this](auto &&, auto &&) { invalidateInspection(); });
+    control<C::PasswordBox>(L"Secret").PasswordChanging([this](auto &&, auto &&) {
+        invalidateInspection();
+        if (channelError == L"key")
+            channelIssue(L"");
+    });
     control<C::ComboBox>(L"ChannelProtocol").SelectionChanged([this](auto &&, auto &&) {
         show(L"LocalModelHint", false);
         invalidateInspection();
-        control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
         channelControls();
     });
     control<C::ComboBox>(L"InspectProtocol").SelectionChanged(changed);
-    control<C::ComboBox>(L"DetectedModels").SelectionChanged([this](auto &&, auto &&) {
-        auto box = control<C::ComboBox>(L"DetectedModels");
-        if (box.SelectedIndex() >= 0)
-            control<C::TextBox>(L"Model").Text(unbox_value<hstring>(box.SelectedItem()));
+    on(L"MoreModels", [this] {
+        expandedModels = !expandedModels;
+        drawModelTags();
+    });
+    stack(L"ModelTags").SizeChanged([this](auto &&, auto &&) {
+        if (!detectedModels.empty() && modelTagsWidth != int(stack(L"ModelTags").ActualWidth()))
+            drawModelTags();
     });
 }

@@ -58,6 +58,7 @@ static wstring get(JsonObject const &o, hstring key)
 #include <sstream>
 #include <array>
 #include <limits>
+#include <cmath>
 #include <algorithm>
 #include <set>
 // Decode local resources once. The unpackaged client has no ms-appx asset root.
@@ -190,7 +191,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 else if (!b.Content().try_as<C::IconElement>())
                     b.Content(box_value(value));
                 X::Automation::AutomationProperties::SetName(b, value);
-                C::ToolTipService::SetToolTip(b, box_value(value));
+                if (!isNavigationRow(wstring(name)))
+                    C::ToolTipService::SetToolTip(b, box_value(value));
             }
             else if (auto t = node.try_as<C::TextBlock>())
                 t.Text(pair.Value().GetString());
@@ -353,7 +355,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         bool wrap = chooseChannel && width < 760;
         auto route = control<C::Grid>(L"ComposerRoute");
         show(L"ComposerRoute", chooseChannel);
-        bool chooseModel = chooseChannel && pick(L"Channel") > 0;
+        bool chooseModel = chooseChannel && pick(L"ComposerChannel") > 0;
         show(L"ComposerModel", chooseModel);
         show(L"RefreshModels", chooseModel);
         button(L"RefreshModels").IsEnabled(ready && !refreshingModels);
@@ -1070,12 +1072,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     void loadChannels(JsonArray items)
     {
         channels = items;
-        auto box = control<C::ComboBox>(L"Channel");
         auto picker = control<C::ComboBox>(L"ComposerChannel");
-        box.Items().Clear();
         picker.Items().Clear();
         auto label = hstring(english ? L"Default CLI login" : L"CLI 默认认证");
-        box.Items().Append(box_value(label));
         picker.Items().Append(box_value(label));
         std::map<wstring, int> counts;
         for (auto value : channels)
@@ -1087,13 +1086,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             auto label = name;
             if (!get(p, L"model").empty())
                 label += L" · " + get(p, L"model");
-            box.Items().Append(box_value(hstring(label)));
             if (counts[name] > 1)
                 name = label;
             picker.Items().Append(box_value(hstring(name)));
         }
-        box.SelectedIndex(0);
-        drawSavedChannels();
+        picker.SelectedIndex(0);
+        drawProviders();
         fitComposer();
     }
     void connect(bool resume = false)
@@ -1133,7 +1131,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     auto previousAgent = agent().SelectedIndex();
                     auto previousProject = project ? activeProjectId() : restoreProject;
                     auto previousModel = control<C::ComboBox>(L"ComposerModel").Text();
-                    auto previousChannel = control<C::ComboBox>(L"Channel").SelectedIndex();
+                    auto previousChannel = control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
                     auto channelId = previousChannel > 0 && previousChannel <= (int)channels.Size()
                                          ? get(channels.GetAt(previousChannel - 1).GetObject(), L"id")
                                          : L""s;
@@ -1170,7 +1168,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     for (uint32_t i = 0; i < channels.Size(); ++i)
                         if (get(channels.GetAt(i).GetObject(), L"id") == channelId)
                         {
-                            control<C::ComboBox>(L"Channel").SelectedIndex(i + 1);
+                            control<C::ComboBox>(L"ComposerChannel").SelectedIndex(i + 1);
                             restoreModel(previousModel);
                             break;
                         }
@@ -1439,17 +1437,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             english = !english;
             savePreferences();
             localize();
-            auto channelsBox = control<C::ComboBox>(L"Channel");
+            auto channelsBox = control<C::ComboBox>(L"ComposerChannel");
             if (channelsBox.Items().Size())
             {
                 auto index = channelsBox.SelectedIndex();
                 auto label = hstring(english ? L"Default CLI login" : L"CLI 默认认证");
                 channelsBox.Items().SetAt(0, box_value(label));
-                auto picker = control<C::ComboBox>(L"ComposerChannel");
-                picker.Items().SetAt(0, box_value(label));
                 channelsBox.SelectedIndex(index);
-                picker.SelectedIndex(index);
-                drawSavedChannels();
+                drawProviders();
             }
             actionError(lastError);
             showConnection();
@@ -1571,7 +1566,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         };
         double channelVersion = 0;
         wstring channelId, chosenModel, rates = read(L"Rates");
-        auto idx = control<C::ComboBox>(L"Channel").SelectedIndex();
+        auto idx = control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
         if (idx > 0 && idx <= (int)channels.Size())
         {
             auto chosen = channels.GetAt(idx - 1).GetObject();
@@ -1917,7 +1912,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                     if (name == L"Start" || name == L"Send")
                     {
-                        if (name == L"Start" && !channelId.empty() && pick(L"Channel") == idx &&
+                        if (name == L"Start" && !channelId.empty() && pick(L"ComposerChannel") == idx &&
                             get(channels.GetAt(idx - 1).GetObject(), L"id") == channelId)
                         {
                             auto models = control<C::ComboBox>(L"ComposerModel").Items();
@@ -2016,7 +2011,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (demo)
             {
                 for (auto n : {L"ProjectSettings", L"BaseRef", L"TestNode", L"GitStatus", L"CLI",
-                               L"ChannelSettings", L"NewChannel", L"Rates"})
+                               L"NewChannel", L"Rates"})
                     control<X::FrameworkElement>(n).Visibility(X::Visibility::Collapsed);
             }
             using Key = winrt::Windows::System::VirtualKey;
@@ -2037,9 +2032,6 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             });
             root.SizeChanged([this](auto &&, auto &&) { layout(); });
             control<C::Grid>(L"MainPanel").SizeChanged([this](auto &&, auto &&) { fitComposer(); });
-            auto confirm = control<C::CheckBox>(L"ConfirmProtocol");
-            confirm.Checked([this](auto &&, auto &&) { channelControls(); });
-            confirm.Unchecked([this](auto &&, auto &&) { channelControls(); });
             stack(L"CatalogCards").SizeChanged([this](auto &&, auto &&) {
                 if (pref == L"Pref4" && providerColumns() != catalogColumns)
                     drawProviders();
@@ -2051,7 +2043,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             });
             control<C::ComboBox>(L"Scope").SelectionChanged([this](auto &&, auto &&) { drawUsage(); });
             for (auto name :
-                 {L"WrapOn",        L"WrapOff",       L"MotionSystem", L"MotionOff",    L"NewChannel", L"EditChannel",
+                 {L"WrapOn",        L"WrapOff",       L"MotionSystem", L"MotionOff",    L"NewChannel",
                   L"CancelChannel", L"ReloadProviders", L"EmptyAction",   L"FilesAll",     L"FilesLocal",   L"FilesChanges",
                   L"EmptyPlan",     L"WeekReset",     L"WeekDay0",     L"WeekDay1",     L"WeekDay2",
                   L"WeekDay3",      L"WeekDay4",      L"WeekDay5",     L"WeekDay6",     L"ResetMarket",
@@ -2095,6 +2087,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
             for (auto n : {L"Export", L"Accept", L"Repair", L"Stop"})
                 button(n).IsEnabled(false);
+            connectNavigationHover();
             connectInput();
             connectProviderEditor();
             connectProjects();
@@ -2102,20 +2095,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             control<C::ComboBox>(L"ComposerChannel").SelectionChanged([this](auto &&, auto &&) {
                 auto picker = control<C::ComboBox>(L"ComposerChannel");
                 auto index = picker.SelectedIndex();
-                auto box = control<C::ComboBox>(L"Channel");
-                if (index >= 0 && index < (int)box.Items().Size())
-                {
+                if (index >= 0)
                     C::ToolTipService::SetToolTip(picker, picker.SelectedItem());
-                    if (index != box.SelectedIndex())
-                        box.SelectedIndex(index);
-                }
-            });
-            control<C::ComboBox>(L"Channel").SelectionChanged([this](auto &&, auto &&) {
                 show(L"ChannelFeedback", false);
-                auto index = control<C::ComboBox>(L"Channel").SelectedIndex();
-                auto picker = control<C::ComboBox>(L"ComposerChannel");
-                if (index >= 0 && index < (int)picker.Items().Size() && picker.SelectedIndex() != index)
-                    picker.SelectedIndex(index);
                 text(L"ModelFeedback", L"");
                 loadModels(index);
                 fitComposer();

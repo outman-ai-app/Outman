@@ -83,6 +83,38 @@ void savePreferences() noexcept
         diagnostic("Cannot save window preferences");
     }
 }
+static constexpr const wchar_t *navigationRows[] = {
+    L"New", L"Overview", L"Inbox", L"Artifacts", L"Schedule", L"Market", L"Usage", L"Options",
+    L"Pref0", L"Pref1", L"Pref2", L"Pref3", L"Pref4"
+};
+static bool isNavigationRow(wstring const &name)
+{
+    return std::find(std::begin(navigationRows), std::end(navigationRows), name) != std::end(navigationRows);
+}
+void connectNavigationHover()
+{
+    for (auto id : navigationRows)
+    {
+        auto row = button(id);
+        X::Vector3Transition transition;
+        transition.Duration(std::chrono::milliseconds(125));
+        row.ScaleTransition(transition);
+        row.PointerEntered([this](auto const &sender, auto const &) {
+            auto b = sender.template as<C::Button>();
+            BOOL motion = FALSE;
+            if (!pageMotion || !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &motion, 0) || !motion)
+                return;
+            b.CenterPoint({float(b.ActualWidth() / 2), float(b.ActualHeight() / 2), 0.f});
+            b.Scale({1.035f, 1.035f, 1.f});
+        });
+        auto reset = [](auto const &sender, auto const &) {
+            sender.template as<C::Button>().Scale({1.f, 1.f, 1.f});
+        };
+        row.PointerExited(reset);
+        row.PointerCanceled(reset);
+        row.Unloaded(reset);
+    }
+}
 void reveal(X::FrameworkElement const &node, bool horizontal = false)
 {
     namespace A = X::Media::Animation;

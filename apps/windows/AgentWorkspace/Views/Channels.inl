@@ -10,63 +10,6 @@ void checkStoredKey()
                                : CredentialStore::State::Missing;
 }
 
-void drawSavedChannels()
-{
-    auto rows = stack(L"SavedChannels").Children();
-    rows.Clear();
-    show(L"SavedChannels", !demo && channels.Size() > 0);
-    if (demo || !channels.Size())
-        return;
-    auto title = note(english ? L"Saved providers" : L"已添加的服务商", 15);
-    rows.Append(title);
-    for (auto item : channels)
-    {
-        auto p = item.GetObject();
-        auto id = get(p, L"id");
-        auto name = get(p, L"name");
-        auto count = p.HasKey(L"models") ? p.GetNamedArray(L"models").Size() : 0;
-        auto info = get(p, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
-        if (!get(p, L"model").empty())
-            info += L"  ·  " + get(p, L"model");
-        info += count ? L"  ·  " + std::to_wstring(count) + (english ? L" models" : L" 个模型")
-                      : (english ? L"  ·  No model list yet" : L"  ·  暂无模型列表");
-        C::Grid row;
-        row.ColumnSpacing(12);
-        row.ColumnDefinitions().Append(C::ColumnDefinition());
-        C::ColumnDefinition last;
-        last.Width({1, X::GridUnitType::Auto});
-        row.ColumnDefinitions().Append(last);
-        C::StackPanel labels;
-        labels.Spacing(3);
-        labels.Children().Append(note(name, 14));
-        labels.Children().Append(note(info, 12, true));
-        row.Children().Append(labels);
-        C::Button edit;
-        edit.Style(button(L"NewChannel").Style());
-        edit.Content(box_value(hstring(english ? L"Edit" : L"编辑")));
-        X::Automation::AutomationProperties::SetName(edit, (english ? L"Edit "s : L"编辑 "s) + name);
-        X::Automation::AutomationProperties::SetAutomationId(edit, L"EditSaved_" + id);
-        C::ToolTipService::SetToolTip(edit, box_value(hstring(get(p, L"base"))));
-        edit.Click([this, id](auto &&, auto &&) {
-            if (!ready || channelSaving || channelEditing)
-                return;
-            for (uint32_t i = 0; i < channels.Size(); ++i)
-                if (get(channels.GetAt(i).GetObject(), L"id") == id)
-                {
-                    channelForm(true, true, int(i + 1));
-                    return;
-                }
-        });
-        C::Grid::SetColumn(edit, 1);
-        row.Children().Append(edit);
-        C::Border card;
-        card.CornerRadius({10,10,10,10});
-        card.Padding({15,10,12,10});
-        card.Background(control<C::Border>(L"ChannelChoice").Background());
-        card.Child(row);
-        rows.Append(card);
-    }
-}
 void revealChannel()
 {
     if (!channelEditing || page != L"Options" || pref != L"Pref4")
@@ -109,20 +52,26 @@ void channelIssue(wstring code, hstring focus = {})
         control<X::FrameworkElement>(focus).StartBringIntoView();
     }
 }
-bool protocolConfirmed()
+void updateSaveLabel()
 {
-    return presetName.empty() || control<C::CheckBox>(L"ConfirmProtocol").IsChecked().Value();
+    auto save = button(L"AddChannel");
+    auto label = channelSaving ? (english ? L"Saving…"s : L"保存中…"s)
+               : editingProvider ? (english ? L"Save changes"s : L"保存修改"s)
+                                 : (english ? L"Add"s : L"添加"s);
+    if (!channelSaving && !editingProvider && !presetName.empty() && trimmed(L"ChannelName") == presetName &&
+        presetName.size() <= 12 && pageSize > 0)
+        label += L" " + presetName;
+    save.Content(box_value(hstring(label)));
+    X::Automation::AutomationProperties::SetName(save, label);
+    C::ToolTipService::SetToolTip(save, box_value(hstring(label)));
 }
 void channelControls()
 {
-    auto combo = control<C::ComboBox>(L"Channel");
+    auto combo = control<C::ComboBox>(L"ComposerChannel");
     combo.IsEnabled(ready);
     stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
     show(L"CatalogSection", !demo);
-    show(L"ChannelChoice", channels.Size() > 0);
     show(L"NewChannel", !channelEditing);
-    show(L"EditChannel", !channelEditing && combo.SelectedIndex() > 0);
-    button(L"EditChannel").IsEnabled(ready);
     button(L"NewChannel").IsEnabled(ready);
     show(L"ChannelEditor", channelEditing);
     show(L"ProviderOverlay", channelEditing && pref == L"Pref4");
@@ -132,27 +81,18 @@ void channelControls()
     text(L"EditorHeading", editingProvider ? (english ? L"Edit provider" : L"编辑服务商")
                                            : (english ? L"Add provider" : L"添加服务商"));
     updateProviderFields();
-    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && !checkingProvider && ready && protocolConfirmed());
-    text(L"ChannelTitle", editingProvider ? (english ? L"Edit channel" : L"编辑渠道")
-                                          : (english ? L"Custom endpoint" : L"本机反代或自定义地址"));
-    show(L"ConfirmProtocol", !presetName.empty());
-    if (!presetName.empty())
-    {
-        text(L"ChannelTitle", presetName);
-        control<C::CheckBox>(L"ConfirmProtocol")
-            .Content(
-                box_value(hstring((english ? L"Verified support for "s : L"已确认此地址支持 "s) +
-                                  (pick(L"ChannelProtocol") ? L"OpenAI Responses" : L"Anthropic Messages"))));
-    }
+    if (channelEditing && !detectedModels.empty())
+        drawModelTags();
+    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && !checkingProvider && ready);
+    text(L"ChannelTitle", editingProvider ? get(editingProvider, L"name")
+                          : !presetName.empty() ? presetName
+                          : (english ? L"Custom endpoint"s : L"本机反代或自定义地址"s));
     text(L"ChannelFeedback",
          channelTemporary
              ? (english ? L"Channel selected. The key is available only until you close this app."
                         : L"渠道已选中，密钥仅在本次运行中可用。")
              : (english ? L"Channel saved and selected." : L"渠道已保存并选中。"));
-    button(L"AddChannel")
-        .Content(box_value(hstring(channelSaving     ? (english ? L"Saving…" : L"保存中…")
-                                   : editingProvider ? (english ? L"Save" : L"保存")
-                                                     : (english ? L"Add" : L"添加"))));
+    updateSaveLabel();
     channelIssue(channelError);
 }
 void channelBusy(bool saving)
@@ -160,16 +100,13 @@ void channelBusy(bool saving)
     channelSaving = saving;
     control<C::ScrollViewer>(L"ChannelScroll").IsEnabled(!saving);
     button(L"CloseChannel").IsEnabled(!saving);
-    for (auto id : {L"ChannelName", L"Model", L"Endpoint", L"Secret", L"ConfirmProtocol", L"CancelChannel"})
+    for (auto id : {L"ChannelName", L"Model", L"Endpoint", L"Secret", L"CancelChannel"})
         control<C::Control>(id).IsEnabled(!saving);
-    auto save = button(L"AddChannel");
-    save.Content(box_value(saving ? hstring(english ? L"Saving…" : L"保存中…")
-                                  : X::Automation::AutomationProperties::GetName(save)));
     channelControls();
 }
 void channelForm(bool open, bool edit = false, int requested = 0)
 {
-    auto index = requested ? requested : control<C::ComboBox>(L"Channel").SelectedIndex();
+    auto index = requested ? requested : control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
     if (edit && (index <= 0 || index > (int)channels.Size()))
         return;
     editingProvider = edit ? channels.GetAt(index - 1).GetObject() : nullptr;
@@ -178,7 +115,6 @@ void channelForm(bool open, bool edit = false, int requested = 0)
     presetName.clear();
     show(L"ImportPanel", false);
     control<C::TextBox>(L"ImportLink").Text(L"");
-    control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
     channelEditing = open;
     channelError.clear();
     show(L"ChannelFeedback", false);
@@ -223,7 +159,7 @@ void acceptChannel(JsonObject provider, std::shared_ptr<CredentialStore::Session
     else
         channels.SetAt(i, provider);
     loadChannels(channels);
-    control<C::ComboBox>(L"Channel").SelectedIndex(i + 1);
+    control<C::ComboBox>(L"ComposerChannel").SelectedIndex(i + 1);
     channelForm(false);
     show(L"ChannelFeedback", true);
     if (page == L"Options" && pref == L"Pref4")
@@ -244,7 +180,7 @@ bool sameOptions(JsonObject options)
 }
 void saveChannel()
 {
-    if (!ready || demo || checkingProvider || channelSaving || !channelEditing || !protocolConfirmed())
+    if (!ready || demo || checkingProvider || channelSaving || !channelEditing)
         return;
     auto name = trimmed(L"ChannelName"), model = trimmed(L"Model"), endpoint = trimmed(L"Endpoint");
     if (name.empty())
@@ -275,12 +211,10 @@ void saveChannel()
     JsonArray suggestions;
     auto kind = pick(L"InspectProtocol");
     if (matchesModelProtocol(kind))
-        for (auto value : control<C::ComboBox>(L"DetectedModels").Items())
-            suggestions.Append(JsonValue::CreateStringValue(unbox_value<hstring>(value)));
+        for (auto const &modelId : detectedModels)
+            suggestions.Append(JsonValue::CreateStringValue(modelId));
     if (reuse && !suggestions.Size() && editingProvider.HasKey(L"models"))
         suggestions = editingProvider.GetNamedArray(L"models");
-    invalidateInspection();
-
     channelIssue(L"");
     // Rotating just the key must not invalidate tasks pinned to this version.
     bool unchanged = editingProvider && name == get(editingProvider, L"name") && model == get(editingProvider, L"model") &&

@@ -100,7 +100,7 @@ void adaptPages(double width)
     };
     arrange(L"ShortcutGrid", size == 2 ? 2 : 1);
     arrange(L"ChannelFields", size == 0 ? 1 : 2);
-    for (auto grid : {L"AuthFields", L"BillingFields", L"EndpointFields", L"ModelFields"})
+    for (auto grid : {L"AuthFields", L"BillingFields", L"EndpointFields"})
         arrange(grid, size == 0 ? 1 : 2);
     arrange(L"LimitFields", size == 0 ? 1 : 2);
     for (auto id : {L"Stats", L"Totals"})
@@ -1273,10 +1273,10 @@ bool pageCommand(wstring const &n)
         reloadProviders();
         return true;
     }
-    if (n == L"NewChannel" || n == L"EditChannel" || n == L"CancelChannel")
+    if (n == L"NewChannel" || n == L"CancelChannel")
     {
         if (!demo && !channelSaving)
-            channelForm(n != L"CancelChannel", n == L"EditChannel");
+            channelForm(n != L"CancelChannel");
         return true;
     }
     if (n.starts_with(L"Pref"))

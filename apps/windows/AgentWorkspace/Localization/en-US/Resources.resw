@@ -163,7 +163,6 @@
   <data name="ByProject" xml:space="preserve"><value>Project</value></data>
   <data name="UsageRowsTitle" xml:space="preserve"><value>Run details</value></data>
   <data name="BaseRef" xml:space="preserve"><value>Base branch</value></data>
-  <data name="Channel" xml:space="preserve"><value>Channel for new tasks</value></data>
   <data name="ChannelNameHint" xml:space="preserve"><value>e.g. Development</value></data>
   <data name="ModelHint" xml:space="preserve"><value>e.g. claude-sonnet-4-6</value></data>
   <data name="TaskName" xml:space="preserve"><value>Task name</value></data>
@@ -199,7 +198,6 @@
   <data name="ManualReview" xml:space="preserve"><value>Manual review</value></data>
   <data name="CheckHeading" xml:space="preserve"><value>Checks for new tasks</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key.</value></data>
-  <data name="EditChannel" xml:space="preserve"><value>Edit</value></data>
   <data name="NewChannel" xml:space="preserve"><value>＋ Add provider</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ChannelName" xml:space="preserve"><value>Channel name</value></data>
@@ -226,7 +224,6 @@
   <data name="PasteKey" xml:space="preserve"><value>Paste</value></data>
   <data name="CheckProvider" xml:space="preserve"><value>List models</value></data>
   <data name="UseCodexModel" xml:space="preserve"><value>Use local Codex model</value></data>
-  <data name="DetectedModels" xml:space="preserve"><value>Available models</value></data>
   <data name="Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="AdvancedHelp" xml:space="preserve"><value>Routes, auth, headers and usage</value></data>
   <data name="RouteHelp" xml:space="preserve"><value>Blank URLs use the base address. All URLs must share its origin.</value></data>
