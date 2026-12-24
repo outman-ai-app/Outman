@@ -39,6 +39,7 @@ public static class TestPicker {
  public static bool Submit(IntPtr dialog,string file){
    var input=Child(dialog,"Edit",1148);
    if(input==IntPtr.Zero)input=Child(dialog,"Edit",1001);
+   if(input==IntPtr.Zero)input=Child(dialog,"Edit",1152); // Folder picker
    var button=Child(dialog,"Button",1);
    IntPtr result;
    if(input==IntPtr.Zero||button==IntPtr.Zero||!IsWindowEnabled(input))return false;
@@ -51,7 +52,9 @@ public static class TestPicker {
 '@
 function Invoke-TestPicker([string]$key,[string]$filename){
  $path=Join-Path $dir $filename
- if($key -ne 'ImportFile' -and (Test-Path -LiteralPath $path)){throw 'Test output already exists'}
+ $folderPicker=$key -in 'Open','Choose'
+ if($folderPicker -and !(Test-Path -LiteralPath $path -PathType Container)){throw 'Test folder missing'}
+ if(!$folderPicker -and $key -ne 'ImportFile' -and (Test-Path -LiteralPath $path)){throw 'Test output already exists'}
  # The cached process handle can refer to an earlier popup. Use the same UIA root
  # as the rest of the test, and wait for the page to expose its enabled action.
  $pattern=$window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
@@ -98,6 +101,7 @@ function Invoke-TestPicker([string]$key,[string]$filename){
   try{Receive-Job -Job $job -Wait}
   finally{Get-Job | Where-Object InstanceId -eq $job.InstanceId | Remove-Job -Force}
  }
+ if($folderPicker){return}
  # Markdown export opens the picker after a service request. The dialog can close before the writer flushes.
  for($i=0;$i -lt 50;$i++){
   if((Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).Length){return}

@@ -113,6 +113,7 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
     lastSnapshot = -1;
     loadingHistory = false;
     paintedThread.clear();
+    updateWait();
     if (!streamOnly)
     {
         if (api->job.h)

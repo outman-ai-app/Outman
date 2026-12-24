@@ -1,4 +1,4 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
@@ -126,10 +126,10 @@ if($CredentialSmoke){
  Test-CredentialFlow
  return
 }
-if($ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
+if($TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($ChatOnly){Test-PlainChat}elseif($RunsOnly){
+  if($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
    Test-FailedTurn
   }elseif($ProjectsOnly){
    Test-LocalProjects
@@ -141,7 +141,7 @@ if($ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or 
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if(($ChatOnly -or $RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
+  if(($TrustOnly -or $ChatOnly -or $RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
    # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
@@ -149,7 +149,16 @@ if($ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or 
   throw
  }finally{
   Close-TestWindow
-  if((Test-Path -LiteralPath $dir) -and (Resolve-Path -LiteralPath $dir).Path -eq $dir -and !(Get-Item $dir).LinkType){Remove-Item -LiteralPath $dir -Recurse -Force}
+  # The private Node process can release SQLite handles just after WinUI exits.
+  for($attempt=0;$attempt -lt 6;$attempt++){
+   if(!(Test-Path -LiteralPath $dir)){break}
+   if((Resolve-Path -LiteralPath $dir).Path -ne $dir -or (Get-Item -LiteralPath $dir).LinkType){throw 'Unexpected test directory'}
+   try{Remove-Item -LiteralPath $dir -Recurse -Force;break}
+   catch [System.IO.IOException]{
+    if($attempt -eq 5){throw}
+    Start-Sleep -Milliseconds 300
+   }
+  }
  }
  return
 }

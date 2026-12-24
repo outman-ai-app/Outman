@@ -30,6 +30,7 @@ const server = createServer(async (req, res) => {
   )
     return res.writeHead(400).end();
   const reply = ++calls === 1 ? history[1].content : "你刚才说了“你好”。";
+  if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 4300));
   const item = {
     type: "message",
     id: "msg" + calls,

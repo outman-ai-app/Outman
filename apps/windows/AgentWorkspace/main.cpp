@@ -796,6 +796,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         fitComposer();
         show(L"Location", has || !!project);
         show(L"Stream", has);
+        updateWait();
         goal().MinHeight(has ? 50 : 82);
         show(L"Hint", !has || !demo);
         show(L"Choose", chat && !has);
@@ -1721,15 +1722,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         else if (name == L"Open")
         {
-            path = folder();
-            if (path.empty() ||
-                MessageBoxW(
-                    hwnd,
-                    (english ? L"Trust this project and allow its code to run?\n" + path +
-                                   L"\nThe selected provider will receive task context."
-                             : L"信任此项目并允许执行其代码？\n" + path + L"\n模型提供方会收到任务所需上下文。").c_str(),
-                    L"Outman", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
-                return;
+            if (!dialogOpen)
+                confirmProject(folder());
+            return;
         }
         else if (name == L"Start")
         {
@@ -1786,27 +1781,6 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             agent().SelectedIndex(0);
                         render();
                         text(L"Status", english ? L"CLI updated" : L"CLI 已更新");
-                    });
-                    return;
-                }
-                if (name == L"Open")
-                {
-                    version(b, 0);
-                    field(b, L"root", path);
-                    b.SetNamedValue(L"trusted", JsonValue::CreateBooleanValue(true));
-                    auto result = api->call(L"projects", b).GetNamedObject(L"project");
-                    q.TryEnqueue([this, api, result] {
-                        if (!ready || api != service)
-                            return;
-                        rememberProject(result);
-                        syncProjectPicker(true);
-                        auto id = get(result, L"id");
-                        if (id == activeProjectId())
-                        {
-                            project = result;
-                            readBranches();
-                        }
-                        switchProject(id, true);
                     });
                     return;
                 }

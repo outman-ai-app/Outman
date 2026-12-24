@@ -1,4 +1,39 @@
 # Local mode uses a disposable profile and process-only sample credentials.
+function Test-TrustProject {
+ . "$PSScriptRoot/test-layout.ps1"
+ Open-TestWindow -Local
+ $folder='Maple Studio'
+ $repo=Join-Path $dir $folder
+ git init -q -b main $repo
+ if($LASTEXITCODE){throw 'Test repository init failed'}
+ git -C $repo -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm initial --allow-empty
+ if($LASTEXITCODE){throw 'Test repository commit failed'}
+ Set-DemoSize 1100 720
+ Press-Control Theme
+ Invoke-TestPicker Choose $folder
+ if((Wait-Control TrustPath).Current.Name -cne $repo){throw 'Unexpected trust path'}
+ $null=Wait-Control '信任并打开' -ByName
+ Save-LayoutShot trust-project
+ Press-Control CloseButton
+ Start-Sleep -Milliseconds 480
+ if(Find-Control ProjectPicker){throw 'Project added after cancellation'}
+ $null=Wait-Control ChatLabel
+ Press-Control Language
+ Press-Control Theme
+ Set-DemoSize 480 720
+ Invoke-TestPicker Choose $folder
+ $null=Wait-Control 'Trust and open' -ByName
+ Assert-WithinWindow TrustPath
+ Assert-WithinWindow PrimaryButton
+ Save-LayoutShot trust-narrow
+ Press-Control PrimaryButton
+ Start-Sleep -Milliseconds 500
+ Set-DemoSize 1100 720
+ Wait-Evidence 'Maple Studio'
+ $null=Wait-Control ProjectPicker
+ if((Wait-Control Location).Current.Name -cne $folder){throw 'Incorrect project selected'}
+ Write-Output 'Project trust: verified folder, cancel, accept, dark Chinese and narrow English'
+}
 function Test-PlainChat {
  . "$PSScriptRoot/test-layout.ps1"
  $si=[Diagnostics.ProcessStartInfo]::new((Get-Command node.exe).Source)
@@ -30,8 +65,17 @@ function Test-PlainChat {
   Wait-Evidence 'Shift\+Enter 发送'
   if($Screenshots){Save-LayoutShot chat-start}
   if(![DemoLayout]::ShiftEnter($proc.MainWindowHandle,$proc.Id)){throw 'Chat input not focused'}
+  $null=Wait-Control '处理中' -ByName
+  $before=(Wait-Control WaitElapsed).Current.Name
+  if($before -notmatch '^(\d+) 秒$'){throw "Unexpected elapsed time $before"}
+  $startSeconds=[int]$Matches[1]
+  if($Screenshots){Save-LayoutShot chat-wait;Save-LayoutShot chat-wave}
+  Start-Sleep -Milliseconds 1150
+  if((Wait-Control WaitElapsed).Current.Name -notmatch '^(\d+) 秒$' -or [int]$Matches[1] -le $startSeconds){throw 'Elapsed time did not advance'}
   Wait-Evidence '你好！有什么可以帮你的'
   Wait-Evidence '已回复'
+  if(Find-Control WaitPhase){throw 'Wait animation still shown after answer'}
+  Write-Output 'Live elapsed time, processing label and completion passed'
   if((Find-Control Inspector) -or (Find-Control Console) -or (Find-Control Accept)){throw 'Project actions in chat'}
   Close-TestWindow
   Open-TestWindow -Local

@@ -92,8 +92,92 @@ void scrollEnd()
     flow.ChangeView(nullptr, flow.ScrollableHeight(), nullptr, true);
     show(L"Latest", false);
 }
+// Keep the clock and animation outside Turns so streamed text never restarts them.
+winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer waitClock{nullptr};
+X::Media::Animation::Storyboard waitWave{nullptr};
+winrt::clock::time_point waitStart{};
+wstring waitRun;
+bool waveActive = false;
+void tickWait()
+{
+    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(winrt::clock::now() - waitStart).count();
+    text(L"WaitElapsed", std::to_wstring(std::max(0LL, elapsed)) + (english ? L" s" : L" 秒"));
+}
+void updateWait()
+{
+    auto state = selected ? get(selected, L"status") : L""s;
+    bool waiting = ready && page == L"Workspace" && busy(state) && state != L"waiting_approval";
+    show(L"RunWait", waiting);
+    if (!waiting)
+    {
+        if (waitClock && waitClock.IsRunning())
+            waitClock.Stop();
+        if (waveActive)
+            waitWave.Stop();
+        waveActive = false;
+        waitRun.clear();
+        return;
+    }
+    auto runs = selected.GetNamedArray(L"runs");
+    auto run = runs.Size() ? runs.GetAt(runs.Size() - 1).GetObject() : nullptr;
+    // A manual recheck can run days after the last model turn.
+    auto checking = state == L"verifying";
+    auto id = checking ? sessionId() + L"/check" : run ? get(run, L"id") : sessionId();
+    if (id != waitRun)
+    {
+        waitRun = id;
+        waitStart = winrt::clock::now();
+        SYSTEMTIME utc{};
+        FILETIME file{};
+        if (!checking && run && swscanf_s(get(run, L"at").c_str(), L"%hu-%hu-%huT%hu:%hu:%hu.%hu", &utc.wYear,
+                &utc.wMonth, &utc.wDay, &utc.wHour, &utc.wMinute, &utc.wSecond, &utc.wMilliseconds) == 7 &&
+            SystemTimeToFileTime(&utc, &file))
+            waitStart = winrt::clock::from_file_time(file);
+    }
+    auto phase = state == L"running" ? (english ? L"Processing"s : L"处理中"s) : label(state);
+    if (control<C::TextBlock>(L"WaitPhase").Text() != phase)
+        text(L"WaitPhase", phase);
+    tickWait();
+    if (!waitClock.IsRunning())
+        waitClock.Start();
+    BOOL enabled = FALSE;
+    bool motion = pageMotion && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
+    if (motion != waveActive)
+    {
+        if (motion)
+            waitWave.Begin();
+        else
+            waitWave.Stop();
+        waveActive = motion;
+    }
+}
+void connectWait()
+{
+    namespace A = X::Media::Animation;
+    waitClock = queue.CreateTimer();
+    waitClock.Interval(std::chrono::seconds(1));
+    waitClock.Tick([this](auto &&, auto &&) { tickWait(); });
+    waitWave = A::Storyboard();
+    auto matrix = control<C::Canvas>(L"WaitMatrix");
+    for (auto dot : matrix.Children())
+    {
+        auto diagonal = (C::Canvas::GetLeft(dot) + C::Canvas::GetTop(dot)) / 6.;
+        dot.Opacity(0.35 + 0.15 * diagonal);
+        A::DoubleAnimation pulse;
+        pulse.From(0.22);
+        pulse.To(1.0);
+        pulse.Duration(X::DurationHelper::FromTimeSpan(std::chrono::milliseconds(540)));
+        pulse.BeginTime(winrt::Windows::Foundation::TimeSpan(std::chrono::milliseconds(int(120 * diagonal))));
+        pulse.AutoReverse(true);
+        pulse.RepeatBehavior(A::RepeatBehaviorHelper::Forever());
+        A::Storyboard::SetTarget(pulse, dot);
+        A::Storyboard::SetTargetProperty(pulse, L"Opacity");
+        waitWave.Children().Append(pulse);
+    }
+}
 void connectFlow()
 {
+    connectWait();
     control<C::ScrollViewer>(L"Flow").ViewChanged([this](auto const &s, auto const &) {
         auto flow = s.template as<C::ScrollViewer>();
         if (page != L"Workspace" || !selected || flow.ViewportHeight() <= 0)
@@ -761,28 +845,16 @@ void drawThread(JsonObject task)
                                  get(r, L"id") == get(reports.GetAt(reports.Size() - 1).GetObject(), L"id"),
                              (int)reportIndex);
         }
-        if (latest && get(task, L"status") != L"waiting_approval" && get(task, L"status") != L"check_failed" &&
+        if (latest && !busy(get(task, L"status")) && get(task, L"status") != L"check_failed" &&
             get(task, L"status") != L"needs_review" &&
             !(get(task, L"status") == L"failed" && !get(run, L"error").empty()))
         {
             auto state = get(task, L"status");
-            C::StackPanel status;
-            status.Orientation(C::Orientation::Horizontal);
-            status.Spacing(8);
-            if (busy(state))
-            {
-                C::ProgressRing ring;
-                ring.Height(16);
-                ring.Width(16);
-                ring.IsActive(true);
-                status.Children().Append(ring);
-            }
             auto result = note(label(state), 13, true);
             result.Foreground(tone(state == L"accepted"                             ? L"PassColor"
                                    : state == L"check_failed" || state == L"failed" ? L"FailColor"
                                                                                     : L"BlueBrush"));
-            status.Children().Append(result);
-            turn.Children().Append(status);
+            turn.Children().Append(result);
         }
         rows.Append(turn);
     }

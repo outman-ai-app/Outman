@@ -1,5 +1,12 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 原生信任弹窗与等待状态
+
+- Windows 11 x64，175% 缩放。Release 版本通过 610 个 XAML 名称检查、NativeTests 和独立进程临时凭据测试。
+- T01 / T17 使用 `scripts/test-ui.ps1 -TrustOnly -Screenshots` 和临时 Git 仓库。通过系统文件夹选择器打开含空格的路径，逐字核对弹窗路径。深色中文窗口取消后未增加项目。480 宽浅色英文窗口确认后打开对应仓库。文档截图遮盖本机用户名。
+- T17 使用 `scripts/test-ui.ps1 -ChatOnly`，本机 Codex 和延迟回复的回环服务。确认等待期间秒数递增、收到回复后隐藏、重启续聊正常。录制 [30 帧实际点阵动画](screenshots/chat-wait.gif)。本轮没有请求收费模型。
+- 未签名发布包 `dist/project-trust/outman-windows-x64.zip` 共 75,489,968 字节。SHA-256 为 `F1D7681EE3B87C708D604999B8059DED95BFC22999BF19AD3D3E8AF64F2CFEA4`。206 个文件逐一核对通过。`scripts/audit-windows.ps1 -Variant project-trust` 解压标准回归通过。类型、契约和 42 项服务端测试通过。一次追加测试完成后 Windows 暂时锁定 SQLite，测试脚本现遇到文件占用会短暂重试。
+
 ## 2026-12-24 · 普通对话真实验证与历史删除
 
 - T06 / T08 仅本次单独授权。使用 Release 版 Outman、Codex CLI 0.171.0、已保存的 CodeProxy 渠道与 gpt-6.3-astra，在临时空白配置里发送一次“你好”。普通对话，无 Git 项目，思考强度自动，快速模式关闭，不重试。数据库中一轮运行，状态 answered，收到非空回复，界面显示「已回复」。非缓存输入 160、缓存读取 7,360、缓存写入 0、输出 15，合计 7,535 Token。未返回实付金额。测试配置已清理。

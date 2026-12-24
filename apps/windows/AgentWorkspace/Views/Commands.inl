@@ -15,7 +15,7 @@ C::ContentDialog prompt(hstring title, hstring glyph, hstring primary, bool warn
     badge.Width(36);
     badge.Height(36);
     badge.CornerRadius({11, 11, 11, 11});
-    badge.Background(control<C::Grid>(L"NoticePanel").Background());
+    badge.Background(control<C::Border>(L"ActiveBrush").Background());
     C::FontIcon icon;
     icon.Glyph(glyph);
     icon.FontSize(19);
@@ -44,6 +44,101 @@ C::ScrollViewer preview(wstring value)
     scroll.CornerRadius({9, 9, 9, 9});
     scroll.Content(prose(value, true));
     return scroll;
+}
+// Bind the decision to the exact folder and service instance shown in the dialog.
+winrt::fire_and_forget confirmProject(wstring path)
+{
+    if (dialogOpen || !ready || path.empty())
+        co_return;
+    dialogOpen = true;
+    try
+    {
+        auto api = service;
+        auto generation = connectionGeneration;
+        auto dialog = prompt(english ? L"Trust this project?" : L"信任此项目？", L"\uEA18",
+                             english ? L"Trust and open" : L"信任并打开");
+        dialog.PrimaryButtonStyle(button(L"Allow").Style());
+        dialog.CloseButtonStyle(button(L"Deny").Style());
+        auto surface = control<C::Grid>(L"DragRegion").Background();
+        auto inset = control<C::Border>(L"RailTop").Background();
+        dialog.Background(surface);
+        // WinUI uses AccentButtonStyle for the default (Cancel) action.
+        auto colors = dialog.Resources();
+        colors.Insert(box_value(L"AccentButtonBackground"), surface);
+        colors.Insert(box_value(L"AccentButtonForeground"), tone(L"Title"));
+        colors.Insert(box_value(L"AccentButtonBorderBrush"), control<C::Border>(L"Composer").BorderBrush());
+        C::StackPanel body;
+        body.Spacing(16);
+        C::Grid folder;
+        folder.Padding({14, 12, 14, 12});
+        folder.ColumnSpacing(12);
+        folder.CornerRadius({11, 11, 11, 11});
+        folder.Background(inset);
+        C::ColumnDefinition fit;
+        fit.Width({1, X::GridUnitType::Auto});
+        folder.ColumnDefinitions().Append(fit);
+        folder.ColumnDefinitions().Append(C::ColumnDefinition());
+        C::FontIcon icon;
+        icon.Glyph(L"\uE8B7");
+        icon.Foreground(tone(L"BlueBrush"));
+        icon.FontSize(20);
+        folder.Children().Append(icon);
+        C::StackPanel details;
+        details.Spacing(4);
+        details.Children().Append(note(fs::path(path).filename().wstring(), 16));
+        auto address = note(path, 13);
+        address.Foreground(button(L"Open").Foreground());
+        address.IsTextSelectionEnabled(true);
+        X::Automation::AutomationProperties::SetAutomationId(address, L"TrustPath");
+        details.Children().Append(address);
+        C::Grid::SetColumn(details, 1);
+        folder.Children().Append(details);
+        body.Children().Append(folder);
+        auto explanation = note(english
+            ? L"Outman can run code in this project. When you send a task, the selected model provider receives the context needed to complete it."
+            : L"信任后，Outman 可以运行此项目中的代码。发送任务时，所选模型服务商会收到完成任务所需的上下文。");
+        explanation.LineHeight(23);
+        body.Children().Append(explanation);
+        dialog.Content(body);
+        auto result = co_await dialog.ShowAsync();
+        if (result == C::ContentDialogResult::Primary && ready && api == service && generation == connectionGeneration)
+        {
+            text(L"Status", english ? L"Opening project…" : L"正在打开项目…");
+            auto q = queue;
+            std::thread([this, api, q, path, generation] {
+                init_apartment();
+                JsonObject projectInfo{nullptr};
+                wstring error;
+                try
+                {
+                    JsonObject b;
+                    version(b, 0);
+                    field(b, L"root", path);
+                    b.SetNamedValue(L"trusted", JsonValue::CreateBooleanValue(true));
+                    projectInfo = api->call(L"projects", b).GetNamedObject(L"project");
+                }
+                catch (hresult_error const &e) { error = e.message(); }
+                catch (...) { error = L"OPERATION_FAILED"; }
+                q.TryEnqueue([this, api, generation, projectInfo, error] {
+                    if (!ready || api != service || generation != connectionGeneration)
+                        return;
+                    if (!projectInfo)
+                        return actionError(error);
+                    rememberProject(projectInfo);
+                    syncProjectPicker(true);
+                    auto id = get(projectInfo, L"id");
+                    if (id == activeProjectId())
+                    {
+                        project = projectInfo;
+                        readBranches();
+                    }
+                    switchProject(id, true);
+                });
+            }).detach();
+        }
+    }
+    catch (...) { actionError(L"OPERATION_FAILED"); }
+    dialogOpen = false;
 }
 winrt::fire_and_forget showLocalPath(wstring path)
 {
