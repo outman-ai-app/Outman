@@ -6,7 +6,7 @@ JsonObject editingProvider{nullptr};
 
 void revealChannel()
 {
-    if (!channelEditing || page != L"Options" || pref != L"Pref2")
+    if (!channelEditing || page != L"Options" || pref != L"Pref4")
         return;
     // The editor is last. Measure the expanded content before scrolling, or
     // the first focus request can leave the save row below the viewport.
@@ -14,6 +14,8 @@ void revealChannel()
     scroll.UpdateLayout();
     scroll.ChangeView(nullptr, scroll.ScrollableHeight(), nullptr, true);
     queue.TryEnqueue([this] {
+        if (!channelEditing || page != L"Options" || pref != L"Pref4")
+            return;
         auto scroll = control<C::ScrollViewer>(L"Settings");
         scroll.UpdateLayout();
         scroll.ChangeView(nullptr, scroll.ScrollableHeight(), nullptr, true);
@@ -47,7 +49,7 @@ void channelIssue(wstring code, hstring focus = {})
          it == messages.end() ? (english ? L"Could not save. Check the settings and try again."
                                          : L"保存失败，请检查渠道配置后重试。")
                               : (english ? it->second.second : it->second.first));
-    if (!focus.empty() && page == L"Options" && pref == L"Pref2")
+    if (!focus.empty() && page == L"Options" && pref == L"Pref4")
     {
         control<C::Control>(focus).Focus(X::FocusState::Keyboard);
         revealChannel();
@@ -63,7 +65,7 @@ void channelControls()
     combo.IsEnabled(ready);
     stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
     show(L"CatalogSection", !demo && !channelEditing);
-    show(L"Channel", !channelEditing);
+    show(L"ChannelChoice", !channelEditing);
     show(L"NewChannel", !channelEditing);
     show(L"EditChannel", !channelEditing && combo.SelectedIndex() > 0);
     button(L"EditChannel").IsEnabled(ready);
@@ -117,7 +119,8 @@ void channelForm(bool open, bool edit = false)
     fill(L"Model", L"model");
     fill(L"Endpoint", L"base");
     channelControls();
-    if (page != L"Options" || pref != L"Pref2")
+    drawProviders();
+    if (page != L"Options" || pref != L"Pref4")
         return;
     if (open)
     {
@@ -147,7 +150,7 @@ void acceptChannel(JsonObject provider)
     control<C::ComboBox>(L"Channel").SelectedIndex(i + 1);
     channelForm(false);
     show(L"ChannelFeedback", true);
-    if (page == L"Options" && pref == L"Pref2")
+    if (page == L"Options" && pref == L"Pref4")
         control<C::TextBlock>(L"ChannelFeedback").StartBringIntoView();
 }
 void saveChannel()

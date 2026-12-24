@@ -92,8 +92,34 @@ function Test-LocalProjects {
 function Test-ChannelEditor {
  Open-TestWindow -Local
  Press-Control Options; Press-Control Pref2
+ $null=Wait-Control CLI
+ if((Find-Control Channel) -or (Find-Control ReloadProviders)){throw 'Provider controls on Agents page'}
+ if($Screenshots){
+  . "$PSScriptRoot/test-layout.ps1"
+  Set-DemoSize 1360 790
+  Save-LayoutShot agents-light
+  Press-Control Theme
+  Save-LayoutShot agents-dark
+ }
+ Press-Control Pref4
  $null=Wait-Control 'CodeProxy · https://codeproxy.dev/v1' -ByName
+ if((Find-Control CLI) -or (Find-Control CodexLogin)){throw 'Agent controls on Providers page'}
+ if((Wait-Control Provider_codeproxy).Current.HelpText -notmatch '统一接入 GPT 和 Claude 模型.*支持按量付费'){throw 'Missing provider summary or advantage'}
+ if($Screenshots){
+  Save-LayoutShot providers-dark
+  Press-Control Theme
+  Save-LayoutShot providers-light
+  Set-DemoSize 480 720
+  Assert-WithinWindow Provider_codeproxy
+  Save-LayoutShot providers-narrow
+  Set-DemoSize 1360 790
+ }
  Press-Control Provider_codeproxy
+ $null=Wait-Control ConfirmProtocol
+ Press-Control Pref2
+ $null=Wait-Control CLI
+ if(Find-Control ConfirmProtocol){throw 'Provider editor visible on Agents page'}
+ Press-Control Pref4
  $null=Wait-Control ConfirmProtocol
  if((Get-Field ChannelName).Current.Value -ne 'CodeProxy' -or (Get-Field Endpoint).Current.Value -ne 'https://codeproxy.dev/v1'){throw 'Invalid catalog preset'}
  if((Find-Control AddChannel).Current.IsEnabled){throw 'Unconfirmed protocol'}
@@ -108,6 +134,8 @@ function Test-ChannelEditor {
  $cards|ConvertTo-Json|Set-Content -Encoding utf8NoBOM "$dir/providers.v1.json"
  Press-Control ReloadProviders
  foreach($key in 'partner-1','common-1','coding-1'){$null=Wait-Control "Provider_$key"}
+ if((Wait-Control Provider_partner-1).Current.HelpText -notmatch '示例.*测试'){throw 'Missing backend description or badge'}
+ if($Screenshots){Save-LayoutShot provider-groups}
  if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
  Press-Control Provider_coding-1
  $null=Wait-Control ConfirmProtocol
@@ -124,7 +152,9 @@ function Test-ChannelEditor {
  Press-Control AddChannel; Wait-Evidence '请填写模型名称'
  (Get-Field Model).SetValue('example-model')
  (Get-Field Endpoint).SetValue('http://example.com')
- Press-Control AddChannel; Wait-Evidence '请填写 HTTPS 地址'
+ if((Get-Field Endpoint).Current.Value -ne 'http://example.com'){throw 'Endpoint input did not stick'}
+ Press-Control AddChannel
+ Wait-Evidence '请填写 HTTPS 地址'
  Press-Control Language; Wait-Evidence 'Use HTTPS without credentials'
  Press-Control Language
  (Get-Field Endpoint).SetValue('http://127.0.0.1:8111/')
@@ -160,6 +190,7 @@ function Test-ChannelEditor {
   $null=Wait-Control CodexApiKeyLogin
   $null=Wait-Control CodexAuthStatus
  }
+ Press-Control Pref4
  $selector=(Wait-Control Channel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
  $selector.Expand()
  $entry=Wait-Control '本地开发 · edited-model' -ByName

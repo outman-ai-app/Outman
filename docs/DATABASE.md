@@ -31,11 +31,11 @@
 }
 ```
 
-分类为 partner（合作伙伴）、common（常用）、coding（编程套餐）。服务商按组内 sort 升序排列，同序按 id 排列。icon 为短文本。地址必须为 HTTPS，不接受账号、查询参数或片段。目录最多 500 条。
+分类为 partner（合作伙伴）、common（常用）、coding（编程套餐）。服务商按组内 sort 升序排列，同序按 id 排列。icon 为短文本。description 显示在名称下方，badge 显示在右上角。两个字段分别优先采用后台提供的内容。仅当 id 和地址均匹配内置 CodeProxy 时，空字段才采用[官网](https://codeproxy.dev/)介绍的多模型接入和按量付费文案。其他条目默认显示接口域名及一键预填提示。地址必须为 HTTPS，不接受账号、查询参数或片段。目录最多 500 条。
 
 ## 同步与使用
 
-运行 `pnpm catalog:sync`，将启用记录写入当前 Windows 用户的 `%LOCALAPPDATA%\AgentWorkspace\providers.v1.json`。使用临时文件原子替换，校验失败会保留旧目录。在「设置 → 模型与渠道」点击「刷新目录」即可重新读取。其他电脑需单独分发这份公开快照，不要分发数据库配置。本版没有远程自动推送或网页管理台。
+运行 `pnpm catalog:sync`，将启用记录写入当前 Windows 用户的 `%LOCALAPPDATA%\AgentWorkspace\providers.v1.json`。使用临时文件原子替换，校验失败会保留旧目录。在「设置 → 模型服务商」点击「刷新目录」即可重新读取。其他电脑需单独分发这份公开快照，不要分发数据库配置。本版没有远程自动推送或网页管理台。
 
 本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
 

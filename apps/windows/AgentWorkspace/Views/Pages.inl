@@ -20,14 +20,47 @@ void recordPage()
     previousPages.push_back(currentPage());
     nextPages.clear();
 }
-int pageSize = -1;
+int pageSize = -1, settingsColumns = 0;
 void adaptPages(double width)
 {
     int size = width < 530 ? 0 : width < 735 ? 1 : 2;
-    // Constrain the settings reading width with padding. A MaxWidth on the scroll
-    // content itself can shift the WinUI scroll origin and clip the last column.
-    double inset = std::max(size == 2 ? 36. : 16., (width - 900.) / 2.);
-    control<C::ScrollViewer>(L"Settings").Padding({inset, 18, inset, 30});
+    bool side = width >= 800;
+    double inset = std::max(side ? 30. : 16., (width - (side ? 188. : 0.) - 760.) / 2.);
+    control<C::ScrollViewer>(L"Settings").Padding({inset, side ? 26. : 16., inset, 32});
+    auto rail = control<C::Border>(L"SettingsRail");
+    control<C::ColumnDefinition>(L"SettingsRailWidth").Width({side ? 188. : 0., X::GridUnitType::Pixel});
+    C::Grid::SetColumn(rail, side ? 0 : 1);
+    C::Grid::SetRowSpan(rail, side ? 2 : 1);
+    rail.Padding(side ? X::Thickness{12, 22, 12, 12} : X::Thickness{8, 8, 8, 8});
+    rail.BorderThickness(side ? X::Thickness{0, 0, 1, 0} : X::Thickness{0, 0, 0, 1});
+    int navColumns = side ? 1 : width >= 440 ? 5 : 3;
+    if (settingsColumns != navColumns)
+    {
+        settingsColumns = navColumns;
+        auto grid = control<C::Grid>(L"SettingsNav");
+        grid.ColumnDefinitions().Clear();
+        grid.RowDefinitions().Clear();
+        for (int i = 0; i < navColumns; ++i)
+            grid.ColumnDefinitions().Append(C::ColumnDefinition());
+        int index = 0;
+        for (auto child : grid.Children())
+        {
+            if (index % navColumns == 0)
+            {
+                C::RowDefinition row;
+                row.Height({1, X::GridUnitType::Auto});
+                grid.RowDefinitions().Append(row);
+            }
+            auto b = child.as<C::Button>();
+            C::Grid::SetRow(b, index / navColumns);
+            C::Grid::SetColumn(b, index % navColumns);
+            b.HorizontalContentAlignment(side ? X::HorizontalAlignment::Left : X::HorizontalAlignment::Center);
+            b.Padding(side ? X::Thickness{12, 10, 12, 10} : X::Thickness{3, 6, 3, 6});
+            ++index;
+        }
+        for (int i = 0; i < 5; ++i)
+            show(hstring(L"PrefIcon" + std::to_wstring(i)), side);
+    }
     double pad = std::max(size == 2 ? 36. : 16., (width - 1120.) / 2.);
     for (auto id : {L"OverviewView", L"MarketView", L"ArtifactsView", L"ScheduleView", L"UsageView"})
         control<C::ScrollViewer>(id).Padding({pad, 18, pad, 36});
@@ -70,8 +103,6 @@ void adaptPages(double width)
     if (channelEditing)
         queue.TryEnqueue([this] { revealChannel(); });
     arrange(L"LimitFields", size == 0 ? 1 : 2);
-    for (int i = 0; i < 4; i++)
-        show(hstring(L"PrefIcon" + std::to_wstring(i)), size != 0);
     for (auto id : {L"Stats", L"Totals"})
         arrange(id, size == 2 ? 4 : 2);
     for (auto id : {L"Charts", L"Period", L"Filters", L"Categories"})
@@ -999,10 +1030,11 @@ JsonArray installed;
 #include "Providers.inl"
 void drawSettings()
 {
-    group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref3"});
+    group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref4", L"Pref3"});
     show(L"GeneralSection", pref == L"Pref0");
     show(L"ProjectSection", pref == L"Pref1");
-    show(L"ModelSection", pref == L"Pref2");
+    show(L"AgentSection", pref == L"Pref2");
+    show(L"ProviderSection", pref == L"Pref4");
     if (!demo)
         channelControls();
     show(L"TaskSection", pref == L"Pref3");
@@ -1048,6 +1080,7 @@ void drawSettings()
     auto cards = stack(L"AgentCards").Children();
     cards.Clear();
     JsonObject codex{nullptr};
+    int available = 0;
     for (auto item : installed)
     {
         auto a = item.GetObject();
@@ -1055,48 +1088,54 @@ void drawSettings()
             codex = a;
         bool ok = a.GetNamedBoolean(L"available");
         C::StackPanel row;
-        row.Spacing(6);
-        row.Padding({18, 15, 18, 15});
-        row.CornerRadius({12, 12, 12, 12});
+        if (ok)
+            ++available;
+        bool isCodex = get(a, L"id") == L"codex";
         C::Grid entry;
         entry.ColumnSpacing(14);
         entry.BorderBrush(control<C::Border>(L"RightPane").BorderBrush());
-        entry.BorderThickness({1, 1, 1, 1});
-        entry.CornerRadius({14, 14, 14, 14});
-        entry.Padding({16, 15, 16, 15});
-        C::ColumnDefinition markCol;
-        markCol.Width({1, X::GridUnitType::Auto});
-        entry.ColumnDefinitions().Append(markCol);
-        entry.ColumnDefinitions().Append(C::ColumnDefinition());
+        if (cards.Size())
+            entry.BorderThickness({0, 1, 0, 0});
+        entry.Padding({16, 14, 16, 14});
+        for (int col = 0; col < 3; ++col)
+        {
+            C::ColumnDefinition def;
+            if (col != 1)
+                def.Width({1, X::GridUnitType::Auto});
+            entry.ColumnDefinitions().Append(def);
+        }
         C::Border badge;
-        badge.Background(control<C::Border>(L"ActiveBrush").Background());
-        badge.Width(44);
-        badge.Height(44);
-        badge.CornerRadius({12, 12, 12, 12});
+        badge.Background(control<C::Border>(isCodex ? L"AgentBlue" : L"AgentAmber").Background());
+        badge.Width(38);
+        badge.Height(38);
+        badge.CornerRadius({11, 11, 11, 11});
         C::FontIcon glyph;
-        glyph.Glyph(demo ? L"\uE945" : get(a, L"id") == L"codex" ? L"\uE943" : L"\uE8BD");
-        glyph.FontSize(21);
-        glyph.Foreground(tone(L"BlueBrush"));
+        glyph.Glyph(demo ? L"\uE945" : isCodex ? L"\uE756" : L"\uE8BD");
+        glyph.FontSize(19);
+        glyph.Foreground(tone(isCodex ? L"AgentBlueInk" : L"AgentAmberInk"));
         badge.Child(glyph);
         entry.Children().Append(badge);
-        row.Padding({0, 0, 0, 0});
+        row.Spacing(3);
+        row.VerticalAlignment(X::VerticalAlignment::Center);
+        auto name = demo ? (english ? L"Offline demo" : L"离线演示") : isCodex ? L"Codex" : L"Claude Code";
+        row.Children().Append(note(name, 16));
+        auto versionText = get(a, L"version");
+        auto detail = demo ? (english ? L"Pricing and writing"s : L"计费与文案示例"s)
+                    : !ok ? (english ? L"Select the installed program"s : L"可手动选择已安装的程序"s)
+                    : versionText.empty() ? (isCodex ? L"Codex CLI"s : L"Claude Code CLI"s) : versionText;
+        row.Children().Append(note(detail, 13, true));
         C::Grid::SetColumn(row, 1);
         entry.Children().Append(row);
-        auto title = note(demo                        ? (english ? L"Offline demo" : L"离线演示")
-                          : get(a, L"id") == L"codex" ? L"Codex"
-                                                      : L"Claude Code",
-                          16);
-        row.Children().Append(title);
-        auto info =
-            note((ok ? (english ? L"●   Available   "s : L"●   可用   "s)
-                     : (english ? L"○   CLI unavailable"s : L"○   未检测到可用的 CLI"s)) +
-                     (demo ? (english ? L"Pricing and writing" : L"计费与文案示例") : get(a, L"version")),
-                 13, true);
+        auto state = note(ok ? (english ? L"●  Available" : L"●  可用")
+                             : (english ? L"○  Not found" : L"○  未检测到"), 13, true);
+        state.VerticalAlignment(X::VerticalAlignment::Center);
         if (ok)
-            info.Foreground(tone(L"PassColor"));
-        row.Children().Append(info);
+            state.Foreground(tone(L"PassColor"));
+        C::Grid::SetColumn(state, 2);
+        entry.Children().Append(state);
         cards.Append(entry);
     }
+    text(L"AgentCount", (english ? L"Available on this PC  "s : L"本机可用  "s) + std::to_wstring(available));
     bool showCodexAuth = !demo && codex && codex.GetNamedBoolean(L"available", false);
     show(L"CodexAuth", showCodexAuth);
     if (showCodexAuth)
@@ -1106,13 +1145,13 @@ void drawSettings()
                     : auth == L"api_key" ? (english ? L"●  API key connected" : L"●  API Key 已连接")
                     : auth == L"signed_out" ? (english ? L"○  Not signed in" : L"○  尚未登录")
                     : (english ? L"○  Login status unavailable" : L"○  暂无登录状态");
-        text(L"CodexAuthTitle", english ? L"Codex connection" : L"Codex 连接");
+        text(L"CodexAuthTitle", english ? L"Codex account" : L"Codex 账号");
         text(L"CodexAuthStatus", status);
         control<C::TextBlock>(L"CodexAuthStatus").Foreground(
             tone(auth == L"chatgpt" || auth == L"api_key" ? L"PassColor" : L"History"));
         text(L"CodexAuthHint", english
-                                  ? L"Login is managed by Codex CLI. The key stays in the CLI credential store and is never saved by this app."
-                                  : L"登录由 Codex CLI 管理。密钥保存在 CLI 的凭据存储中，工作台不会保存或显示密钥。");
+                                  ? L"Codex CLI manages sign-in and stores your credentials."
+                                  : L"由 Codex CLI 管理登录和凭据，工作台不会读取你的密钥。");
         button(L"CodexLogin").Content(box_value(hstring(english ? L"Sign in with ChatGPT" : L"使用 ChatGPT 登录")));
         button(L"CodexApiKeyLogin").Content(box_value(hstring(english ? L"Use API key" : L"使用 API Key 登录")));
         button(L"CodexAuthRefresh").Content(box_value(hstring(english ? L"Refresh" : L"刷新")));
@@ -1121,8 +1160,8 @@ void drawSettings()
          demo ? (english ? L"Demo mode uses no model quota. Start without --demo to configure local tools and "
                            L"Claude channels."
                          : L"演示模式不消耗模型额度。正常启动后，可选择本机程序并配置 Claude 渠道。")
-              : (english ? L"Select the Codex or Claude Code executable if it was not detected."
-                         : L"未自动识别时，可手动选择 Codex 或 Claude Code 的可执行文件。"));
+              : (english ? L"Manage the local programs that run your tasks and sign in to Codex."
+                         : L"管理在这台电脑上执行任务的程序，以及 Codex 的登录方式。"));
     drawProviders();
     drawLimits();
 }
@@ -1131,7 +1170,7 @@ void syncPage()
 {
     bool workspace = page == L"Workspace";
     show(L"MainPanel", workspace);
-    show(L"Settings", page == L"Options");
+    show(L"SettingsFrame", page == L"Options");
     show(L"TaskPrefs", !!selected);
     for (auto n : {L"Overview", L"Artifacts", L"Market", L"Schedule", L"Usage"})
         show(hstring(wstring(n) + L"View"), page == n);
@@ -1187,7 +1226,7 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
     render();
     if (changed)
         reveal(control<X::FrameworkElement>(hstring(page == L"Workspace" ? L"MainPanel"s
-                                                    : page == L"Options" ? L"Settings"s
+                                                    : page == L"Options" ? L"SettingsFrame"s
                                                                          : page + L"View")));
     if (ready)
         refresh();
@@ -1242,13 +1281,14 @@ bool pageCommand(wstring const &n)
     {
         bool changed = pref != n;
         pref = n;
-        if (pref == L"Pref2")
+        if (pref == L"Pref4")
             reloadProviders();
         drawSettings();
         if (changed)
             reveal(stack(pref == L"Pref0"   ? L"GeneralSection"
                          : pref == L"Pref1" ? L"ProjectSection"
-                         : pref == L"Pref2" ? L"ModelSection"
+                         : pref == L"Pref2" ? L"AgentSection"
+                         : pref == L"Pref4" ? L"ProviderSection"
                                             : L"TaskSection"));
         if (pref == L"Pref3" && selected)
             refresh();

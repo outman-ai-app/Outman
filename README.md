@@ -17,8 +17,8 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 - [会话页](docs/screenshots/run-repaired.png)按轮次展示消息、工具活动、代码块和检查结果。消息支持标题、无序列表、引用、加粗和行内代码。代码块标注语言和原始行数，可以复制，也可取消换行后横向滚动。点击某轮的[检查详情](docs/screenshots/run-log.png)会展开该轮第一份有输出的失败日志。右侧按检查序号和时间展开日志，重开后可继续查看历史。
 - [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
 - [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
-- [设置页](docs/screenshots/settings-refresh.png)按通用、项目、模型与渠道、当前任务分区。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
-- [模型与渠道](docs/screenshots/channel-saved.png)可在本机模式下添加和[编辑 Claude 渠道](docs/screenshots/channel-edit.png)。编辑时重新输入密钥。已有任务引用时，仅可更换密钥，其他配置请另建渠道。断线会保留普通字段并清空密钥。若 Windows 凭据管理器无法保存，密钥只在本次运行中可用。重启后默认使用 CLI 登录。
+- 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
+- 在「模型服务商」中可以添加和编辑 Claude 渠道。编辑时重新输入密钥。已有任务引用时，仅可更换密钥，其他配置请另建渠道。断线会保留普通字段并清空密钥。若 Windows 凭据管理器无法保存，密钥只在本次运行中可用。重启后默认使用 CLI 登录。
 - 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
 - 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
 - 在会话顶部选择“…”或右键点击任务，打开重命名、任务设置、检查记录、变更和归档菜单。归档后可在总览的“归档”中恢复。
@@ -54,7 +54,7 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 
 ## 真实 Agent
 
-在设置的「模型与渠道」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。服务商目录会按合作伙伴、常用和编程套餐分组显示，当前内置 CodeProxy，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+在设置的「智能体」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。「模型服务商」页按合作伙伴、常用和编程套餐分组显示，当前内置 CodeProxy，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
 
 ## 测试、打包和审计
 

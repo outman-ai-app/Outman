@@ -1,5 +1,10 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 独立设置页
+
+- 使用 package-windows.ps1 和 audit-windows.ps1 的 `-Variant settings` 在独立目录构建并验证。dist/settings/AgentWorkspace-windows-x64.zip 共 75,196,350 字节，SHA-256 为 8443029C5FC9A9D39BD62088B4DB7EE0DA6A54C60695EAB236B7EA8F57D1069B。
+- 解压审计通过。扫描 203 个文件、114 个已加载模块，核对私有 WinUI、Node、回环监听和 401。完整 UI Automation 通过，覆盖新导航、目录编辑、服务断线和重开。本轮未执行真实模型调用。
+
 ## 2026-12-24 · 服务商目录
 
 - Windows x64 ZIP 共 75,190,812 字节，SHA-256 为 46B582A27FC8C8FB31FE7938D51AF856E1D28D155EA16D7D6F5571EBF9A46A71。扫描 203 个文件、114 个加载模块，通过原生 WinUI、私有 Node、回环监听和未认证请求 401 检查。包中没有后台数据库配置、PostgreSQL 驱动或管理脚本。

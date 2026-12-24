@@ -32,7 +32,7 @@ void actionError(wstring code)
          {L"预算已达上限，请在任务设置中检查限额。", L"Budget reached. Check your limits in task settings."}},
         {L"INVALID_CLI", {L"无法使用所选程序，请检查安装位置。", L"Check the location of the selected CLI."}},
         {L"AGENT_UNAVAILABLE",
-         {L"请在模型与渠道中选择可用的 Agent。", L"Choose an available agent in Models."}},
+         {L"请在智能体设置中选择可用的 Agent。", L"Choose an available agent in Settings → Agents."}},
         {L"CHANNEL_UNAVAILABLE",
          {L"当前渠道不可用，请重新选择渠道。", L"Choose an available channel in Models."}},
         {L"TOO_LONG",

@@ -115,7 +115,7 @@ function Test-WorkspaceLayout {
    Press-Key 27; Assert-DemoFocus Goal
    if(Find-Control Settings){throw 'Esc did not leave settings'}
    Press-DemoCtrl 188; Assert-DemoFocus Pref0
-   foreach($next in 'Pref1','Pref2','Pref3','SetLight'){Press-Key 9; Assert-DemoFocus $next}
+   foreach($next in 'Pref1','Pref2','Pref4','Pref3','SetLight'){Press-Key 9; Assert-DemoFocus $next}
    Press-Control Done; Assert-DemoFocus Goal
    Press-DemoCtrl 66
    if(Find-Control New){throw 'Sidebar stayed open'}

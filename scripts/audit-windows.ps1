@@ -1,13 +1,15 @@
-param([switch]$ApprovalTimeout)
+param([switch]$ApprovalTimeout,[ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Variant)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot;Set-Location $root
-$archive=Get-Item dist/AgentWorkspace-windows-x64.zip
+$dist=Join-Path $root 'dist'
+if($Variant){$dist=Join-Path $dist $Variant}
+$archive=Get-Item -LiteralPath "$dist/AgentWorkspace-windows-x64.zip"
 $dir=Join-Path ([IO.Path]::GetTempPath()) ('工作台 Alpha '+[Guid]::NewGuid())
 [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName,$dir)
 try{
  foreach($file in 'AgentWorkspace.exe','Workspace.xaml','Microsoft.ui.xaml.dll','zh-CN/Microsoft.ui.xaml.dll.mui','en-US/Microsoft.ui.xaml.dll.mui','service/node.exe','service/LICENSE.txt','service/server/index.mjs','service/boot.mjs','service/packages/storage/src/worker.ts'){
    if(!(Test-Path -LiteralPath "$dir/$file")){throw "Missing $file"}
-   if((Get-FileHash "$dir/$file").Hash -ne (Get-FileHash "dist/windows-x64/$file").Hash){throw "Mismatched $file"}
+  if((Get-FileHash "$dir/$file").Hash -ne (Get-FileHash "$dist/windows-x64/$file").Hash){throw "Mismatched $file"}
  }
  $sig=Get-AuthenticodeSignature "$dir/service/node.exe";if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation'){throw 'Unsigned runtime'}
  & "$dir/service/node.exe" scripts/scan-package.mjs $dir

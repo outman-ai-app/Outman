@@ -155,6 +155,12 @@
       <ColumnDefinition />
       <ColumnDefinition x:Name="RightWidth" Width="Auto" />
     </Grid.ColumnDefinitions>
+    <Border x:Name="AgentBlue" Background="#E9E7FF" Visibility="Collapsed"/>
+    <TextBlock x:Name="AgentBlueInk" Foreground="#5340B9" Visibility="Collapsed"/>
+    <Border x:Name="AgentAmber" Background="#FCE9DF" Visibility="Collapsed"/>
+    <TextBlock x:Name="AgentAmberInk" Foreground="#B44925" Visibility="Collapsed"/>
+    <Border x:Name="ProviderMark" Background="#3056CF" Visibility="Collapsed"/>
+    <TextBlock x:Name="ProviderInk" Foreground="#FFFFFF" Visibility="Collapsed"/>
     <TextBlock x:Name="PassColor" Visibility="Collapsed" Foreground="{ThemeResource Good}" />
     <TextBlock x:Name="FailColor" Visibility="Collapsed" Foreground="{ThemeResource Bad}" />
     <Grid x:Name="Nav" Background="{ThemeResource Rail}" Padding="10,9,10,10" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0">
@@ -1313,43 +1319,56 @@
             <StackPanel x:Name="UsageRows" Spacing="6" />
           </StackPanel>
         </ScrollViewer>
-        <ScrollViewer x:Name="Settings" Grid.Row="1" Visibility="Collapsed" Padding="26,16,26,30" Background="{ThemeResource Surface}">
-          <StackPanel Spacing="22">
-            <Grid>
-              <TextBlock x:Name="SettingsHeading" AutomationProperties.HeadingLevel="Level1" Foreground="{ThemeResource Ink}" FontSize="28" FontWeight="SemiBold"/>
-              <Button x:Name="Done" Style="{StaticResource PanelButton}" HorizontalAlignment="Right">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <FontIcon Glyph="&#xE72B;" FontSize="12"/>
-                  <TextBlock x:Name="DoneLabel"/>
-                </StackPanel>
-              </Button>
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="3" CornerRadius="11" Background="{ThemeResource Box}" HorizontalAlignment="Left" Padding="4">
-              <Button x:Name="Pref0" Style="{StaticResource QuietButton}" Padding="10,8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon x:Name="PrefIcon0" Glyph="&#xE713;" FontSize="15"/>
+        <Grid x:Name="SettingsFrame" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource Surface}">
+          <Grid.ColumnDefinitions><ColumnDefinition x:Name="SettingsRailWidth" Width="180"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+          <Border x:Name="SettingsRail" Grid.RowSpan="2" Background="{ThemeResource Rail}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0" Padding="12,22">
+            <StackPanel Spacing="10">
+              <Grid>
+                <TextBlock x:Name="SettingsHeading" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" Foreground="{ThemeResource Ink}" FontSize="21" FontWeight="SemiBold"/>
+                <Button x:Name="Done" Style="{StaticResource QuietButton}" HorizontalAlignment="Right">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <FontIcon Glyph="&#xE72B;" FontSize="12"/>
+                    <TextBlock x:Name="DoneLabel"/>
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <Grid x:Name="SettingsNav" ColumnSpacing="3" RowSpacing="4">
+              <Button x:Name="Pref0" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon0" Glyph="&#xE713;" FontSize="16"/>
                   <TextBlock x:Name="Pref0Label" FontSize="14"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="Pref1" Style="{StaticResource QuietButton}" Padding="10,8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon x:Name="PrefIcon1" Glyph="&#xE8B7;" FontSize="15"/>
+              <Button x:Name="Pref1" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon1" Glyph="&#xE8B7;" FontSize="16"/>
                   <TextBlock x:Name="Pref1Label" FontSize="14"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="Pref2" Style="{StaticResource QuietButton}" Padding="10,8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon x:Name="PrefIcon2" Glyph="&#xE950;" FontSize="15"/>
+              <Button x:Name="Pref2" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon2" Glyph="&#xE945;" FontSize="16"/>
                   <TextBlock x:Name="Pref2Label" FontSize="14"/>
                 </StackPanel>
               </Button>
-              <Button x:Name="Pref3" Style="{StaticResource QuietButton}" Padding="10,8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon x:Name="PrefIcon3" Glyph="&#xE9D5;" FontSize="15"/>
+              <Button x:Name="Pref4" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon4" Glyph="&#xE774;" FontSize="16"/>
+                  <TextBlock x:Name="Pref4Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="Pref3" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon3" Glyph="&#xE9D5;" FontSize="16"/>
                   <TextBlock x:Name="Pref3Label" FontSize="14"/>
                 </StackPanel>
               </Button>
+              </Grid>
             </StackPanel>
+          </Border>
+          <ScrollViewer x:Name="Settings" Grid.Column="1" Grid.Row="1" Padding="28,24,28,32">
+          <StackPanel>
             <StackPanel x:Name="GeneralSection" Spacing="15">
               <TextBlock x:Name="AppearanceTitle" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold"/>
               <Grid ColumnSpacing="12">
@@ -1599,22 +1618,17 @@
               </StackPanel>
             </Border>
             </StackPanel>
-            <StackPanel x:Name="ModelSection" Spacing="14" Margin="0,8,0,0">
-              <Border x:Name="CatalogSection" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1" Padding="0,0,0,20">
-                <StackPanel Spacing="10">
-                  <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="CatalogTitle" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
-                    <Button x:Name="ReloadProviders" Grid.Column="1" Style="{StaticResource QuietButton}"/>
-                  </Grid>
-                  <TextBlock x:Name="CatalogSubtitle" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
-                  <StackPanel x:Name="CatalogCards" Spacing="6"/>
-                  <TextBlock x:Name="CatalogHint" FontSize="12" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
-                </StackPanel>
+            <StackPanel x:Name="AgentSection" Spacing="12">
+              <TextBlock x:Name="AgentsHeading" Foreground="{ThemeResource Ink}" FontSize="26" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+              <TextBlock x:Name="ModelAdvice" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap"/>
+              <Grid Margin="0,14,0,0">
+                <TextBlock x:Name="AgentCount" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                <Button x:Name="CLI" Style="{StaticResource PanelButton}" HorizontalAlignment="Right"/>
+              </Grid>
+              <Border BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="12">
+                <StackPanel x:Name="AgentCards"/>
               </Border>
-              <TextBlock x:Name="AgentsHeading" Text="本机 Agent" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <StackPanel x:Name="AgentCards" Spacing="10"/>
-              <Border x:Name="CodexAuth" Visibility="Collapsed" Background="{ThemeResource Box}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="14" Padding="18,16">
+              <Border x:Name="CodexAuth" Visibility="Collapsed" Background="{ThemeResource Box}" CornerRadius="12" Padding="18,16">
                 <StackPanel Spacing="11">
                   <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1626,24 +1640,40 @@
                   </Grid>
                   <TextBlock x:Name="CodexAuthHint" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="CodexLogin" Style="{StaticResource PanelButton}"/>
+                    <Button x:Name="CodexLogin" Style="{StaticResource PrimaryButton}"/>
                     <Button x:Name="CodexApiKeyLogin" Style="{StaticResource PanelButton}"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
-              <Button x:Name="CLI" Content="选择 codex.exe 或 claude.exe" Style="{StaticResource PanelButton}" HorizontalAlignment="Left" />
-              <TextBlock x:Name="ModelAdvice" Text="" Foreground="{ThemeResource Sub}" FontSize="14" TextWrapping="Wrap" />
-            <Border x:Name="ChannelSettings" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0">
+            </StackPanel>
+            <StackPanel x:Name="ProviderSection" Spacing="12">
+              <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="CatalogTitle" FontSize="26" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                <Button x:Name="NewChannel" Grid.Column="1" Style="{StaticResource PanelButton}"/>
+              </Grid>
+              <TextBlock x:Name="CatalogSubtitle" FontSize="14" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+              <Border x:Name="CatalogSection" Margin="0,8,0,0">
+                <StackPanel Spacing="6">
+                  <TextBlock x:Name="CatalogHint" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                  <StackPanel x:Name="CatalogCards" Spacing="8"/>
+                  <Button x:Name="ReloadProviders" HorizontalAlignment="Right" Style="{StaticResource QuietButton}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <FontIcon Glyph="&#xE72C;" FontSize="13"/>
+                      <TextBlock x:Name="ReloadProvidersLabel"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Border>
+            <Border x:Name="ChannelSettings">
               <StackPanel Spacing="10">
-                <Grid ColumnSpacing="8">
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="Claude" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="EditChannel" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
-                    <Button x:Name="NewChannel" Style="{StaticResource PanelButton}"/>
-                  </StackPanel>
-                </Grid>
-                <ComboBox x:Name="Channel" Header="新会话使用的渠道" CornerRadius="8" HorizontalAlignment="Stretch"/>
+                <Border x:Name="ChannelChoice" Background="{ThemeResource Box}" Padding="16,14" CornerRadius="12">
+                  <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <ComboBox x:Name="Channel" CornerRadius="8" HorizontalAlignment="Stretch"/>
+                    <Button x:Name="EditChannel" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
+                  </Grid>
+                </Border>
                 <StackPanel x:Name="ChannelEditor" Spacing="12" Padding="18,16" Background="{ThemeResource Box}" CornerRadius="12" Visibility="Collapsed">
                   <TextBlock x:Name="ChannelTitle" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
                   <Grid x:Name="ChannelFields" ColumnSpacing="12">
@@ -1706,7 +1736,8 @@
               </StackPanel>
             </StackPanel>
           </StackPanel>
-        </ScrollViewer>
+          </ScrollViewer>
+        </Grid>
       </Grid>
     </Border>
     <Thumb x:Name="ResizePane" Grid.Column="2" Canvas.ZIndex="1" HorizontalAlignment="Left"

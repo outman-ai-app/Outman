@@ -46,7 +46,9 @@
   <data name="SettingsHeading" xml:space="preserve"><value>设置</value></data>
   <data name="Pref0" xml:space="preserve"><value>通用</value></data>
   <data name="Pref1" xml:space="preserve"><value>项目</value></data>
-  <data name="Pref2" xml:space="preserve"><value>模型与渠道</value></data>
+  <data name="Pref2" xml:space="preserve"><value>智能体</value></data>
+  <data name="Pref4" xml:space="preserve"><value>模型服务商</value></data>
+  <data name="ReloadProviders" xml:space="preserve"><value>刷新目录</value></data>
   <data name="Pref3" xml:space="preserve"><value>当前任务</value></data>
   <data name="SetLight" xml:space="preserve"><value>浅色</value></data>
   <data name="SetDark" xml:space="preserve"><value>深色</value></data>
@@ -58,12 +60,12 @@
   <data name="KeyLabel2" xml:space="preserve"><value>发送消息</value></data>
   <data name="KeyLabel3" xml:space="preserve"><value>打开设置</value></data>
   <data name="ProjectHeading" xml:space="preserve"><value>项目与检查</value></data>
-  <data name="AgentsHeading" xml:space="preserve"><value>本机 Agent</value></data>
+  <data name="AgentsHeading" xml:space="preserve"><value>智能体</value></data>
   <data name="TaskHeading" xml:space="preserve"><value>会话与预算</value></data>
   <data name="ReviewLimit" xml:space="preserve"><value>任务设置</value></data>
   <data name="Rename" xml:space="preserve"><value>保存名称</value></data>
   <data name="Budget" xml:space="preserve"><value>保存预算设置</value></data>
-  <data name="CLI" xml:space="preserve"><value>选择 codex.exe 或 claude.exe</value></data>
+  <data name="CLI" xml:space="preserve"><value>＋ 选择程序</value></data>
   <data name="AddChannel" xml:space="preserve"><value>保存渠道</value></data>
   <data name="OverviewTitle" xml:space="preserve"><value>总览</value></data>
   <data name="OverviewIntro" xml:space="preserve"><value>查看所有项目的进展，优先处理需要你确认的事项。</value></data>
@@ -198,7 +200,7 @@
   <data name="CheckHeading" xml:space="preserve"><value>新任务的检查命令</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>密钥由 Windows 凭据管理器保存。编辑时请重新输入。</value></data>
   <data name="EditChannel" xml:space="preserve"><value>编辑</value></data>
-  <data name="NewChannel" xml:space="preserve"><value>＋ 添加渠道</value></data>
+  <data name="NewChannel" xml:space="preserve"><value>＋ 添加服务商</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>取消</value></data>
   <data name="ChannelName" xml:space="preserve"><value>渠道名称</value></data>
   <data name="Model" xml:space="preserve"><value>模型名称</value></data>

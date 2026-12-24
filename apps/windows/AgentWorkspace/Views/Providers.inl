@@ -4,7 +4,7 @@ int catalogColumns = 0;
 int providerColumns()
 {
     auto width = stack(L"CatalogCards").ActualWidth();
-    return width >= 690 ? 3 : width >= 455 ? 2 : 1;
+    return width >= 750 ? 3 : width >= 524 ? 2 : 1;
 }
 C::Button providerCard(JsonObject item)
 {
@@ -20,7 +20,10 @@ C::Button providerCard(JsonObject item)
         control<C::TextBox>(L"Model").Focus(X::FocusState::Keyboard);
         revealChannel();
     });
-    card.Padding({12, 10, 12, 10});
+    card.ClearValue(C::Control::BackgroundProperty());
+    card.ClearValue(C::Control::BorderBrushProperty());
+    card.BorderThickness({0, 0, 0, 0});
+    card.Padding({9, 10, 9, 10});
     card.MinHeight(62);
     C::Grid row;
     row.ColumnSpacing(10);
@@ -29,13 +32,13 @@ C::Button providerCard(JsonObject item)
     row.ColumnDefinitions().Append(first);
     row.ColumnDefinitions().Append(C::ColumnDefinition());
     C::Border logo;
-    logo.Width(36);
-    logo.Height(36);
+    logo.Width(40);
+    logo.Height(40);
     logo.CornerRadius({10, 10, 10, 10});
-    logo.Background(control<C::Border>(L"ActiveBrush").Background());
+    logo.Background(control<C::Border>(L"ProviderMark").Background());
     auto letters = get(item, L"icon");
     auto label = note(letters.empty() ? L"+" : letters, 14);
-    label.Foreground(tone(L"BlueBrush"));
+    label.Foreground(tone(L"ProviderInk"));
     label.FontWeight(control<C::TextBlock>(L"Title").FontWeight());
     label.HorizontalAlignment(X::HorizontalAlignment::Center);
     label.VerticalAlignment(X::VerticalAlignment::Center);
@@ -47,7 +50,7 @@ C::Button providerCard(JsonObject item)
     row.Children().Append(logo);
     C::StackPanel copy;
     copy.VerticalAlignment(X::VerticalAlignment::Center);
-    copy.Spacing(2);
+    copy.Spacing(4);
     auto line = [](C::TextBlock v) {
         v.TextWrapping(X::TextWrapping::NoWrap);
         v.TextTrimming(X::TextTrimming::CharacterEllipsis);
@@ -56,45 +59,64 @@ C::Button providerCard(JsonObject item)
     C::Grid top;
     top.ColumnDefinitions().Append(C::ColumnDefinition());
     top.Children().Append(line(note(name, 15)));
+    bool codeproxy = get(item, L"id") == L"codeproxy" && address == L"https://codeproxy.dev/v1";
     auto badge = get(item, L"badge");
-    if (!badge.empty())
+    if (badge.empty())
+        badge = codeproxy ? (english ? L"Pay as you go" : L"支持按量付费")
+                          : (english ? L"Quick setup" : L"一键预填");
     {
         C::ColumnDefinition last;
         last.Width({1, X::GridUnitType::Auto});
         top.ColumnDefinitions().Append(last);
         auto tag = line(note(badge, 12));
-        tag.MaxWidth(78);
-        tag.Margin({6, 0, 0, 0});
+        tag.MaxWidth(94);
         tag.VerticalAlignment(X::VerticalAlignment::Center);
         tag.Foreground(tone(L"BlueBrush"));
-        C::Grid::SetColumn(tag, 1);
-        top.Children().Append(tag);
+        C::Border pill;
+        pill.Background(control<C::Border>(L"ActiveBrush").Background());
+        pill.Padding({7, 2, 7, 2});
+        pill.Margin({6, 0, 0, 0});
+        pill.CornerRadius({6, 6, 6, 6});
+        pill.VerticalAlignment(X::VerticalAlignment::Top);
+        pill.Child(tag);
+        C::Grid::SetColumn(pill, 1);
+        top.Children().Append(pill);
     }
     copy.Children().Append(top);
     auto description = get(item, L"description");
-    copy.Children().Append(line(note(description.empty() ? address.substr(8) : description, 12, true)));
+    if (description.empty())
+        description = codeproxy ? (english ? L"One API for GPT and Claude"s : L"统一接入 GPT 和 Claude 模型"s)
+                                : (english ? L"Model API at "s : L"模型接入服务  ·  "s) +
+                                      address.substr(8, address.find(L'/', 8) - 8);
+    auto summary = note(description, 13, true);
+    summary.MaxLines(2);
+    summary.TextTrimming(X::TextTrimming::CharacterEllipsis);
+    copy.Children().Append(summary);
     C::Grid::SetColumn(copy, 1);
     row.Children().Append(copy);
     card.Content(row);
     auto hint = name + L" · " + address;
     X::Automation::AutomationProperties::SetName(card, hint);
-    C::ToolTipService::SetToolTip(card, box_value(hstring(hint)));
+    X::Automation::AutomationProperties::SetHelpText(card, description + L" · " + badge);
+    C::ToolTipService::SetToolTip(card, box_value(hstring(hint + L"\n" + description + L" · " + badge)));
     return card;
 }
 void drawProviders()
 {
     show(L"CatalogSection", !demo && !channelEditing);
-    if (demo || pref != L"Pref2")
+    if (pref != L"Pref4")
         return;
     text(L"CatalogTitle", english ? L"Model providers" : L"模型服务商");
-    text(L"CatalogSubtitle", english ? L"Choose a provider to fill in its name and address."
-                                    : L"选择服务商，自动填入名称和接口地址。");
+    text(L"CatalogSubtitle", demo ? (english ? L"Start in local mode to set up providers." : L"在本机模式下可添加和管理服务商。")
+        : channelEditing ? (english ? L"Check the API address before entering your key." : L"填写密钥前，请先核对服务商的接口地址。")
+        : (english ? L"Choose a provider or add a custom API for Claude Code." : L"选择服务商或添加自定义接口，供 Claude Code 使用。"));
+    if (demo || channelEditing)
+        return;
     auto refresh = button(L"ReloadProviders");
-    refresh.Content(box_value(english ? L"Refresh" : L"刷新目录"));
     refresh.IsEnabled(ready && !catalogLoading);
     text(L"CatalogHint", catalogFailed ? (english ? L"Cannot load providers. Refresh to retry." : L"目录读取失败，请刷新重试。")
                           : catalogLoading ? (english ? L"Loading…" : L"正在读取目录…")
-                          : !catalogItems.Size() ? (english ? L"No providers available. Add a custom channel below." : L"暂无可用服务商，可在下方手动添加渠道。")
+                          : !catalogItems.Size() ? (english ? L"No providers available. Add a custom provider." : L"暂无可用服务商，可手动添加服务商。")
                                                  : L"");
     show(L"CatalogHint", catalogFailed || catalogLoading || !catalogItems.Size());
     auto cards = stack(L"CatalogCards").Children();
@@ -103,8 +125,15 @@ void drawProviders()
     for (wstring group : {L"partner", L"common", L"coding"})
     {
         int columns = group == L"partner" && catalogColumns == 3 ? 2 : catalogColumns;
+        int count = 0;
+        for (auto value : catalogItems)
+            if (get(value.GetObject(), L"category") == group)
+                ++count;
+        if (!count)
+            continue;
+        columns = std::min(columns, count);
         C::Grid grid;
-        grid.ColumnSpacing(10);
+        grid.ColumnSpacing(16);
         grid.RowSpacing(8);
         for (int i = 0; i < columns; ++i)
             grid.ColumnDefinitions().Append(C::ColumnDefinition());
@@ -122,14 +151,24 @@ void drawProviders()
             grid.Children().Append(card);
             ++index;
         }
-        if (!index)
-            continue;
+
         auto title = note(group == L"partner" ? (english ? L"Partners" : L"合作伙伴")
                         : group == L"common" ? (english ? L"Common" : L"常用")
                                              : (english ? L"Coding plans" : L"编程套餐"), 15);
-        title.Margin({0, 9, 0, 2});
+        title.Margin({0, cards.Size() ? 17. : 5., 0, 0});
         cards.Append(title);
-        cards.Append(grid);
+        if (count == 1)
+        {
+            C::Grid single;
+            C::ColumnDefinition lead;
+            lead.MaxWidth(408);
+            lead.Width({1, X::GridUnitType::Star});
+            single.ColumnDefinitions().Append(lead);
+            single.Children().Append(grid);
+            cards.Append(single);
+        }
+        else
+            cards.Append(grid);
     }
 }
 void reloadProviders()

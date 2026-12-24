@@ -46,7 +46,9 @@
   <data name="SettingsHeading" xml:space="preserve"><value>Settings</value></data>
   <data name="Pref0" xml:space="preserve"><value>General</value></data>
   <data name="Pref1" xml:space="preserve"><value>Project</value></data>
-  <data name="Pref2" xml:space="preserve"><value>Models</value></data>
+  <data name="Pref2" xml:space="preserve"><value>Agents</value></data>
+  <data name="Pref4" xml:space="preserve"><value>Providers</value></data>
+  <data name="ReloadProviders" xml:space="preserve"><value>Refresh catalog</value></data>
   <data name="Pref3" xml:space="preserve"><value>Task</value></data>
   <data name="SetLight" xml:space="preserve"><value>Light</value></data>
   <data name="SetDark" xml:space="preserve"><value>Dark</value></data>
@@ -58,12 +60,12 @@
   <data name="KeyLabel2" xml:space="preserve"><value>Send message</value></data>
   <data name="KeyLabel3" xml:space="preserve"><value>Open settings</value></data>
   <data name="ProjectHeading" xml:space="preserve"><value>Project and checks</value></data>
-  <data name="AgentsHeading" xml:space="preserve"><value>Local agents</value></data>
+  <data name="AgentsHeading" xml:space="preserve"><value>Agents</value></data>
   <data name="TaskHeading" xml:space="preserve"><value>Task and budget</value></data>
   <data name="ReviewLimit" xml:space="preserve"><value>Task settings</value></data>
   <data name="Rename" xml:space="preserve"><value>Save name</value></data>
   <data name="Budget" xml:space="preserve"><value>Save limits</value></data>
-  <data name="CLI" xml:space="preserve"><value>Choose codex.exe or claude.exe</value></data>
+  <data name="CLI" xml:space="preserve"><value>＋ Choose app</value></data>
   <data name="AddChannel" xml:space="preserve"><value>Save channel</value></data>
   <data name="OverviewTitle" xml:space="preserve"><value>Overview</value></data>
   <data name="OverviewIntro" xml:space="preserve"><value>Track progress across projects and see what needs your attention.</value></data>
@@ -198,7 +200,7 @@
   <data name="CheckHeading" xml:space="preserve"><value>Checks for new tasks</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key. Enter it again when editing.</value></data>
   <data name="EditChannel" xml:space="preserve"><value>Edit</value></data>
-  <data name="NewChannel" xml:space="preserve"><value>＋ Add channel</value></data>
+  <data name="NewChannel" xml:space="preserve"><value>＋ Add provider</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ChannelName" xml:space="preserve"><value>Channel name</value></data>
   <data name="Model" xml:space="preserve"><value>Model name</value></data>

@@ -1,5 +1,11 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · 智能体与模型服务商设置分离
+
+- [智能体](screenshots/layout-agents-light.png)独立显示本机程序、版本、可用状态、程序选择与 Codex 账号登录。[模型服务商](screenshots/layout-providers-dark.png)独立显示目录、添加和编辑渠道、Claude Code 渠道选择。宽屏使用侧栏，[窄屏](screenshots/layout-providers-narrow.png)使用顶部导航。
+- 服务商简介位于名称下方，优势标签位于右上角。目录的 description 和 badge 可分别覆盖默认值。CodeProxy 的缺省介绍来自官网，不代表完成 GPT 或 Claude 真实模型调用。隔离测试覆盖三个分组、自定义标签、预填、编辑中来回切页、密钥清空及重启。
+- 原生测试、Debug 渠道专项和 175% 缩放下的布局及键盘专项通过。首次渠道专项未读到地址校验提示，复查截图显示红色提示，后续增加了输入值检查并复测通过。独立打包至 dist/settings，解压版完整 UI 回归与[审计](AUDIT.md)通过。T01–T22 状态不变。
+
 ## 2026-12-24 · PostgreSQL 服务商目录与 CodeProxy
 
 - 设置的模型与渠道页支持合作伙伴、常用、编程套餐三组响应式卡片。只显示已启用的非空分组。首次使用时 CodeProxy 位于常用，地址为 https://codeproxy.dev/v1。选择后先核对地址和协议，未进行模型调用。

@@ -733,7 +733,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         {
             text(L"Hint", !gitReady ? (english ? L"Install Git for Windows and restart." : L"请安装 Git for Windows 后重启。")
                          : !project ? (english ? L"Open a trusted Git repository to start." : L"请选择一个信任的 Git 仓库。")
-                         : !canSubmit() ? (english ? L"Choose the required CLI in Settings → Models." : L"请在设置 → 模型与渠道中选择所需的 CLI。")
+                         : !canSubmit() ? (english ? L"Choose the required CLI in Settings → Agents." : L"请在设置 → 智能体中选择所需的 CLI。")
                          : (english ? L"Task context is shared with the selected provider." : L"必要上下文会发往所选模型提供方。"));
             show(L"ProjectSettings", !!project);
             if (project && refsLoaded)
@@ -1053,7 +1053,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     installed = agents;
                     loadChannels(availableChannels);
                     catalogLoading = false;
-                    if (pref == L"Pref2")
+                    if (pref == L"Pref4")
                         reloadProviders();
                     // Reconcile a committed save whose response was lost on disconnect.
                     if (channelEditing)
@@ -1166,7 +1166,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 }
                 else if (pane && root.ActualWidth() < 740)
                     action(L"HidePane");
-                else if (page == L"Options" && pref == L"Pref2" && !channelSaving &&
+                else if (page == L"Options" && pref == L"Pref4" && !channelSaving &&
                          control<C::StackPanel>(L"ChannelEditor").Visibility() == X::Visibility::Visible)
                     action(L"CancelChannel");
                 else if (page == L"Market" && detail >= 0)
@@ -1864,7 +1864,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (demo)
             {
                 for (auto n : {L"ProjectSettings", L"BaseRef", L"TestNode", L"GitStatus", L"CLI",
-                               L"ChannelSettings", L"Rates"})
+                               L"ChannelSettings", L"NewChannel", L"Rates"})
                     control<X::FrameworkElement>(n).Visibility(X::Visibility::Collapsed);
             }
             using Key = winrt::Windows::System::VirtualKey;
@@ -1889,7 +1889,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             confirm.Checked([this](auto &&, auto &&) { channelControls(); });
             confirm.Unchecked([this](auto &&, auto &&) { channelControls(); });
             stack(L"CatalogCards").SizeChanged([this](auto &&, auto &&) {
-                if (pref == L"Pref2" && providerColumns() != catalogColumns)
+                if (pref == L"Pref4" && providerColumns() != catalogColumns)
                     drawProviders();
             });
             render();
@@ -1903,7 +1903,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"CancelChannel", L"ReloadProviders", L"EmptyAction",   L"FilesAll",     L"FilesLocal",   L"FilesChanges",
                   L"EmptyPlan",     L"WeekReset",     L"WeekDay0",     L"WeekDay1",     L"WeekDay2",
                   L"WeekDay3",      L"WeekDay4",      L"WeekDay5",     L"WeekDay6",     L"ResetMarket",
-                  L"Pref0",         L"Pref1",         L"Pref2",        L"Pref3",        L"Earlier",
+                  L"Pref0",         L"Pref1",         L"Pref2", L"Pref4", L"Pref3",        L"Earlier",
                   L"ToggleHistory", L"Latest",        L"New",          L"Overview",     L"Inbox",
                   L"Artifacts",     L"Schedule",      L"Market",       L"Usage",        L"Open",
                   L"Options",       L"Refresh",       L"Sidebar",      L"GoBack",       L"GoForward",
