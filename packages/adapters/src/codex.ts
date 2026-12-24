@@ -19,6 +19,7 @@ export type Input = {
   message: string;
   session?: string;
   model?: string;
+  gateway?: { base: string; key: string };
   signal: AbortSignal;
 };
 const selected = new Map<string, string>();
@@ -87,9 +88,20 @@ export async function codex(
 ) {
   if (!exe) throw Error("CLI_MISSING");
   input.signal.throwIfAborted();
+  const gateway = input.gateway;
+  if (gateway)
+    args = [
+      ...args,
+      "-c",
+      'model_provider="outman"',
+      "-c",
+      'model_providers.outman={name="outman",wire_api="responses",base_url=' +
+        JSON.stringify(gateway.base) +
+        ',env_key="OUTMAN_RUN_KEY"}',
+    ];
   const child = spawn(exe, args, {
     cwd: input.cwd,
-    env,
+    env: gateway ? { ...env, OUTMAN_RUN_KEY: gateway.key } : env,
     windowsHide: true,
     shell: false,
     stdio: "pipe",
@@ -154,6 +166,7 @@ export async function codex(
           const params = {
             cwd: input.cwd,
             model: input.model,
+            ...(gateway ? { modelProvider: "outman" } : {}),
             sandbox: "workspace-write",
             approvalPolicy: "on-request",
           };

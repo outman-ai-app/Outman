@@ -89,6 +89,70 @@ function Test-LocalProjects {
  Write-Output 'T01 UIA missing Git, missing CLI, unborn HEAD and recovery by project switch'
 }
 
+function Test-ProviderSetup {
+ function Select-ProviderOption($id,$value){
+  $picker=(Wait-Control $id).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $picker.Expand()
+  (Wait-Control $value -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  if($picker.Current.ExpandCollapseState -ne 'Collapsed'){$picker.Collapse()}
+ }
+ Press-Control AllProviders
+ (Get-Field ProviderSearch).SetValue('missing-provider')
+ Wait-Evidence '没有匹配的服务商'
+ (Get-Field ProviderSearch).SetValue('proxy')
+ $null=Wait-Control Provider_codeproxy
+ Press-Control AllProviders
+ Press-Control CustomProvider
+ $null=Wait-Control ChannelName
+ if($Screenshots){Save-LayoutShot provider-custom}
+ Press-Control ChangeProvider
+ Press-Control ImportProvider
+ (Get-Field ImportLink).SetValue('https://example.invalid/v1?key=invalid')
+ Press-Control ApplyImport
+ Wait-Evidence '链接无效'
+ $target=Join-Path $dir 'provider-port'
+ $fixture=Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList @('tests/fixtures/provider-http.mjs',('"' + $target + '"')) -WorkingDirectory $root -WindowStyle Hidden -PassThru
+ try{
+  for($i=0;$i -lt 50 -and !(Test-Path $target);$i++){Start-Sleep -Milliseconds 100}
+  $base='http://127.0.0.1:'+([int](Get-Content $target -Raw))
+  (Get-Field ImportLink).SetValue("outman://provider?baseURL=$([uri]::EscapeDataString($base))&name=Gateway&protocol=responses")
+  Press-Control ApplyImport
+  if((Get-Field ChannelName).Current.Value -ne 'Gateway' -or (Get-Field Endpoint).Current.Value -ne $base){throw 'Import mismatch'}
+  Press-Control Advanced
+  Select-ProviderOption AuthMode '无需密钥'
+  Select-ProviderOption BalanceMode '自动探测'
+  Select-ProviderOption QuotaMode '外部额度 v1 · 只读 GET'
+  (Get-Field QuotaUrl).SetValue("$base/quota")
+  Press-Control CheckProvider
+  Wait-Evidence '12.5 USD'
+  Wait-Evidence 'Daily 3 / 5'
+  Select-ProviderOption DetectedModels 'sample-model'
+  if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Selected model not applied'}
+  Press-Control AddChannel
+  $null=Wait-Control EditChannel
+  Press-Control EditChannel
+  Press-Control Advanced
+  if((Get-Field QuotaUrl).Current.Value -ne "$base/quota"){throw 'Quota configuration lost'}
+  Press-Control AddHeader
+  (Get-Field ExtraName).SetValue('X-Team')
+  $script:privateValue=[guid]::NewGuid().ToString()
+  (Get-Field ExtraValue).SetValue($privateValue)
+  Press-Control AddChannel
+  Wait-Evidence '密钥仅在本次运行中可用'
+  Press-Control EditChannel
+  Press-Control Advanced
+  if((Get-Field ExtraName).Current.Value -ne 'X-Team'){throw 'Header name lost'}
+  (Get-Field ExtraValue).SetValue($privateValue)
+  (Get-Field Endpoint).SetValue("$base/v1")
+  if((Get-Field Endpoint).Current.Value -ne "$base/v1"){throw 'Endpoint edit lost'}
+  Start-Sleep -Milliseconds 250
+  Press-Control CheckProvider
+  Wait-Evidence '请求头缺少名称'
+  Press-Control CloseChannel
+  Write-Output 'T08 searchable providers, safe link import, keyless loopback, usage, quota, model selection and saved options'
+ }finally{if(!$fixture.HasExited){$fixture.Kill();$null=$fixture.WaitForExit(3000)}}
+}
+
 function Test-ChannelEditor {
  Open-TestWindow -Local
  Press-Control Options; Press-Control Pref2
@@ -114,10 +178,21 @@ function Test-ChannelEditor {
   Save-LayoutShot providers-narrow
   Set-DemoSize 1360 790
  }
+ Test-ProviderSetup
  Press-Control Provider_codeproxy
  $null=Wait-Control ConfirmProtocol
  $null=Wait-Control ChannelLogo
- if($Screenshots){Save-LayoutShot provider-editor}
+ if($Screenshots){
+  Save-LayoutShot provider-editor
+  Press-Control Advanced
+  (Get-ScrollView ChannelScroll).SetScrollPercent(-1,100)
+  Save-LayoutShot provider-advanced
+  Set-DemoSize 480 720
+  Assert-WithinWindow CheckProvider
+  Save-LayoutShot provider-advanced-narrow
+  Set-DemoSize 1360 790
+  Press-Control Advanced
+ }
  (Get-Field Endpoint).SetValue('https://example.invalid/v1')
  for($i=0;$i -lt 20 -and (Find-Control ChannelLogo);$i++){Start-Sleep -Milliseconds 100}
  if(Find-Control ChannelLogo){throw 'CodeProxy logo remained after switching endpoints'}
@@ -221,6 +296,7 @@ function Test-ChannelEditor {
  if(!(Test-Path -LiteralPath "$dir/workspace.sqlite" -PathType Leaf)){throw 'Channel database missing'}
  foreach($file in Get-ChildItem -LiteralPath $dir -File){
   $bytes=[IO.File]::ReadAllBytes($file.FullName)
+  if([Text.Encoding]::UTF8.GetString($bytes).Contains($privateValue) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($privateValue)){throw 'Private header value was persisted'}
   if([Text.Encoding]::UTF8.GetString($bytes).Contains($marker) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($marker)){
    throw "Sample key in $($file.Name)"
   }

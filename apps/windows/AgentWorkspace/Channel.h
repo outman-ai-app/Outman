@@ -19,15 +19,22 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
             try
             {
                 auto req = JsonObject::Parse(to_hstring(line));
+                if (req.HasKey(L"inspection"))
+                {
+                    api->receiveCheck(get(req, L"id"), req.GetNamedObject(L"inspection"));
+                    continue;
+                }
                 auto p = req.GetNamedObject(L"credential");
                 auto taskId = get(p, L"taskId");
                 auto runId = get(p, L"runId");
                 auto id = get(p, L"provider");
                 auto endpoint = get(p, L"base");
+                auto agent = get(p,L"agent");
+                if (agent != L"codex" && agent != L"claude") continue;
                 auto valid = [&]() {
                     auto t = api->call(L"tasks/" + taskId).GetNamedObject(L"task");
                     auto runs = t.GetNamedArray(L"runs");
-                    if (!runs.Size() || get(t, L"agent") != L"claude" || get(t, L"status") != L"running" ||
+                    if (!runs.Size() || get(t, L"agent") != agent || get(t, L"status") != L"running" ||
                         get(runs.GetAt(runs.Size() - 1).GetObject(), L"id") != runId ||
                         get(t, L"provider") != id ||
                         t.GetNamedNumber(L"providerVersion") != p.GetNamedNumber(L"version"))
@@ -36,6 +43,7 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                     {
                         auto info = row.GetObject();
                         if (get(info, L"id") == id && get(info, L"base") == endpoint &&
+                            get(info,L"protocol") == (agent == L"codex" ? L"responses" : L"anthropic") &&
                             info.GetNamedNumber(L"version") == p.GetNamedNumber(L"version"))
                             return true;
                     }
@@ -45,18 +53,15 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                 if (valid() &&
                     MessageBoxW(
                         owner,
-                        (L"仅本次允许 Claude 使用该渠道的凭据？\n" + endpoint + L"\nTask: " + taskId).c_str(),
+                        (L"仅本次允许 " + agent + L" 使用该渠道的凭据？\n" + endpoint + L"\nTask: " + taskId).c_str(),
                         L"outman", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
                     valid())
                     key = CredentialStore::read(CredentialStore::target(p), allowPersistent);
                 JsonObject reply;
                 field(reply, L"id", get(req, L"id"));
                 field(reply, L"key", key);
-                auto data = to_string(reply.Stringify()) + "\n";
-                DWORD sent;
-                WriteFile(api->input.h, data.data(), (DWORD)data.size(), &sent, nullptr);
                 SecureZeroMemory(key.data(), key.size() * 2);
-                SecureZeroMemory(data.data(), data.size());
+                api->sendPrivate(reply);
             }
             catch (...)
             { /* No approval on malformed or stale control frames. */

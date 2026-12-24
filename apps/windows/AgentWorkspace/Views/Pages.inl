@@ -100,8 +100,8 @@ void adaptPages(double width)
     };
     arrange(L"ShortcutGrid", size == 2 ? 2 : 1);
     arrange(L"ChannelFields", size == 0 ? 1 : 2);
-    if (channelEditing)
-        queue.TryEnqueue([this] { revealChannel(); });
+    for (auto grid : {L"AuthFields", L"BillingFields", L"EndpointFields", L"ModelFields"})
+        arrange(grid, size == 0 ? 1 : 2);
     arrange(L"LimitFields", size == 0 ? 1 : 2);
     for (auto id : {L"Stats", L"Totals"})
         arrange(id, size == 2 ? 4 : 2);
@@ -1026,6 +1026,7 @@ void drawLimits()
     checkLimits();
 }
 JsonArray installed;
+#include "ProviderEditor.inl"
 #include "Channels.inl"
 #include "Providers.inl"
 void drawSettings()
@@ -1035,6 +1036,7 @@ void drawSettings()
     show(L"ProjectSection", pref == L"Pref1");
     show(L"AgentSection", pref == L"Pref2");
     show(L"ProviderSection", pref == L"Pref4");
+    show(L"ProviderOverlay", pref == L"Pref4" && channelEditing);
     if (!demo)
         channelControls();
     show(L"TaskSection", pref == L"Pref3");
@@ -1158,8 +1160,8 @@ void drawSettings()
     }
     text(L"ModelAdvice",
          demo ? (english ? L"Demo mode uses no model quota. Start without --demo to configure local tools and "
-                           L"Claude channels."
-                         : L"演示模式不消耗模型额度。正常启动后，可选择本机程序并配置 Claude 渠道。")
+                           L"provider channels."
+                         : L"演示模式不消耗模型额度。正常启动后，可选择本机程序并配置模型渠道。")
               : (english ? L"Manage the local programs that run your tasks and sign in to Codex."
                          : L"管理在这台电脑上执行任务的程序，以及 Codex 的登录方式。"));
     drawProviders();

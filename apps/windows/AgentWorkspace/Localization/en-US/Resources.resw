@@ -163,7 +163,7 @@
   <data name="ByProject" xml:space="preserve"><value>Project</value></data>
   <data name="UsageRowsTitle" xml:space="preserve"><value>Run details</value></data>
   <data name="BaseRef" xml:space="preserve"><value>Base branch</value></data>
-  <data name="Channel" xml:space="preserve"><value>Channel for new Claude tasks</value></data>
+  <data name="Channel" xml:space="preserve"><value>Channel for new tasks</value></data>
   <data name="ChannelNameHint" xml:space="preserve"><value>e.g. Development</value></data>
   <data name="ModelHint" xml:space="preserve"><value>e.g. claude-sonnet-4-6</value></data>
   <data name="TaskName" xml:space="preserve"><value>Task name</value></data>
@@ -213,4 +213,38 @@
   <data name="KeyLabel10" xml:space="preserve"><value>Resize details</value></data>
   <data name="KeyLabel11" xml:space="preserve"><value>Reset width</value></data>
   <data name="ShortcutNote" xml:space="preserve"><value>Focus the divider before using the arrow keys or Home. Shortcuts pause during IME composition.</value></data>
+  <data name="MissingProvider" xml:space="preserve"><value>Missing one?</value></data>
+  <data name="CustomProvider" xml:space="preserve"><value>Custom URL</value></data>
+  <data name="ImportProvider" xml:space="preserve"><value>Import link</value></data>
+  <data name="ApplyImport" xml:space="preserve"><value>Preview</value></data>
+  <data name="ImportLink" xml:space="preserve"><value>API URL or outman link</value></data>
+  <data name="ImportHelp" xml:space="preserve"><value>Only public configuration is imported. Never include keys.</value></data>
+  <data name="ProviderSearchHint" xml:space="preserve"><value>Search by name or domain</value></data>
+  <data name="CloseChannel" xml:space="preserve"><value>Close</value></data>
+  <data name="ChangeProvider" xml:space="preserve"><value>Switch</value></data>
+  <data name="ChannelProtocol" xml:space="preserve"><value>Agent</value></data>
+  <data name="PasteKey" xml:space="preserve"><value>Paste</value></data>
+  <data name="CheckProvider" xml:space="preserve"><value>Test</value></data>
+  <data name="DetectedModels" xml:space="preserve"><value>Available models</value></data>
+  <data name="Advanced" xml:space="preserve"><value>Advanced</value></data>
+  <data name="AdvancedHelp" xml:space="preserve"><value>Routes, auth, headers and usage</value></data>
+  <data name="RouteHelp" xml:space="preserve"><value>Blank URLs use the base address. All URLs must share its origin.</value></data>
+  <data name="AuthMode" xml:space="preserve"><value>Authentication</value></data>
+  <data name="AutoAuth" xml:space="preserve"><value>Protocol default</value></data>
+  <data name="NoAuth" xml:space="preserve"><value>No key</value></data>
+  <data name="InspectProtocol" xml:space="preserve"><value>Model discovery</value></data>
+  <data name="MatchAgent" xml:space="preserve"><value>Match agent</value></data>
+  <data name="ExtraHeaders" xml:space="preserve"><value>Extra headers</value></data>
+  <data name="AddHeader" xml:space="preserve"><value>＋ Add header</value></data>
+  <data name="BalanceMode" xml:space="preserve"><value>Balance</value></data>
+  <data name="NoBalance" xml:space="preserve"><value>Off</value></data>
+  <data name="AutoBalance" xml:space="preserve"><value>Auto detect</value></data>
+  <data name="Currency" xml:space="preserve"><value>Currency</value></data>
+  <data name="AutoCurrency" xml:space="preserve"><value>Automatic</value></data>
+  <data name="BalanceUrl" xml:space="preserve"><value>Balance URL</value></data>
+  <data name="QuotaMode" xml:space="preserve"><value>Plan quota</value></data>
+  <data name="NoQuota" xml:space="preserve"><value>Off</value></data>
+  <data name="QuotaV1" xml:space="preserve"><value>External quota v1 · GET</value></data>
+  <data name="QuotaUrl" xml:space="preserve"><value>Quota URL</value></data>
+  <data name="QuotaHelp" xml:space="preserve"><value>Tests read models and usage without running a model.</value></data>
 </root>

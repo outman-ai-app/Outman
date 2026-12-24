@@ -34,7 +34,7 @@ void actionError(wstring code)
         {L"AGENT_UNAVAILABLE",
          {L"请在智能体设置中选择可用的 Agent。", L"Choose an available agent in Settings → Agents."}},
         {L"CHANNEL_UNAVAILABLE",
-         {L"当前渠道不可用，请重新选择渠道。", L"Choose an available channel in Models."}},
+         {L"所选 Agent 与渠道不匹配。请在模型服务商中切换渠道或使用 CLI 默认认证。", L"Choose a matching channel or default CLI login in Providers."}},
         {L"TOO_LONG",
          {L"消息超过 16,000 个字符，请分段发送。草稿已保留。",
           L"Split this message into parts of up to 16,000 characters. Your draft is intact."}},
@@ -95,6 +95,8 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
     ++connectionGeneration;
     if (!demo && channelEditing)
     {
+        invalidateInspection();
+        clearHeaderSecrets();
         channelBusy(false);
         control<C::PasswordBox>(L"Secret").Password(L"");
         channelIssue(L"interrupted");

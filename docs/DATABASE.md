@@ -39,4 +39,4 @@
 
 本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
 
-点击服务商只填入名称和地址。当前自定义渠道使用 Claude Code，必须先核实服务商支持 Anthropic Messages，再确认接口、填入模型和 API Key。CodeProxy 的协议、价格及真实模型调用未经验证。
+目录用于预填公开地址。CodeProxy 默认选中 Codex Responses，Claude Code 需确认 Anthropic Messages 兼容性。个人渠道的高级选项写入本机 providers 文档，额外请求头只保存名称。密钥及请求头值由原生端保管。详见[配置说明](../README.md#添加服务商)。

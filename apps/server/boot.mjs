@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { inspectProvider } from "./packages/adapters/src/provider.ts";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { isAbsolute } from "node:path";
@@ -52,9 +53,30 @@ listener = handle;
 process.stdout.write(
   JSON.stringify({ protocol: 1, instance, port: bound, ready: true }) + "\n",
 );
-lines.on("line", (line) => {
+lines.on("line", async (line) => {
   try {
-    const { id, key } = JSON.parse(line);
+    const { id, key, inspect } = JSON.parse(line);
+    if (inspect && !demo && typeof id === "string" && typeof key === "string") {
+      let result;
+      try {
+        result = await inspectProvider(inspect, key, inspect.kind);
+      } catch (e) {
+        result = {
+          modelError: [
+            "KEY_REQUIRED",
+            "INVALID_HEADER",
+            "INVALID_ENDPOINT",
+            "CROSS_ORIGIN",
+            "QUOTA_URL",
+          ].includes(e.message)
+            ? e.message
+            : "INVALID_OPTIONS",
+          models: [],
+        };
+      }
+      process.stdout.write(JSON.stringify({ id, inspection: result }) + "\n");
+      return;
+    }
     if (typeof key === "string" && typeof id === "string")
       globalThis.workspaceHost.credential(id, key);
   } catch {}

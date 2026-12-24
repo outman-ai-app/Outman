@@ -163,7 +163,7 @@
   <data name="ByProject" xml:space="preserve"><value>项目</value></data>
   <data name="UsageRowsTitle" xml:space="preserve"><value>运行明细</value></data>
   <data name="BaseRef" xml:space="preserve"><value>基准分支</value></data>
-  <data name="Channel" xml:space="preserve"><value>新建 Claude 任务使用的渠道</value></data>
+  <data name="Channel" xml:space="preserve"><value>新建任务使用的渠道</value></data>
   <data name="ChannelNameHint" xml:space="preserve"><value>例如，本地开发</value></data>
   <data name="ModelHint" xml:space="preserve"><value>例如，claude-sonnet-4-6</value></data>
   <data name="TaskName" xml:space="preserve"><value>当前任务名称</value></data>
@@ -213,4 +213,38 @@
   <data name="KeyLabel10" xml:space="preserve"><value>调整详情栏宽度</value></data>
   <data name="KeyLabel11" xml:space="preserve"><value>恢复默认宽度</value></data>
   <data name="ShortcutNote" xml:space="preserve"><value>先选中详情栏分隔条，再按方向键或 Home。输入法组词时，快捷键会暂停。</value></data>
+  <data name="MissingProvider" xml:space="preserve"><value>没找到？</value></data>
+  <data name="CustomProvider" xml:space="preserve"><value>填自定义地址</value></data>
+  <data name="ImportProvider" xml:space="preserve"><value>从链接导入</value></data>
+  <data name="ApplyImport" xml:space="preserve"><value>预览配置</value></data>
+  <data name="ImportLink" xml:space="preserve"><value>服务地址或 outman 配置链接</value></data>
+  <data name="ImportHelp" xml:space="preserve"><value>只预填地址、名称、协议和模型。请勿包含密钥。</value></data>
+  <data name="ProviderSearchHint" xml:space="preserve"><value>搜索服务商名称或域名</value></data>
+  <data name="CloseChannel" xml:space="preserve"><value>关闭</value></data>
+  <data name="ChangeProvider" xml:space="preserve"><value>换一个</value></data>
+  <data name="ChannelProtocol" xml:space="preserve"><value>使用的 Agent</value></data>
+  <data name="PasteKey" xml:space="preserve"><value>粘贴</value></data>
+  <data name="CheckProvider" xml:space="preserve"><value>测试连接</value></data>
+  <data name="DetectedModels" xml:space="preserve"><value>可选模型</value></data>
+  <data name="Advanced" xml:space="preserve"><value>高级</value></data>
+  <data name="AdvancedHelp" xml:space="preserve"><value>接口地址、认证、请求头与余额查询</value></data>
+  <data name="RouteHelp" xml:space="preserve"><value>留空按基础地址推导。所有接口必须同源，模型列表可单独选择协议。</value></data>
+  <data name="AuthMode" xml:space="preserve"><value>认证方式</value></data>
+  <data name="AutoAuth" xml:space="preserve"><value>跟随协议</value></data>
+  <data name="NoAuth" xml:space="preserve"><value>无需密钥</value></data>
+  <data name="InspectProtocol" xml:space="preserve"><value>模型列表协议</value></data>
+  <data name="MatchAgent" xml:space="preserve"><value>跟随 Agent</value></data>
+  <data name="ExtraHeaders" xml:space="preserve"><value>额外请求头</value></data>
+  <data name="AddHeader" xml:space="preserve"><value>＋ 添加请求头</value></data>
+  <data name="BalanceMode" xml:space="preserve"><value>余额查询</value></data>
+  <data name="NoBalance" xml:space="preserve"><value>关闭</value></data>
+  <data name="AutoBalance" xml:space="preserve"><value>自动探测</value></data>
+  <data name="Currency" xml:space="preserve"><value>币种</value></data>
+  <data name="AutoCurrency" xml:space="preserve"><value>自动</value></data>
+  <data name="BalanceUrl" xml:space="preserve"><value>余额接口地址</value></data>
+  <data name="QuotaMode" xml:space="preserve"><value>套餐额度查询</value></data>
+  <data name="NoQuota" xml:space="preserve"><value>关闭</value></data>
+  <data name="QuotaV1" xml:space="preserve"><value>外部额度 v1 · 只读 GET</value></data>
+  <data name="QuotaUrl" xml:space="preserve"><value>套餐额度接口地址</value></data>
+  <data name="QuotaHelp" xml:space="preserve"><value>测试连接只读取模型、余额和套餐信息，不发起推理。</value></data>
 </root>

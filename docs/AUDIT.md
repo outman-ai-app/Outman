@@ -1,5 +1,11 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 服务商高级配置
+
+- dist/outman-windows-x64.zip 共 75,323,924 字节，SHA-256 为 124121BDE08AEFDE50C7D72A01850DF9678A3A51202589647BD3DBA5BDF81136。pnpm audit:windows 验证 204 个文件、116 个已加载模块、私有运行时、401 和完整 UI Automation。
+- 发布版渠道专项通过，覆盖搜索、导入、免密、模型选择、用量及套餐显示、请求头值清空、凭据轮换、断线、重开和文件检查。初次检查遇到地址变更提示时序问题及 SQLite 占用，改为确认地址已更新并在服务退出后检查文件，专项和解压回归均通过。
+- node --test --test-concurrency=2 tests/*.server.test.mjs 通过 28/28。仅通过隔离的本机端点验证请求路由及协议样例，未调用真实模型或读取真实余额。
+
 ## 2026-12-24 · outman Windows x64
 
 - dist/outman-windows-x64.zip 共 75,248,917 字节，SHA-256 为 1EC683EF10AAB64D029075C355F66AA7E9F62D6DB91E0CA259DA88967C96B2F6。入口为 outman.exe。

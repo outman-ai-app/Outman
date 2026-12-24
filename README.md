@@ -54,7 +54,17 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 ## 真实 Agent
 
-在设置的「智能体」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。「模型服务商」页按合作伙伴、常用和编程套餐分组显示，当前内置 [CodeProxy](docs/screenshots/layout-provider-editor.png)，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+在设置的「智能体」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取 CLI 私有令牌。
+
+「模型服务商」页按合作伙伴、常用和编程套餐分组显示，当前内置 [CodeProxy](docs/screenshots/layout-provider-editor.png)，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+
+### 添加服务商
+
+- 从目录按名称或域名搜索，或打开[自定义地址](docs/screenshots/layout-provider-custom.png)。[CodeProxy](https://codeproxy.dev/keys) 预设使用 Codex 与 OpenAI Responses。Claude Code 须使用支持 Anthropic Messages 的渠道。保存后会选中渠道并尝试切换到已安装的对应 Agent。切换回 CLI 默认认证可解除绑定。
+- “从链接导入”接受纯基础地址或 `outman://provider?baseURL=https%3A%2F%2Fapi.example.com%2Fv1&name=Example&protocol=responses&model=example`。只在输入框粘贴，手动核对后再保存。请勿包含凭据。
+- [高级设置](docs/screenshots/layout-provider-advanced.png)允许覆盖同源接口、选择认证和添加最多 8 个请求头。密钥和请求头值由 Windows 凭据管理器保存，编辑时须重填。免密接口请明确选择“无需密钥”。修改服务地址会清空凭据。
+- 点击“测试连接”只读查询模型，按需开启余额和套餐查询。CodeProxy 收起高级设置时点击粘贴也会触发查询。模型列表接口不代表推理能力，无法列出时仍可手填。OpenAI Chat 和 Gemini 地址仅用于读取模型。余额数值按返回单位展示，指定币种只修改标识，不做汇率换算。New API 原始额度按 units 展示。
+- 套餐使用同源 GET 地址，支持根对象或 data 内的 account 与 windows 数组。每项读取 remaining 或 limit 减 used。当前以本机样例验证，尚未核实第三方套餐协议。
 
 ## 测试、打包和审计
 

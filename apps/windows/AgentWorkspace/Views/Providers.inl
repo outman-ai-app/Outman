@@ -17,8 +17,10 @@ C::Button providerCard(JsonObject item)
         control<C::TextBox>(L"ChannelName").Text(name);
         control<C::TextBox>(L"Endpoint").Text(address);
         presetName = name;
+        if (address == codeproxyEndpoint)
+            control<C::ComboBox>(L"ChannelProtocol").SelectedIndex(1);
         channelControls();
-        control<C::TextBox>(L"Model").Focus(X::FocusState::Keyboard);
+        control<C::PasswordBox>(L"Secret").Focus(X::FocusState::Keyboard);
         revealChannel();
     });
     card.ClearValue(C::Control::BackgroundProperty());
@@ -114,22 +116,39 @@ C::Button providerCard(JsonObject item)
 }
 void drawProviders()
 {
-    show(L"CatalogSection", !demo && !channelEditing);
+    show(L"CatalogSection", !demo);
     if (pref != L"Pref4")
         return;
     text(L"CatalogTitle", english ? L"Model providers" : L"模型服务商");
-    text(L"CatalogSubtitle", demo ? (english ? L"Start in local mode to set up providers." : L"在本机模式下可添加和管理服务商。")
-        : channelEditing ? (english ? L"Check the API address before entering your key." : L"填写密钥前，请先核对服务商的接口地址。")
-        : (english ? L"Choose a provider or add a custom API for Claude Code." : L"选择服务商或添加自定义接口，供 Claude Code 使用。"));
+    text(L"CatalogSubtitle",
+         demo ? (english ? L"Start in local mode to set up providers." : L"在本机模式下可添加和管理服务商。")
+         : channelEditing ? (english ? L"Check the API address before entering your key."
+                                     : L"填写密钥前，请先核对服务商的接口地址。")
+                          : (english ? L"Choose a provider for Codex or Claude Code."
+                                     : L"为 Codex 或 Claude Code 选择服务商，也可以添加自定义接口。"));
     if (demo || channelEditing)
         return;
     auto refresh = button(L"ReloadProviders");
     refresh.IsEnabled(ready && !catalogLoading);
-    text(L"CatalogHint", catalogFailed ? (english ? L"Cannot load providers. Refresh to retry." : L"目录读取失败，请刷新重试。")
-                          : catalogLoading ? (english ? L"Loading…" : L"正在读取目录…")
-                          : !catalogItems.Size() ? (english ? L"No providers available. Add a custom provider." : L"暂无可用服务商，可手动添加服务商。")
-                                                 : L"");
+    text(L"CatalogHint", catalogFailed          ? (english ? L"Cannot load providers. Refresh to retry."
+                                                           : L"目录读取失败，请刷新重试。")
+                         : catalogLoading       ? (english ? L"Loading…" : L"正在读取目录…")
+                         : !catalogItems.Size() ? (english ? L"No providers available. Add a custom provider."
+                                                           : L"暂无可用服务商，可手动添加服务商。")
+                                                : L"");
     show(L"CatalogHint", catalogFailed || catalogLoading || !catalogItems.Size());
+    auto query = allProviders ? trimmed(L"ProviderSearch") : L""s;
+    auto matches = [&](JsonObject item) {
+        auto value = get(item, L"name") + L" " + get(item, L"baseURL");
+        return query.empty() || StrStrIW(value.c_str(), query.c_str()) != nullptr;
+    };
+    show(L"ProviderSearch", allProviders);
+    show(L"MissingProvider", pageSize > 0);
+    auto countText = std::to_wstring(catalogItems.Size());
+    button(L"AllProviders")
+        .Content(box_value(hstring(allProviders
+                                       ? (english ? L"Back"s : L"返回"s)
+                                       : (english ? L"All · " + countText : L"全部 " + countText + L" 个"))));
     auto cards = stack(L"CatalogCards").Children();
     cards.Clear();
     catalogColumns = providerColumns();
@@ -138,7 +157,7 @@ void drawProviders()
         int columns = group == L"partner" && catalogColumns == 3 ? 2 : catalogColumns;
         int count = 0;
         for (auto value : catalogItems)
-            if (get(value.GetObject(), L"category") == group)
+            if (matches(value.GetObject()) && get(value.GetObject(), L"category") == group)
                 ++count;
         if (!count)
             continue;
@@ -152,7 +171,7 @@ void drawProviders()
         for (auto value : catalogItems)
         {
             auto item = value.GetObject();
-            if (get(item, L"category") != group)
+            if (!matches(item) || get(item, L"category") != group)
                 continue;
             auto card = providerCard(item);
             if (index % columns == 0)
@@ -163,9 +182,10 @@ void drawProviders()
             ++index;
         }
 
-        auto title = note(group == L"partner" ? (english ? L"Partners" : L"合作伙伴")
-                        : group == L"common" ? (english ? L"Common" : L"常用")
-                                             : (english ? L"Coding plans" : L"编程套餐"), 15);
+        auto title = note(group == L"partner"  ? (english ? L"Partners" : L"合作伙伴")
+                          : group == L"common" ? (english ? L"Common" : L"常用")
+                                               : (english ? L"Coding plans" : L"编程套餐"),
+                          15);
         title.Margin({0, cards.Size() ? 17. : 5., 0, 0});
         cards.Append(title);
         if (count == 1)
@@ -181,6 +201,8 @@ void drawProviders()
         else
             cards.Append(grid);
     }
+    if (!query.empty() && !cards.Size())
+        cards.Append(note(english ? L"No results" : L"没有匹配的服务商", 14, true));
 }
 void reloadProviders()
 {
@@ -199,7 +221,9 @@ void reloadProviders()
         {
             items = api->call(L"catalog").GetNamedArray(L"catalogs");
         }
-        catch (hresult_error const &) {}
+        catch (hresult_error const &)
+        {
+        }
         q.TryEnqueue([=, this] {
             if (api != service || generation != connectionGeneration)
                 return;

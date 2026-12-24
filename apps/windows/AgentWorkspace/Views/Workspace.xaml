@@ -81,6 +81,11 @@
         <Setter Property="Padding" Value="10,6" />
         <Setter Property="FontSize" Value="13" />
       </Style>
+      <Style x:Key="ProviderLink" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Foreground" Value="{ThemeResource AccentInk}"/>
+        <Setter Property="Padding" Value="5,3"/>
+        <Setter Property="MinHeight" Value="26"/>
+      </Style>
       <Style x:Key="PanelButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
         <Setter Property="Background" Value="{ThemeResource Box}" />
         <Setter Property="BorderBrush" Value="{ThemeResource Line}" />
@@ -1617,7 +1622,19 @@
               <Border x:Name="CatalogSection" Margin="0,8,0,0">
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="CatalogHint" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                  <TextBox x:Name="ProviderSearch" CornerRadius="8" MaxLength="100" Visibility="Collapsed"/>
                   <StackPanel x:Name="CatalogCards" Spacing="8"/>
+                  <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,10,0,0">
+                    <TextBlock x:Name="MissingProvider" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13"/>
+                    <Button x:Name="AllProviders" Style="{StaticResource ProviderLink}"/>
+                    <Button x:Name="CustomProvider" Style="{StaticResource ProviderLink}"/>
+                    <Button x:Name="ImportProvider" Style="{StaticResource ProviderLink}"/>
+                  </StackPanel>
+                  <StackPanel x:Name="ImportPanel" Visibility="Collapsed" Spacing="6" Background="{ThemeResource Box}" CornerRadius="10" Padding="12">
+                    <TextBox x:Name="ImportLink" CornerRadius="8" MaxLength="1500" PlaceholderText="https://api.example.com/v1"/>
+                    <TextBlock x:Name="ImportHelp" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource Sub}"/>
+                    <Button x:Name="ApplyImport" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right"/>
+                  </StackPanel>
                   <Button x:Name="ReloadProviders" HorizontalAlignment="Right" Style="{StaticResource QuietButton}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <FontIcon Glyph="&#xE72C;" FontSize="13"/>
@@ -1635,40 +1652,6 @@
                     <Button x:Name="EditChannel" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
                   </Grid>
                 </Border>
-                <StackPanel x:Name="ChannelEditor" Spacing="12" Padding="18,16" Background="{ThemeResource Box}" CornerRadius="12" Visibility="Collapsed">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto"/>
-                      <ColumnDefinition/>
-                    </Grid.ColumnDefinitions>
-                    <Border x:Name="ChannelMark" Margin="0,0,10,0" Width="32" Height="32" Background="#F3F6FA" CornerRadius="8" Visibility="Collapsed">
-                      <Image x:Name="ChannelLogo" AutomationProperties.Name="CodeProxy" Stretch="Uniform"/>
-                    </Border>
-                    <TextBlock x:Name="ChannelTitle" Grid.Column="1" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
-                  </Grid>
-                  <Grid x:Name="ChannelFields" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition />
-                      <ColumnDefinition />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ChannelName" MaxLength="100" CornerRadius="8" />
-                    <TextBox x:Name="Model" MaxLength="100" Grid.Column="1" CornerRadius="8" />
-                  </Grid>
-                  <TextBox x:Name="Endpoint" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com" IsSpellCheckEnabled="False"/>
-                  <TextBlock x:Name="EndpointIssue" Margin="0,-6,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
-                  <CheckBox x:Name="ConfirmProtocol" Visibility="Collapsed" />
-                  <PasswordBox x:Name="Secret" Header="API Key" CornerRadius="8" PasswordRevealMode="Hidden" MaxLength="1280"/>
-                  <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE72E;" Foreground="{ThemeResource Sub}" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0"/>
-                    <TextBlock Grid.Column="1" x:Name="KeyPrivacy" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
-                  </Grid>
-                  <TextBlock x:Name="ChannelIssue" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                    <Button x:Name="CancelChannel" Style="{StaticResource QuietButton}"/>
-                    <Button x:Name="AddChannel" Style="{StaticResource PrimaryButton}"/>
-                  </StackPanel>
-                </StackPanel>
                 <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
               </StackPanel>
             </Border>
@@ -1707,6 +1690,120 @@
             </StackPanel>
           </StackPanel>
           </ScrollViewer>
+          <Grid x:Name="ProviderOverlay" Grid.Column="1" Grid.Row="1" Background="#400E1220" Visibility="Collapsed" Padding="12">
+            <Border MaxWidth="670" VerticalAlignment="Center" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="18">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid Padding="22,14,14,10">
+                  <TextBlock x:Name="EditorHeading" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
+                  <Button x:Name="CloseChannel" HorizontalAlignment="Right" Style="{StaticResource IconButton}"><FontIcon Glyph="&#xE711;" FontSize="13"/></Button>
+                </Grid>
+                <ScrollViewer x:Name="ChannelScroll" Grid.Row="1" Padding="22,2,22,14" VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="ChannelEditor" Spacing="12" Visibility="Collapsed">
+                    <Grid ColumnSpacing="10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Border x:Name="ChannelMark" Width="44" Height="44" Background="#F3F6FA" CornerRadius="11" Visibility="Collapsed">
+                        <Image x:Name="ChannelLogo" AutomationProperties.Name="CodeProxy" Stretch="Uniform"/>
+                      </Border>
+                      <Border x:Name="GenericMark" Width="44" Height="44" Background="{ThemeResource Tint}" CornerRadius="11">
+                        <FontIcon Glyph="&#xE968;" Foreground="{ThemeResource AccentInk}" FontSize="21"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock x:Name="ChannelTitle" Foreground="{ThemeResource Ink}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ChannelDomain" Foreground="{ThemeResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <Button x:Name="ChangeProvider" Grid.Column="2" Style="{StaticResource ProviderLink}" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Grid x:Name="ChannelFields" ColumnSpacing="12">
+                      <TextBox x:Name="ChannelName" MaxLength="100" CornerRadius="8"/>
+                      <ComboBox x:Name="ChannelProtocol" HorizontalAlignment="Stretch" CornerRadius="8" SelectedIndex="0">
+                        <ComboBoxItem Content="Claude Code · Anthropic"/>
+                        <ComboBoxItem Content="Codex · Responses"/>
+                      </ComboBox>
+                    </Grid>
+                    <TextBox x:Name="Endpoint" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com/v1" IsSpellCheckEnabled="False"/>
+                    <TextBlock x:Name="EndpointIssue" Margin="0,-6,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                    <StackPanel Spacing="4">
+                      <Grid>
+                        <TextBlock Text="API Key" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                        <Button x:Name="CreateProviderKey" HorizontalAlignment="Right" Style="{StaticResource ProviderLink}"/>
+                      </Grid>
+                      <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <PasswordBox x:Name="Secret" AutomationProperties.Name="API Key" CornerRadius="8" PasswordRevealMode="Hidden" MaxLength="1280"/>
+                        <Button x:Name="PasteKey" Grid.Column="1" Style="{StaticResource PanelButton}"/>
+                      </Grid>
+                      <Grid ColumnSpacing="6" Margin="0,3,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE72E;" Foreground="{ThemeResource Sub}" FontSize="13" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                        <TextBlock Grid.Column="1" x:Name="KeyPrivacy" FontSize="12" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                      </Grid>
+                    </StackPanel>
+                    <Grid x:Name="ModelFields" ColumnSpacing="12">
+                      <TextBox x:Name="Model" MaxLength="100" CornerRadius="8"/>
+                      <ComboBox x:Name="DetectedModels" CornerRadius="8" HorizontalAlignment="Stretch" IsEnabled="False"/>
+                    </Grid>
+                    <CheckBox x:Name="ConfirmProtocol" Visibility="Collapsed"/>
+                    <Button x:Name="Advanced" Style="{StaticResource QuietButton}" Padding="0,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                      <Grid ColumnSpacing="7">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <FontIcon x:Name="ExpandGlyph" Glyph="&#xE76C;" FontSize="11"/>
+                        <TextBlock x:Name="AdvancedLabel" Grid.Column="1" Foreground="{ThemeResource Ink}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="AdvancedHelp" Grid.Column="2" Foreground="{ThemeResource Sub}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                      </Grid>
+                    </Button>
+                    <StackPanel x:Name="AdvancedPanel" Spacing="12" Visibility="Collapsed" Padding="0,0,0,8">
+                      <TextBlock x:Name="RouteHelp" Foreground="{ThemeResource Sub}" FontSize="12" TextWrapping="Wrap"/>
+                      <Grid x:Name="EndpointFields" ColumnSpacing="12">
+                        <TextBox x:Name="AnthropicUrl" Header="Anthropic" MaxLength="500" CornerRadius="8"/>
+                        <TextBox x:Name="ChatUrl" Header="OpenAI Chat" MaxLength="500" CornerRadius="8"/>
+                        <TextBox x:Name="ResponsesUrl" Header="OpenAI Responses" MaxLength="500" CornerRadius="8"/>
+                        <TextBox x:Name="GeminiUrl" Header="Gemini" MaxLength="500" CornerRadius="8"/>
+                      </Grid>
+                      <Grid x:Name="AuthFields" ColumnSpacing="12">
+                        <ComboBox x:Name="AuthMode" HorizontalAlignment="Stretch" SelectedIndex="0">
+                          <ComboBoxItem x:Name="AutoAuth"/><ComboBoxItem Content="Authorization · Bearer"/><ComboBoxItem Content="x-api-key"/><ComboBoxItem Content="x-goog-api-key"/><ComboBoxItem x:Name="NoAuth"/>
+                        </ComboBox>
+                        <ComboBox x:Name="InspectProtocol" HorizontalAlignment="Stretch" SelectedIndex="0">
+                          <ComboBoxItem x:Name="MatchAgent"/><ComboBoxItem Content="Anthropic"/><ComboBoxItem Content="OpenAI Chat"/><ComboBoxItem Content="OpenAI Responses"/><ComboBoxItem Content="Gemini"/>
+                        </ComboBox>
+                      </Grid>
+                      <Grid>
+                        <TextBlock x:Name="ExtraHeaders" Foreground="{ThemeResource Ink}" VerticalAlignment="Center"/>
+                        <Button x:Name="AddHeader" HorizontalAlignment="Right" Style="{StaticResource ProviderLink}"/>
+                      </Grid>
+                      <StackPanel x:Name="HeaderRows" Spacing="6"/>
+                      <Grid x:Name="BillingFields" ColumnSpacing="12">
+                        <ComboBox x:Name="BalanceMode" HorizontalAlignment="Stretch" SelectedIndex="0">
+                          <ComboBoxItem x:Name="NoBalance"/><ComboBoxItem x:Name="AutoBalance"/><ComboBoxItem Content="Sub2API  ·  /v1/usage"/><ComboBoxItem Content="New API  ·  /api/user/self"/>
+                        </ComboBox>
+                        <ComboBox x:Name="Currency" SelectedIndex="0" HorizontalAlignment="Stretch">
+                          <ComboBoxItem x:Name="AutoCurrency"/><ComboBoxItem Content="USD"/><ComboBoxItem Content="CNY"/><ComboBoxItem Content="EUR"/>
+                        </ComboBox>
+                      </Grid>
+                      <TextBox x:Name="BalanceUrl" MaxLength="500" CornerRadius="8"/>
+                      <ComboBox x:Name="QuotaMode" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem x:Name="NoQuota"/><ComboBoxItem x:Name="QuotaV1"/>
+                      </ComboBox>
+                      <TextBox x:Name="QuotaUrl" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com/quota"/>
+                      <TextBlock x:Name="QuotaHelp" Foreground="{ThemeResource Sub}" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <TextBlock x:Name="InspectResult" Foreground="{ThemeResource AccentInk}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+                  </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Padding="18,12" Spacing="8" Background="{ThemeResource Rail}" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <TextBlock x:Name="ChannelIssue" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+                  <Grid>
+                    <Button x:Name="CheckProvider" Style="{StaticResource PanelButton}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                      <Button x:Name="CancelChannel" Style="{StaticResource QuietButton}"/>
+                      <Button x:Name="AddChannel" Style="{StaticResource PrimaryButton}"/>
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
         </Grid>
       </Grid>
     </Border>

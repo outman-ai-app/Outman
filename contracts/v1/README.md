@@ -30,9 +30,13 @@
 
 后台增改、停用及同步见 [数据库说明](../../docs/DATABASE.md)。本机接口不接受目录写请求。目录不包含凭据或协议承诺，选择后需单独创建个人渠道。
 
-## Claude 渠道
+## Agent 渠道
 
-`PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol` 和 `base`。协议为 `anthropic`，首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
+`PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol` 和 `base`。协议为 `anthropic`（Claude Code）或 `responses`（Codex），首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
+
+可选 options 的地址字段为 anthropic、chat、responses、gemini、balanceUrl、quotaUrl，非空地址须与 base 同源。auth 支持 auto、bearer、apikey、google、none。balance 支持 off、auto、sub2api、newapi。currency 支持 auto、USD、CNY、EUR。quota 支持 off 和 v1，启用时必填 quotaUrl。headerNames 是英文逗号分隔的请求头名称，最多 8 个。拒绝未知字段和保留请求头。请求头值不得通过此 API 传入。
+
+原生客户端通过已有私有管道发送单次查询帧，包含 id、inspect（base、protocol、kind、options）和 key。存在额外请求头时 key 为按顺序包含密钥及请求头值的 JSON 数组字符串。回复按 id 匹配 inspection，分别返回 models、balance、quota 及各项错误码。此查询不写入命令表，不经过 HTTP API。kind 支持 anthropic、chat、responses、gemini，仅用于模型列表。
 
 服务端在版本不匹配时返回 409 `STALE_VERSION`。已有任务引用该渠道时返回 409 `CHANNEL_IN_USE`，避免改变历史任务的配置。客户端可另建渠道，仅更新密钥无需修改渠道版本。
 

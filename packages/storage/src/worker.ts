@@ -32,7 +32,9 @@ import {
   type AgentHooks,
 } from "../../adapters/src/codex.ts";
 import { claude, endpoint } from "../../adapters/src/claude.ts";
+import { settings, runGateway } from "../../adapters/src/provider.ts";
 type Provider = {
+  options?: Record<string, string>;
   id: string;
   version: number;
   name: string;
@@ -313,20 +315,34 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
           session: t.runs.findLast((r) => r.session)?.session,
           signal,
         };
-        if (t.agent === "codex") await codex(input, h);
-        else {
-          const provider = providers().find((x) => x.id === t.provider);
-          if (t.provider)
-            ensure(
-              provider && provider.version === t.providerVersion,
-              "CHANNEL_CHANGED",
-            );
-          const key = provider ? await requestKey(t, provider) : undefined;
-          await claude(
-            input,
-            h,
-            provider && key ? { ...provider, key } : undefined,
+        const provider = providers().find((x) => x.id === t.provider);
+        if (t.provider)
+          ensure(
+            provider && provider.version === t.providerVersion,
+            "CHANNEL_CHANGED",
           );
+        const gateway = provider
+          ? await runGateway(
+              provider,
+              provider.options?.auth === "none" && !provider.options.headerNames
+                ? ""
+                : await requestKey(t, provider),
+              signal,
+            )
+          : undefined;
+        try {
+          if (t.agent === "codex")
+            await codex({ ...input, model: provider?.model, gateway }, h);
+          else
+            await claude(
+              input,
+              h,
+              provider && gateway
+                ? { ...gateway, model: provider.model }
+                : undefined,
+            );
+        } finally {
+          gateway?.close();
         }
       } else {
         ensure(
@@ -657,14 +673,20 @@ async function route(path: string, method: string, b: Body) {
     ensure(
       /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
         !action &&
-        b.protocol === "anthropic" &&
+        (b.protocol === "anthropic" || b.protocol === "responses") &&
         !demo,
     );
     ensure(
       Object.keys(b).every((k) =>
-        ["commandId", "version", "name", "base", "model", "protocol"].includes(
-          k,
-        ),
+        [
+          "commandId",
+          "version",
+          "name",
+          "base",
+          "model",
+          "protocol",
+          "options",
+        ].includes(k),
       ),
     );
     const previous = providers().find((p) => p.id === id);
@@ -677,8 +699,11 @@ async function route(path: string, method: string, b: Body) {
       version: (previous?.version ?? 0) + 1,
       name: str(b.name, 100),
       model: str(b.model, 100),
-      protocol: "anthropic",
+      protocol: b.protocol,
       base: endpoint(str(b.base, 500)),
+      ...(b.options !== undefined
+        ? { options: settings(endpoint(str(b.base, 500)), b.options) }
+        : {}),
     };
     return commit(() => {
       store.save("providers", p);
@@ -720,7 +745,12 @@ async function route(path: string, method: string, b: Body) {
       ? providers().find((p) => p.id === b.provider)
       : undefined;
     if (b.provider)
-      ensure(agent === "claude" && provider, "CHANNEL_UNAVAILABLE");
+      ensure(
+        provider &&
+          ((agent === "claude" && provider.protocol === "anthropic") ||
+            (agent === "codex" && provider.protocol === "responses")),
+        "CHANNEL_UNAVAILABLE",
+      );
     const tree = await createTree(
       dir,
       p,
@@ -910,6 +940,7 @@ async function requestKey(t: Task, p: Provider) {
         taskId: t.id,
         runId: t.runs.at(-1)!.id,
         provider: p.id,
+        agent: t.agent,
         version: p.version,
         base: p.base,
       },

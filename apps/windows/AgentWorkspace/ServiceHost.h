@@ -7,6 +7,9 @@
 #include <thread>
 #include <fstream>
 #include <functional>
+#include <future>
+#include <mutex>
+#include <map>
 #include <winrt/Windows.Data.Json.h>
 #pragma comment(lib, "bcrypt")
 #pragma comment(lib, "winhttp")
@@ -86,6 +89,47 @@ struct ServiceHost
     Handle job, process, input, output;
     wstring token = randomHex();
     int port{};
+    std::mutex pipeLock, pendingLock;
+    std::map<wstring, std::promise<JsonObject>> pendingChecks;
+    void sendPrivate(JsonObject frame)
+    {
+        std::lock_guard lock(pipeLock);
+        auto data = to_string(frame.Stringify()) + "\n";
+        DWORD sent{};
+        auto ok = WriteFile(input.h, data.data(), (DWORD)data.size(), &sent, nullptr);
+        SecureZeroMemory(data.data(), data.size());
+        if (!ok || sent != data.size())
+            throw hresult_error(E_FAIL);
+    }
+    void receiveCheck(wstring const &id, JsonObject result)
+    {
+        std::lock_guard lock(pendingLock);
+        if (auto it = pendingChecks.find(id); it != pendingChecks.end())
+        {
+            it->second.set_value(result);
+            pendingChecks.erase(it);
+        }
+    }
+    JsonObject inspect(JsonObject frame)
+    {
+        auto id = randomHex();
+        field(frame, L"id", id);
+        std::future<JsonObject> result;
+        {
+            std::lock_guard lock(pendingLock);
+            result = pendingChecks[id].get_future();
+        }
+        try
+        {
+            sendPrivate(frame);
+            if (result.wait_for(std::chrono::seconds(12)) == std::future_status::ready)
+                return result.get();
+        }
+        catch (...) {}
+        std::lock_guard lock(pendingLock);
+        pendingChecks.erase(id);
+        return nullptr;
+    }
     void start(fs::path dir, bool demo)
     {
         auto service = base() / L"service", node = service / L"node.exe";

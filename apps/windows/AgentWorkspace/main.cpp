@@ -1481,8 +1481,16 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         };
         wstring channelId, rates = read(L"Rates");
         auto idx = control<C::ComboBox>(L"Channel").SelectedIndex();
-        if (idx > 0)
-            channelId = get(channels.GetAt(idx - 1).GetObject(), L"id");
+        if (idx > 0 && idx <= (int)channels.Size())
+        {
+            auto chosen = channels.GetAt(idx - 1).GetObject();
+            if (name == L"Start" && (get(chosen,L"protocol") == L"responses" ? L"codex" : L"claude") != adapter)
+            {
+                actionError(L"CHANNEL_UNAVAILABLE");
+                return;
+            }
+            channelId = get(chosen, L"id");
+        }
         bool testNode = checked(L"TestNode"), gitStatus = checked(L"GitStatus");
         if (name == L"Budget" && !checkLimits())
             return;
@@ -1663,7 +1671,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (!demo)
                     {
                         field(b, L"base", baseRef);
-                        if (adapter == L"claude" && !channelId.empty())
+                        if (!channelId.empty())
                             field(b, L"provider", channelId);
                         JsonArray ids;
                         if (testNode)
@@ -1870,9 +1878,6 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             for (auto name : {L"TitleMark", L"WelcomeMark", L"LightMark", L"DarkMark", L"SystemMark"})
                 control<C::Image>(name).Source(mark);
             control<C::Image>(L"ChannelLogo").Source(brandImage(IDB_CODEPROXY));
-            control<C::TextBox>(L"Endpoint").TextChanged([this](auto &&, auto &&) {
-                show(L"ChannelMark", control<C::TextBox>(L"Endpoint").Text() == codeproxyEndpoint);
-            });
             loadPreferences();
             loadLocalLists();
             window.ExtendsContentIntoTitleBar(true);
@@ -1973,10 +1978,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             for (auto n : {L"Export", L"Accept", L"Repair", L"Stop"})
                 button(n).IsEnabled(false);
             connectInput();
+            connectProviderEditor();
             connectProjects();
             connectPane();
             control<C::ComboBox>(L"Channel").SelectionChanged([this](auto &&, auto &&) {
                 show(L"ChannelFeedback", false);
+                auto index = control<C::ComboBox>(L"Channel").SelectedIndex();
+                if (!demo && index>0 && index<=(int)channels.Size())
+                {
+                    auto protocol = get(channels.GetAt(index-1).GetObject(), L"protocol");
+                    auto target = protocol==L"responses" ? L"codex" : L"claude";
+                    for(uint32_t i=0; i<agent().Items().Size(); ++i)
+                        if(unbox_value<hstring>(agent().Items().GetAt(i))==target)
+                            agent().SelectedIndex(i);
+                }
                 channelControls();
             });
             for (auto id : {L"Cap", L"Seconds", L"Rates"})

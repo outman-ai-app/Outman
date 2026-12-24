@@ -1,5 +1,11 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · M3 服务商配置与只读查询
+
+- [服务商目录](screenshots/layout-providers-light.png)显示实际启用数量，支持搜索、[自定义接口](screenshots/layout-provider-custom.png)及导入公开配置。[添加窗口](screenshots/layout-provider-editor.png)支持切换服务商、打开 CodeProxy 密钥管理页、粘贴、测试连接、选择模型和保存。
+- [高级选项](screenshots/layout-provider-advanced.png)支持四组同源地址、认证、额外请求头、余额、币种和套餐查询。[窄窗口](screenshots/layout-provider-advanced-narrow.png)保持底部操作可见。仅 Codex Responses 和 Claude Code Anthropic 用于会话，Chat 和 Gemini 用于查询模型。
+- 服务端测试 28/28、类型检查、原生与契约测试、发布版渠道专项及[解压版完整回归](AUDIT.md)通过。测试仅使用本地提供方和 Codex 初始化。下一步用授权的真实渠道验证生成、续聊、用量和第三方额度接口。T01–T22 保持 13 通过、7 部分通过、2 未验证。
+
 ## 2026-12-24 · outman 名称与图标
 
 - [首页](screenshots/layout-home.png)、标题栏、[主题预览](screenshots/layout-narrow-Options.png)、托盘和窗口使用提供的程序图标。应用、对话框、文件属性、导出报告和发布包名称统一为 outman。旧数据目录、单实例标识和凭据前缀保持兼容。
