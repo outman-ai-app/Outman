@@ -1,3 +1,4 @@
+static constexpr auto codeproxyEndpoint = L"https://codeproxy.dev/v1";
 JsonArray catalogItems;
 bool catalogLoading = false, catalogFailed = false;
 int catalogColumns = 0;
@@ -35,18 +36,29 @@ C::Button providerCard(JsonObject item)
     logo.Width(40);
     logo.Height(40);
     logo.CornerRadius({10, 10, 10, 10});
-    logo.Background(control<C::Border>(L"ProviderMark").Background());
-    auto letters = get(item, L"icon");
-    auto label = note(letters.empty() ? L"+" : letters, 14);
-    label.Foreground(tone(L"ProviderInk"));
-    label.FontWeight(control<C::TextBlock>(L"Title").FontWeight());
-    label.HorizontalAlignment(X::HorizontalAlignment::Center);
-    label.VerticalAlignment(X::VerticalAlignment::Center);
-    C::Viewbox fit;
-    fit.StretchDirection(C::StretchDirection::DownOnly);
-    fit.Margin({4, 4, 4, 4});
-    fit.Child(label);
-    logo.Child(fit);
+    bool codeproxy = get(item, L"id") == L"codeproxy" && address == codeproxyEndpoint;
+    if (codeproxy)
+    {
+        C::Image image;
+        image.Source(control<C::Image>(L"ChannelLogo").Source());
+        logo.Background(control<C::Border>(L"ChannelMark").Background());
+        logo.Child(image);
+    }
+    else
+    {
+        logo.Background(control<C::Border>(L"ProviderMark").Background());
+        auto letters = get(item, L"icon");
+        auto label = note(letters.empty() ? L"+" : letters, 14);
+        label.Foreground(tone(L"ProviderInk"));
+        label.FontWeight(control<C::TextBlock>(L"Title").FontWeight());
+        label.HorizontalAlignment(X::HorizontalAlignment::Center);
+        label.VerticalAlignment(X::VerticalAlignment::Center);
+        C::Viewbox fit;
+        fit.StretchDirection(C::StretchDirection::DownOnly);
+        fit.Margin({4, 4, 4, 4});
+        fit.Child(label);
+        logo.Child(fit);
+    }
     row.Children().Append(logo);
     C::StackPanel copy;
     copy.VerticalAlignment(X::VerticalAlignment::Center);
@@ -59,7 +71,6 @@ C::Button providerCard(JsonObject item)
     C::Grid top;
     top.ColumnDefinitions().Append(C::ColumnDefinition());
     top.Children().Append(line(note(name, 15)));
-    bool codeproxy = get(item, L"id") == L"codeproxy" && address == L"https://codeproxy.dev/v1";
     auto badge = get(item, L"badge");
     if (badge.empty())
         badge = codeproxy ? (english ? L"Pay as you go" : L"支持按量付费")

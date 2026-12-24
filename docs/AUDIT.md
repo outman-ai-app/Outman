@@ -1,5 +1,11 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · outman Windows x64
+
+- dist/outman-windows-x64.zip 共 75,248,917 字节，SHA-256 为 1EC683EF10AAB64D029075C355F66AA7E9F62D6DB91E0CA259DA88967C96B2F6。入口为 outman.exe。
+- 已核对程序文件属性、演示窗口标题和两份内嵌 PNG。原始 ICO 的 16、32、48、64、128、256 像素图像数据均在发布程序内逐字节匹配。解压审计扫描 203 个文件，实际加载 116 个模块，私有 WinUI、Node、回环监听、401 及完整 UI Automation 通过。
+- 托盘专项首次在确认退出的组合断言处失败，无法区分超时或退出码异常。拆分断言后连续两次单独复测通过，检查了窗口大小图标、托盘回调、恢复、取消、确认退出与重新启动。未手动点击系统通知区图标。
+
 ## 2026-12-24 · 独立设置页
 
 - 使用 package-windows.ps1 和 audit-windows.ps1 的 `-Variant settings` 在独立目录构建并验证。dist/settings/AgentWorkspace-windows-x64.zip 共 75,196,350 字节，SHA-256 为 8443029C5FC9A9D39BD62088B4DB7EE0DA6A54C60695EAB236B7EA8F57D1069B。

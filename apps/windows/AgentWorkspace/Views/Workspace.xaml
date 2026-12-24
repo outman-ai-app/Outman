@@ -112,15 +112,8 @@
   <Grid x:Name="DragRegion" Background="{ThemeResource Surface}">
     <Border x:Name="RailTop" Width="242" HorizontalAlignment="Left" Background="{ThemeResource Rail}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0"/>
     <StackPanel Orientation="Horizontal" Spacing="9" Margin="19,0,0,0" VerticalAlignment="Center">
-      <Viewbox Width="23" Height="23">
-        <Canvas Width="32" Height="32">
-          <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
-          <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
-          <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
-          <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
-        </Canvas>
-      </Viewbox>
-      <TextBlock Text="Agent Workspace" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
+      <Image x:Name="TitleMark" Width="24" Height="24" Stretch="Uniform"/>
+      <TextBlock Text="outman" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
     </StackPanel>
   </Grid>
   <Grid Grid.Row="1" x:Name="ConnectionBar" Visibility="Collapsed" Background="{ThemeResource Surface}" Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
@@ -397,7 +390,7 @@
               <StackPanel x:Name="Welcome" Spacing="12" Margin="0,0,0,14">
                 <Viewbox x:Name="Flight" Width="354" Height="126" IsHitTestVisible="False">
                   <Canvas Width="360" Height="128">
-                    <!-- A folded skyline and a single flight path. -->
+                    <!-- outman over the skyline -->
                     <Ellipse Canvas.Left="223" Canvas.Top="43" Width="55" Height="55">
                       <Ellipse.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -416,23 +409,12 @@
                     <Path Fill="#5342CF" Data="M126,95 L188,116 136,111 Z M275,91 L324,111 284,107 Z"/>
                     <Path Fill="#7761E2" Data="M111,120 L155,107 195,114 233,107 274,115 187,124 Z"/>
                     <Path Fill="#5342CF" Data="M155,107 L195,114 187,124 Z M233,107 L274,115 250,116 Z"/>
-                    <Path Stroke="#A49AF3" StrokeThickness="1.7" StrokeDashArray="2.8,3.2" StrokeDashCap="Round" Data="M31,85 C55,83 98,58 90,44 C75,20 60,87 114,57 Q142,42 165,51"/>
                     <Path Fill="#FFE097" Data="M133,13 Q134,21 141,22 Q134,23 133,31 Q132,23 125,22 Q132,21 133,13 Z"/>
                     <Path Fill="#9482F9" Data="M270,22 Q271,30 278,31 Q271,32 270,40 Q269,32 262,31 Q269,30 270,22 Z"/>
                     <Path Stroke="#A79EF5" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M46,36 L57,36 M96,74 L108,74 M291,57 L331,57 M306,51 L318,51"/>
                     <Ellipse Canvas.Left="110" Canvas.Top="40" Width="4" Height="4" Fill="#A4A1FA"/>
                     <Ellipse Canvas.Left="230" Canvas.Top="15" Width="3.8" Height="3.8" Fill="#FFB673"/>
-                    <Path Fill="#998BFC" Data="M140,40 L219,9 169,53 Z"/>
-                    <Path Fill="#3E2AA0" Data="M169,53 L219,9 168,76 Z"/>
-                    <Path Fill="#B5ABFC" Data="M168,76 L178,55 194,61 Z"/>
-                    <Path Data="M219,9 L206,82 175,55 Z">
-                      <Path.Fill>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                          <GradientStop Color="#9C8AFF" Offset="0"/>
-                          <GradientStop Color="#4623DF" Offset="1"/>
-                        </LinearGradientBrush>
-                      </Path.Fill>
-                    </Path>
+                    <Image x:Name="WelcomeMark" Canvas.Left="148" Canvas.Top="11" Width="64" Height="64" Stretch="Uniform"/>
                   </Canvas>
                 </Viewbox>
                 <TextBlock x:Name="Prompt" AutomationProperties.HeadingLevel="Level1" FontSize="30" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" />
@@ -1388,14 +1370,7 @@
                         <Border Height="4" Background="#DAD9E2" CornerRadius="2" Margin="0,0,6,0"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
-                        <Viewbox Width="22" Height="22">
-                          <Canvas Width="32" Height="32">
-                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
-                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
-                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
-                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
-                          </Canvas>
-                        </Viewbox>
+                        <Image x:Name="LightMark" Width="24" Height="24" Stretch="Uniform"/>
                         <Border Height="4" MaxWidth="46" Background="#DAD9E2" CornerRadius="2"/>
                         <Border BorderThickness="1" BorderBrush="#DAD9E2" Height="29" CornerRadius="7" Padding="5">
                           <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#684DE6"/>
@@ -1423,14 +1398,7 @@
                         <Border Height="4" Background="#474751" CornerRadius="2" Margin="0,0,6,0"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
-                        <Viewbox Width="22" Height="22">
-                          <Canvas Width="32" Height="32">
-                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
-                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
-                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
-                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
-                          </Canvas>
-                        </Viewbox>
+                        <Image x:Name="DarkMark" Width="24" Height="24" Stretch="Uniform"/>
                         <Border Height="4" MaxWidth="46" Background="#585862" CornerRadius="2"/>
                         <Border BorderThickness="1" BorderBrush="#585862" Height="29" CornerRadius="7" Padding="5">
                           <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#B9A9FF"/>
@@ -1458,14 +1426,7 @@
                         <Border Height="4" Background="#474751" CornerRadius="2" Margin="0,0,6,0"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" MaxWidth="128" Margin="10,0" VerticalAlignment="Center" Spacing="8">
-                        <Viewbox Width="22" Height="22">
-                          <Canvas Width="32" Height="32">
-                            <Path Fill="#9889FF" Data="M1,13 L30,2 L12,17 Z"/>
-                            <Path Fill="#4732AE" Data="M12,17 L30,2 L12,27 Z"/>
-                            <Path Fill="#BFB4FF" Data="M12,27 L16,19 L21,22 Z"/>
-                            <Path Fill="#664CEC" Data="M30,2 L25,29 L14,18 Z"/>
-                          </Canvas>
-                        </Viewbox>
+                        <Image x:Name="SystemMark" Width="24" Height="24" Stretch="Uniform"/>
                         <Border Height="4" MaxWidth="46" Background="#DAD9E2" CornerRadius="2"/>
                         <Border BorderThickness="1" BorderBrush="#DAD9E2" Height="29" CornerRadius="7" Padding="5">
                           <Ellipse Width="8" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Right" Fill="#684DE6"/>
@@ -1675,7 +1636,16 @@
                   </Grid>
                 </Border>
                 <StackPanel x:Name="ChannelEditor" Spacing="12" Padding="18,16" Background="{ThemeResource Box}" CornerRadius="12" Visibility="Collapsed">
-                  <TextBlock x:Name="ChannelTitle" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="ChannelMark" Margin="0,0,10,0" Width="32" Height="32" Background="#F3F6FA" CornerRadius="8" Visibility="Collapsed">
+                      <Image x:Name="ChannelLogo" AutomationProperties.Name="CodeProxy" Stretch="Uniform"/>
+                    </Border>
+                    <TextBlock x:Name="ChannelTitle" Grid.Column="1" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                  </Grid>
                   <Grid x:Name="ChannelFields" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition />

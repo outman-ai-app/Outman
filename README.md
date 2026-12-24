@@ -1,6 +1,6 @@
-# Agent Workspace
+# outman
 
-Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使用 C++/WinRT、WinUI 3 与 XAML，随应用启动本机 Node.js、Nuxt 4/Nitro 服务。桌面端不加载网页，也不使用 Electron、Tauri、Flutter、Qt 或 WebView。
+outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使用 C++/WinRT、WinUI 3 与 XAML，随应用启动本机 Node.js、Nuxt 4/Nitro 服务。桌面端不加载网页，也不使用 Electron、Tauri、Flutter、Qt 或 WebView。
 
 ## 已实现流程
 
@@ -8,7 +8,7 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 - 在设置的「项目」页选择本地分支或输入提交号，留空时使用 HEAD。新任务从已提交的版本创建独立 Worktree 和分支，主目录未提交的内容不会带入任务。刷新会重新读取分支和工作区状态。
 - 新会话草稿、基准选择和检查选项按项目在当前窗口内分别保留。退出会丢弃未发送的文字和这些临时选项。
 - 启动离线演示任务，观察真实子进程输出、审批、失败检查、原 Agent 返工、Diff、费用和人工验收报告。
-- 在[新会话](docs/screenshots/home-refresh.png)中选择项目和 Agent，用上箭头按钮或 Ctrl+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
+- 在[新会话](docs/screenshots/layout-home.png)中选择项目和 Agent，用上箭头按钮或 Ctrl+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
 - [输入框](docs/screenshots/session-draft.png)聚焦时会显示紫色边框。空白内容不可发送。达到 14,000 个 UTF-16 代码单元后显示长度，超过 16,000 时保留草稿并提示分段。
 - 点击侧栏的“最近任务”可折叠或展开历史。搜索会展开任务列表。点击[总览](docs/screenshots/overview.png)的统计数字筛选任务，再点同一项恢复全部未归档任务。筛选后可以继续切换列表和看板。没有匹配任务时，可从[空白页](docs/screenshots/overview-empty.png)返回全部或新建会话。
 - [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
@@ -42,11 +42,11 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
     pnpm dev
     pnpm demo
 
-发布目录入口是 dist/windows-x64/AgentWorkspace.exe。演示模式使用 %TEMP%\\AgentWorkspace-Demo，正式模式使用 %LOCALAPPDATA%\\AgentWorkspace。演示不会调用模型或产生供应商费用。
+发布目录入口是 dist/windows-x64/outman.exe。演示模式使用 %TEMP%\\AgentWorkspace-Demo，正式模式沿用原有的数据目录和凭据标识，数据位于 %LOCALAPPDATA%\\AgentWorkspace。演示不会调用模型或产生供应商费用。
 
 在项目根目录启动已打包的离线演示，依次体验首次检查失败、返工通过和续聊。
 
-    .\dist\windows-x64\AgentWorkspace.exe --demo
+    .\dist\windows-x64\outman.exe --demo
 
 演示中选择“B · 文案”可体验写入 messages.md 的审批。选择“A · 计费”可体验首次检查失败和返工。
 
@@ -54,7 +54,7 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 
 ## 真实 Agent
 
-在设置的「智能体」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。「模型服务商」页按合作伙伴、常用和编程套餐分组显示，当前内置 CodeProxy，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
+在设置的「智能体」页手选经过确认的 codex.exe 或 claude.exe。检测到 Codex 后会显示连接卡片，可刷新 ChatGPT 账号或 API Key 登录状态。登录按钮只打开 Codex CLI 的登录终端，凭据继续由 Codex CLI 管理，工作台不读取、不显示、不写入 API Key。「模型服务商」页按合作伙伴、常用和编程套餐分组显示，当前内置 [CodeProxy](docs/screenshots/layout-provider-editor.png)，点击卡片可以预填 https://codeproxy.dev/v1。数据库和迁移说明见 docs/DATABASE.md。Claude 需要 Claude Code CLI。自定义 Claude 渠道只接受 HTTPS 或本机回环 HTTP，密钥通过 Windows Credential Manager 的私有通道按运行请求，服务端不会写入 SQLite、日志或导出报告。真实联网调用默认不自动执行，任何计费冒烟都需要用户明确打开。
 
 ## 测试、打包和审计
 
@@ -80,7 +80,7 @@ Agent Workspace 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌
 
 对解压后的免安装包执行同样的超时检查时，运行 `pnpm audit:windows -- -ApprovalTimeout`。
 
-package:windows 生成未签名免安装 ZIP。当前包路径为 dist/AgentWorkspace-windows-x64.zip，入口为 dist/windows-x64/AgentWorkspace.exe。
+package:windows 生成未签名免安装 ZIP。当前包路径为 dist/outman-windows-x64.zip，入口为 dist/windows-x64/outman.exe。
 
 ## 安全边界和已知限制
 

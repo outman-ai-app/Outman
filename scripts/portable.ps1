@@ -25,7 +25,7 @@ foreach($file in Get-ChildItem "$app/manifests" -Recurse -Filter '*.manifest'){
 }
 $manifest.Save("$Out/native.manifest")
 for($attempt=1;$attempt -le 4;$attempt++){
- $result=& $kit -nologo -manifest "$Out/native.manifest" "-outputresource:$Out/AgentWorkspace.exe;#1" 2>&1
+ $result=& $kit -nologo -manifest "$Out/native.manifest" "-outputresource:$Out/outman.exe;#1" 2>&1
  if(!$LASTEXITCODE){break}
  if($attempt -eq 4 -or ($result -join ' ') -notmatch 'c101008d'){throw "Native manifest embedding failed. $result"}
  Write-Warning "Manifest write failed on attempt $attempt. Retrying."

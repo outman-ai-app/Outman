@@ -1,0 +1,3 @@
+#define IDI_OUTMAN 101
+#define IDB_OUTMAN 102
+#define IDB_CODEPROXY 103

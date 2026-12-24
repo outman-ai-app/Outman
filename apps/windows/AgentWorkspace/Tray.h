@@ -1,5 +1,6 @@
 #pragma once
 #include <shellapi.h>
+#include "resource.h"
 #include "WorkspaceLayout.h"
 #include <commctrl.h>
 #pragma comment(lib, "comctl32.lib")
@@ -63,8 +64,8 @@ struct Tray
                 POINT pt;
                 GetCursorPos(&pt);
                 auto menu = CreatePopupMenu();
-                AppendMenuW(menu, MF_STRING, 1, L"打开工作台 / Open");
-                AppendMenuW(menu, MF_STRING, 2, L"退出 / Exit");
+                AppendMenuW(menu, MF_STRING, 1, L"打开 outman / Open");
+                AppendMenuW(menu, MF_STRING, 2, L"退出 outman / Exit");
                 SetForegroundWindow(window);
                 auto id = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.x, pt.y, 0,
                                          window, nullptr);
@@ -75,7 +76,7 @@ struct Tray
                 {
                     if (!tray.active.empty() &&
                         MessageBoxW(window, (L"停止以下任务并退出？ / Stop and exit?\n" + tray.active).c_str(),
-                                    L"Agent Workspace", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
+                                    L"outman", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
                         return 0;
                     if (!tray.active.empty())
                         tray.stop();
@@ -101,9 +102,16 @@ struct Tray
         icon.hWnd = window;
         icon.uID = 1;
         icon.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
-        icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        auto load = [window](int metric) {
+            auto side = GetSystemMetricsForDpi(metric, GetDpiForWindow(window));
+            return static_cast<HICON>(check_pointer(LoadImageW(GetModuleHandleW(nullptr),
+                MAKEINTRESOURCEW(IDI_OUTMAN), IMAGE_ICON, side, side, LR_SHARED)));
+        };
+        icon.hIcon = load(SM_CXSMICON);
+        SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon.hIcon));
+        SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(load(SM_CXICON)));
         icon.uCallbackMessage = WM_APP + 71;
-        wcscpy_s(icon.szTip, L"Agent Workspace");
+        wcscpy_s(icon.szTip, L"outman");
         check_bool(SetWindowSubclass(window, callback, 1, reinterpret_cast<DWORD_PTR>(this)));
     }
 };

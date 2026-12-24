@@ -4,7 +4,7 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
 . "$PSScriptRoot/test-input.ps1"
 $root=Split-Path $PSScriptRoot
-if(!$Executable){$Executable="$root/apps/windows/x64/$Configuration/AgentWorkspace.exe"}
+if(!$Executable){$Executable="$root/apps/windows/x64/$Configuration/outman.exe"}
 $Executable=(Resolve-Path -LiteralPath $Executable).Path
 $testId=[guid]::NewGuid().ToString('N')
 $dir=Join-Path ([IO.Path]::GetTempPath()) "AW-UI-$testId"

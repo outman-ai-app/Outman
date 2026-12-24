@@ -1,0 +1,26 @@
+#include "resource.h"
+
+IDI_OUTMAN ICON "Assets/outman.ico"
+IDB_OUTMAN RCDATA "Assets/outman.png"
+IDB_CODEPROXY RCDATA "Assets/codeproxy.png"
+
+1 VERSIONINFO
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "outman"
+            VALUE "FileVersion", "Alpha"
+            VALUE "ProductVersion", "Alpha"
+            VALUE "InternalName", "outman"
+            VALUE "OriginalFilename", "outman.exe"
+            VALUE "ProductName", "outman"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

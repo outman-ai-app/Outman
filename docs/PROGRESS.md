@@ -1,5 +1,11 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · outman 名称与图标
+
+- [首页](screenshots/layout-home.png)、标题栏、[主题预览](screenshots/layout-narrow-Options.png)、托盘和窗口使用提供的程序图标。应用、对话框、文件属性、导出报告和发布包名称统一为 outman。旧数据目录、单实例标识和凭据前缀保持兼容。
+- [浅色](screenshots/layout-providers-light.png)、[深色](screenshots/layout-providers-dark.png)和[窄屏](screenshots/layout-providers-narrow.png)服务商目录及[添加页](screenshots/layout-provider-editor.png)显示 CodeProxy 图标。修改接口地址后隐藏对应标识。图标均嵌入程序，无需联网读取。
+- Debug、Release、原生测试、类型检查、契约测试、服务端 24/24、渠道、布局、托盘复测与[解压包回归](AUDIT.md)通过。本轮未调用收费模型。T01–T22 仍为 13 通过、7 部分通过、2 未验证。
+
 ## 2026-12-24 · 智能体与模型服务商设置分离
 
 - [智能体](screenshots/layout-agents-light.png)独立显示本机程序、版本、可用状态、程序选择与 Codex 账号登录。[模型服务商](screenshots/layout-providers-dark.png)独立显示目录、添加和编辑渠道、Claude Code 渠道选择。宽屏使用侧栏，[窄屏](screenshots/layout-providers-narrow.png)使用顶部导航。

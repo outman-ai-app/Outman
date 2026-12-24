@@ -1,7 +1,13 @@
 #include <windows.h>
 #include <dwmapi.h>
-#pragma comment(lib, "dwmapi.lib")
+#include <shlwapi.h>
+#include <shcore.h>
+#pragma comment(lib, "shlwapi.lib")
+#pragma comment(lib, "shcore.lib")
 #undef GetCurrentTime
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#pragma comment(lib, "dwmapi.lib")
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
@@ -53,6 +59,22 @@ static wstring get(JsonObject const &o, hstring key)
 #include <limits>
 #include <algorithm>
 #include <set>
+// Decode local resources once. The unpackaged client has no ms-appx asset root.
+static X::Media::Imaging::BitmapImage brandImage(int id)
+{
+    using winrt::Windows::Storage::Streams::IRandomAccessStream;
+    auto module = GetModuleHandleW(nullptr);
+    auto resource = check_pointer(FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA));
+    auto data = check_pointer(LockResource(check_pointer(LoadResource(module, resource))));
+    com_ptr<IStream> memory;
+    memory.attach(check_pointer(SHCreateMemStream(static_cast<const BYTE *>(data), SizeofResource(module, resource))));
+    IRandomAccessStream stream{nullptr};
+    check_hresult(CreateRandomAccessStreamOverStream(memory.get(), BSOS_DEFAULT,
+                                                     guid_of<IRandomAccessStream>(), put_abi(stream)));
+    X::Media::Imaging::BitmapImage bitmap;
+    bitmap.SetSource(stream);
+    return bitmap;
+}
 static wstring folder(bool cli = false, bool file = false)
 {
     com_ptr<IFileOpenDialog> dialog;
@@ -86,7 +108,7 @@ static void saveMarkdown(wstring markdown, bool usageCsv = false)
     COMDLG_FILTERSPEC filter{usageCsv ? L"CSV" : L"Markdown", usageCsv ? L"*.csv" : L"*.md"};
     dialog->SetFileTypes(1, &filter);
     dialog->SetDefaultExtension(usageCsv ? L"csv" : L"md");
-    dialog->SetFileName(usageCsv ? L"AgentWorkspace-Usage.csv" : L"AgentWorkspace.md");
+    dialog->SetFileName(usageCsv ? L"outman-Usage.csv" : L"outman.md");
 
     if (FAILED(dialog->Show(hwnd)))
         return;
@@ -178,8 +200,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             else if (auto option = node.try_as<C::ComboBoxItem>())
                 option.Content(box_value(pair.Value().GetString()));
         }
-        window.Title(demo ? (english ? L"Agent Workspace · Offline demo" : L"Agent Workspace · 离线演示")
-                          : L"Agent Workspace");
+        window.Title(demo ? (english ? L"outman · Offline demo" : L"outman · 离线演示")
+                          : L"outman");
         if (ready)
             text(L"Status", english ? L"Ready" : L"就绪");
         goal().PlaceholderText(english ? L"Task goal or follow-up" : L"输入任务目标或续聊内容");
@@ -1379,7 +1401,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 auto box = control<C::TextBox>(L"Line");
                 auto line = to_string(box.Text());
                 if (line.find_first_of("\r\n") != line.npos &&
-                    MessageBoxW(hwnd, english ? L"Run multiple lines?" : L"执行多行输入？", L"Agent Workspace",
+                    MessageBoxW(hwnd, english ? L"Run multiple lines?" : L"执行多行输入？", L"outman",
                                 MB_YESNO | MB_DEFBUTTON2) != IDYES)
                     return;
                 terminals[id]->send(line + "\r");
@@ -1473,7 +1495,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         {
             path = folder(true);
             if (path.empty() || MessageBoxW(hwnd, (L"信任并执行此程序的 --version？\n" + path).c_str(),
-                                            L"Agent Workspace", MB_YESNO | MB_DEFBUTTON2) != IDYES)
+                                            L"outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
                 return;
         }
         else if (name == L"CodexLogin" || name == L"CodexApiKeyLogin")
@@ -1516,7 +1538,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     (english ? L"Trust this project and allow its code to run?\n" + path +
                                    L"\nThe selected provider will receive task context."
                              : L"信任此项目并允许执行其代码？\n" + path + L"\n模型提供方会收到任务所需上下文。").c_str(),
-                    L"Agent Workspace", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                    L"outman", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
                 return;
         }
         else if (name == L"Start")
@@ -1526,7 +1548,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             (L"允许在任务目录执行选定检查？\n"s + (testNode ? L"node --test\n" : L"") +
                              (gitStatus ? L"git status --short" : L""))
                                 .c_str(),
-                            L"Agent Workspace", MB_YESNO | MB_DEFBUTTON2) != IDYES)
+                            L"outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
                 return;
             if (!p || adapter.empty() || value.empty())
             {
@@ -1844,6 +1866,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             std::ifstream f(::base() / L"Workspace.xaml");
             std::string x((std::istreambuf_iterator<char>(f)), {});
             root = X::Markup::XamlReader::Load(to_hstring(x)).as<C::Grid>();
+            auto mark = brandImage(IDB_OUTMAN);
+            for (auto name : {L"TitleMark", L"WelcomeMark", L"LightMark", L"DarkMark", L"SystemMark"})
+                control<C::Image>(name).Source(mark);
+            control<C::Image>(L"ChannelLogo").Source(brandImage(IDB_CODEPROXY));
+            control<C::TextBox>(L"Endpoint").TextChanged([this](auto &&, auto &&) {
+                show(L"ChannelMark", control<C::TextBox>(L"Endpoint").Text() == codeproxyEndpoint);
+            });
             loadPreferences();
             loadLocalLists();
             window.ExtendsContentIntoTitleBar(true);
@@ -1852,7 +1881,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             queue = DispatcherQueue::GetForCurrentThread();
             connectFlow();
             connectUpdates();
-            window.Title(demo ? L"Agent Workspace · 离线演示" : L"Agent Workspace");
+            window.Title(demo ? L"outman · 离线演示" : L"outman");
             text(L"Mode", demo ? L"离线演示" : L"本机");
             text(L"Hint", demo ? L"模拟 Agent · 真实 Git 与 node --test · 首次检查将失败"
                                : L"必要上下文会发往所选模型提供方。未配置自动检查。");

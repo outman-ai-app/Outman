@@ -167,7 +167,7 @@ struct ServiceHost
     }
     JsonObject call(wstring path, JsonObject body = nullptr, std::function<void(JsonObject)> stream = {})
     {
-        Http session{WinHttpOpen(L"AgentWorkspace", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0)};
+        Http session{WinHttpOpen(L"outman", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0)};
         WinHttpSetTimeouts(session.h, 3000, 3000, 10000, 30000);
         Http connection{WinHttpConnect(session.h, L"127.0.0.1", (INTERNET_PORT)port, 0)};
         Http req{WinHttpOpenRequest(connection.h,

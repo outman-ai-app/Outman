@@ -116,6 +116,13 @@ function Test-ChannelEditor {
  }
  Press-Control Provider_codeproxy
  $null=Wait-Control ConfirmProtocol
+ $null=Wait-Control ChannelLogo
+ if($Screenshots){Save-LayoutShot provider-editor}
+ (Get-Field Endpoint).SetValue('https://example.invalid/v1')
+ for($i=0;$i -lt 20 -and (Find-Control ChannelLogo);$i++){Start-Sleep -Milliseconds 100}
+ if(Find-Control ChannelLogo){throw 'CodeProxy logo remained after switching endpoints'}
+ (Get-Field Endpoint).SetValue('https://codeproxy.dev/v1')
+ $null=Wait-Control ChannelLogo
  Press-Control Pref2
  $null=Wait-Control CLI
  if(Find-Control ConfirmProtocol){throw 'Provider editor visible on Agents page'}
@@ -139,6 +146,7 @@ function Test-ChannelEditor {
  if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
  Press-Control Provider_coding-1
  $null=Wait-Control ConfirmProtocol
+ if(Find-Control ChannelLogo){throw 'Unexpected logo for custom provider'}
  if((Get-Field ChannelName).Current.Value -ne 'coding 1'){throw 'Catalog refresh lost provider name'}
  Press-Control CancelChannel
  Press-Control NewChannel
@@ -308,7 +316,7 @@ function Test-EventStream {
  $null=New-Item -ItemType Directory -Path $copy -Force
  Get-ChildItem -LiteralPath (Split-Path $Executable) -Exclude '*.obj' |
   Copy-Item -Destination $copy -Recurse
- $script:Executable=Join-Path $copy 'AgentWorkspace.exe'
+ $script:Executable=Join-Path $copy (Split-Path -Leaf $Executable)
  Add-Content -LiteralPath "$copy/service/boot.mjs" -Value @'
 
 import { existsSync, unlinkSync } from "node:fs";

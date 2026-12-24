@@ -11,6 +11,11 @@ public static class DemoTray {
  [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h,uint flag);
  [DllImport("user32")] static extern IntPtr GetDlgItem(IntPtr h,int id);
  [DllImport("user32")] static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+ public static bool HasWindowIcons(IntPtr h){
+  // WM_GETICON with ICON_SMALL and ICON_BIG
+  return SendMessage(h,0x7f,IntPtr.Zero,IntPtr.Zero)!=IntPtr.Zero &&
+         SendMessage(h,0x7f,(IntPtr)1,IntPtr.Zero)!=IntPtr.Zero;
+ }
  public static void Post(IntPtr h,int pid,uint msg,int w,int l){
   uint owner;
   if(GetWindowThreadProcessId(h,out owner)==0||owner!=pid||!PostMessage(h,msg,(IntPtr)w,(IntPtr)l))
@@ -58,6 +63,7 @@ function Wait-TrayState([scriptblock]$check,[string]$name){
 function Test-Tray {
  Open-TestWindow
  $handle=$proc.MainWindowHandle
+ if(![DemoTray]::HasWindowIcons($handle)){throw 'Missing outman window icons'}
  $node=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'" | Where-Object ExecutablePath -eq (Join-Path (Split-Path $Executable) 'service/node.exe')
  if(@($node).Count -ne 1){throw 'Expected one private service'}
  $serviceProcess=Get-Process -Id $node.ProcessId
@@ -110,7 +116,9 @@ function Test-Tray {
    Write-Output 'T20 exit lists the active task, defaults to No, cancel preserves approval'
   }
  }
- if(!$proc.WaitForExit(16000) -or $proc.ExitCode -ne 0 -or !$serviceProcess.WaitForExit(5000)){throw 'Explicit exit failed to close desktop and service'}
+ if(!$proc.WaitForExit(16000)){throw 'Desktop did not close within 16 seconds'}
+ if($proc.ExitCode -ne 0){throw "Desktop exit code $($proc.ExitCode)"}
+ if(!$serviceProcess.WaitForExit(5000)){throw 'Private service did not exit within 5 seconds'}
  Write-Output 'T20 explicit exit closed desktop and private service'
  Open-TestWindow
  Wait-Evidence $title
