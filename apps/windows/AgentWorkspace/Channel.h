@@ -31,6 +31,7 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                 auto endpoint = get(p, L"base");
                 auto agent = get(p,L"agent");
                 if (agent != L"codex" && agent != L"claude") continue;
+                wstring model;
                 auto valid = [&]() {
                     auto t = api->call(L"tasks/" + taskId).GetNamedObject(L"task");
                     auto runs = t.GetNamedArray(L"runs");
@@ -45,7 +46,10 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                         if (get(info, L"id") == id && get(info, L"base") == endpoint &&
                             get(info,L"protocol") == (agent == L"codex" ? L"responses" : L"anthropic") &&
                             info.GetNamedNumber(L"version") == p.GetNamedNumber(L"version"))
+                        {
+                            model = t.HasKey(L"model") ? get(t, L"model") : get(info, L"model");
                             return true;
+                        }
                     }
                     return false;
                 };
@@ -53,7 +57,7 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                 if (valid() &&
                     MessageBoxW(
                         owner,
-                        (L"仅本次允许 " + agent + L" 使用该渠道的凭据？\n" + endpoint + L"\nTask: " + taskId).c_str(),
+                        (L"仅本次允许 " + agent + L" 使用该渠道的凭据？\n" + model + L"\n" + endpoint + L"\nTask: " + taskId).c_str(),
                         L"Outman", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
                     valid())
                     key = CredentialStore::read(CredentialStore::target(p), allowPersistent);

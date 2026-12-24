@@ -176,6 +176,35 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
     provider: edited.id,
   });
   assert.equal(task.providerVersion, edited.version);
+  assert.equal(task.model, "new-model");
+  const make = (body, status = 200) =>
+    next.api(
+      "projects/" + project.id + "/tasks",
+      {
+        version: project.version,
+        goal: "model override",
+        agent: "claude",
+        provider: edited.id,
+        ...body,
+      },
+      status,
+    );
+  for (const model of [
+    "sk-forbidden",
+    "--help",
+    "",
+    "bad model",
+    "x".repeat(101),
+    3,
+  ])
+    assert.equal((await make({ model }, 400)).code, "INVALID_MODEL");
+  assert.equal(
+    (await make({ provider: undefined, model: "other" }, 400)).code,
+    "INVALID_MODEL",
+  );
+  const other = (await make({ model: "team/other:v2" })).task;
+  assert.equal(other.model, "team/other:v2");
+  assert.equal(other.providerVersion, task.providerVersion);
   const conflict = await next.api(
     path,
     { ...draft, version: edited.version },
@@ -184,4 +213,26 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
   );
   assert.equal(conflict.code, "CHANNEL_IN_USE");
   assert.deepEqual((await next.api("providers")).providers, [edited]);
+  await next.api(
+    path,
+    { version: edited.version, models: ["sk-forbidden"] },
+    400,
+    "PUT",
+  );
+  await next.api(
+    path,
+    { version: edited.version, models: ["a", "a", "b"] },
+    200,
+    "PUT",
+  );
+  await next.stop();
+  const again = await start(t, dir, false);
+  assert.deepEqual((await again.api("providers")).providers, [
+    { ...edited, models: ["a", "b"] },
+  ]);
+  assert.equal(
+    (await again.api("tasks/" + other.id)).task.model,
+    "team/other:v2",
+  );
+  assert.equal((await again.api("tasks/" + task.id)).task.model, "new-model");
 });

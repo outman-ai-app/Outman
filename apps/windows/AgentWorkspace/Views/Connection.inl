@@ -33,6 +33,7 @@ void actionError(wstring code)
         {L"INVALID_CLI", {L"无法使用所选程序，请检查安装位置。", L"Check the location of the selected CLI."}},
         {L"AGENT_UNAVAILABLE",
          {L"请在智能体设置中选择可用的 Agent。", L"Choose an available agent in Settings → Agents."}},
+        {L"INVALID_MODEL", {L"请选择模型或输入有效的模型 ID，最多 100 个字符。", L"Choose or type a valid model ID (up to 100 characters)."}},
         {L"CHANNEL_UNAVAILABLE",
          {L"所选 Agent 与渠道不匹配。请在模型服务商中切换渠道或使用 CLI 默认认证。", L"Choose a matching channel or default CLI login in Providers."}},
         {L"TOO_LONG",

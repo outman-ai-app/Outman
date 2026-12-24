@@ -495,6 +495,31 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
     }
     parent.Children().Append(card);
 }
+wstring runIssue(wstring const &code)
+{
+    static const std::map<wstring, std::pair<wstring, wstring>> errors{
+        {L"INVALID_KEY", {L"认证失败（401）。请检查渠道密钥和认证方式。", L"Authentication failed (401). Check the key and authentication method."}},
+        {L"FORBIDDEN", {L"服务商拒绝了对话请求（403）。请确认该密钥有权使用所选模型。", L"Chat request denied (403). Check model access for this key."}},
+        {L"INSUFFICIENT_FUNDS", {L"余额或配额不足，请查看服务商用量。", L"Check your provider balance and quota."}},
+        {L"RATE_LIMIT", {L"已触发限流，请稍后再试并检查配额。", L"Rate limit reached. Check your quota or retry later."}},
+        {L"NETWORK", {L"连接中断，请检查网络、代理和渠道地址。", L"Connection lost. Check your network, proxy and provider URL."}},
+        {L"UNSUPPORTED", {L"找不到接口或模型，请检查渠道地址和模型 ID。", L"Check the provider URL and model ID."}},
+        {L"REQUEST_REJECTED", {L"服务商无法处理请求，请核对模型 ID 和接口协议。", L"Request rejected. Check the model ID and protocol."}},
+        {L"MODEL_UNAVAILABLE", {L"模型不可用，请新建会话并选择其他模型。", L"Model unavailable. Choose another model in a new chat."}},
+        {L"CONTEXT_LIMIT", {L"已超出上下文长度，请缩短消息或新建会话。", L"Context limit reached. Shorten the message or start a new chat."}},
+        {L"PROVIDER_ERROR", {L"服务商返回异常，请检查服务状态后重试。", L"Check the provider status before retrying."}},
+        {L"CREDENTIAL_DENIED", {L"未获本次密钥授权。请检查渠道密钥并在发送时确认授权。", L"Key access was not granted. Check your key and approve access when sending."}},
+        {L"CLI_MISSING", {L"找不到 Agent，请在设置中检查安装位置。", L"Check the agent installation in Settings."}},
+        {L"HANDSHAKE_FAILED", {L"Agent 启动失败，请检查安装和版本。", L"Agent startup failed. Check the installation and version."}},
+        {L"SESSION_CHANGED", {L"未能恢复原会话，请新建会话。", L"Could not resume this session. Start a new chat."}},
+        {L"TIMEOUT", {L"运行已超时，请检查任务时限和用量。", L"Run timed out. Check the task time limit and usage."}},
+        {L"INCOMPLETE", {L"回复不完整，请先核对用量，再决定是否继续。", L"Incomplete response. Check usage before continuing."}}};
+    auto it = errors.find(code);
+    if (it != errors.end())
+        return english ? it->second.second : it->second.first;
+    return (english ? L"Run failed. Check agent status and usage before retrying. "s
+                    : L"运行失败，请先检查 Agent 状态和用量再重试。"s) + L" (" + code + L")";
+}
 void drawThread(JsonObject task)
 {
     if (page != L"Workspace")
@@ -569,6 +594,8 @@ void drawThread(JsonObject task)
         avatar.Child(icon);
         head.Children().Append(avatar);
         auto title = demo ? (english ? L"Demo agent"s : L"演示 Agent"s) : get(task, L"agent");
+        if (!get(task, L"model").empty())
+            title += L"  ·  " + get(task, L"model");
         if (repair)
             title += english ? L"  ·  Repair" : L"  ·  修复";
         if (latest && get(task, L"status") == L"needs_review")
@@ -624,6 +651,14 @@ void drawThread(JsonObject task)
         flush();
         if (!loaded && latest && runs.Size() == 1)
             appendText(turn, messages(task));
+        if (!get(run, L"error").empty())
+        {
+            auto issue = note(runIssue(get(run, L"error")), 14);
+            issue.TextWrapping(X::TextWrapping::Wrap);
+            issue.Foreground(tone(L"FailColor"));
+            issue.IsTextSelectionEnabled(true);
+            turn.Children().Append(issue);
+        }
         for (uint32_t reportIndex = 0; reportIndex < reports.Size(); ++reportIndex)
         {
             auto r = reports.GetAt(reportIndex).GetObject();

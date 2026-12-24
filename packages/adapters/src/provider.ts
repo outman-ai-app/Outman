@@ -2,7 +2,7 @@ import { endpoint } from "./claude.ts";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 type Fields = Record<string, unknown>;
@@ -116,6 +116,14 @@ export function credentials(p: Profile, secret: string, kind = p.protocol) {
   return headers;
 }
 
+export function validModel(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    /^[\w./:@+-]{1,100}$/.test(id) &&
+    !/^(?:sk-|-)/i.test(id)
+  );
+}
+
 function status(n: number) {
   return n === 401
     ? "INVALID_KEY"
@@ -177,7 +185,7 @@ export async function inspectProvider(
       })
       .filter(
         (id) =>
-          /^[\w./:@+-]{1,100}$/.test(id) &&
+          validModel(id) &&
           !Object.values(headers).some((v) =>
             id.includes(v.replace(/^Bearer /, "")),
           ),
@@ -278,6 +286,63 @@ export async function inspectProvider(
   };
 }
 
+// Observe only terminal SSE errors. Forward the original chunks unchanged, even
+// for malformed events. Never persist upstream text or arbitrary error codes.
+function observeErrors(report: (code: string) => void) {
+  let pending = "";
+  let overflow = false;
+  function inspect(line: string) {
+    if (
+      !line.startsWith("data:") ||
+      !/response\.(failed|incomplete)|"error"/.test(line)
+    )
+      return;
+    try {
+      const event = JSON.parse(line.slice(5));
+      if (event.type === "response.incomplete") return report("INCOMPLETE");
+      if (event.type !== "response.failed" && event.type !== "error") return;
+      const error = event.response?.error ?? event.error ?? event;
+      switch (error.code ?? error.type) {
+        case "model_not_found":
+          return report("MODEL_UNAVAILABLE");
+        case "invalid_api_key":
+          return report("INVALID_KEY");
+        case "insufficient_quota":
+          return report("INSUFFICIENT_FUNDS");
+        case "rate_limit_exceeded":
+        case "rate_limit_error":
+          return report("RATE_LIMIT");
+        case "context_length_exceeded":
+          return report("CONTEXT_LIMIT");
+        default:
+          report("PROVIDER_ERROR");
+      }
+    } catch {
+      /* Ignore non-JSON data and keep forwarding. */
+    }
+  }
+  return new Transform({
+    transform(chunk: Buffer, _, callback) {
+      // Only ASCII type/code fields are inspected, so chunks may split UTF-8.
+      const parts = chunk.toString("latin1").split("\n");
+      for (let i = 0; i < parts.length; i++) {
+        if (pending.length + parts[i].length > 16384) overflow = true;
+        if (!overflow) pending += parts[i];
+        if (i < parts.length - 1) {
+          if (!overflow) inspect(pending);
+          pending = "";
+          overflow = false;
+        }
+      }
+      callback(null, chunk);
+    },
+    flush(callback) {
+      if (!overflow) inspect(pending);
+      callback();
+    },
+  });
+}
+
 // Keep provider secrets out of CLI subprocesses. Each run has one authenticated
 // loopback listener with a fixed upstream and a narrow set of request paths.
 export async function runGateway(
@@ -289,6 +354,7 @@ export async function runGateway(
     headers = credentials(p, secret);
   const token = randomUUID(),
     anthropic = p.protocol === "anthropic";
+  let failure = "";
   const server = createServer(async (req, res) => {
     const path = req.url?.split("?")[0];
     const allowed = anthropic
@@ -305,6 +371,8 @@ export async function runGateway(
       res.writeHead(403).end();
       return;
     }
+    const generation = !path.endsWith("/count_tokens");
+    if (generation) failure = "";
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     try {
@@ -325,7 +393,10 @@ export async function runGateway(
       } as RequestInit);
       if (!response.ok || !response.body) {
         await response.body?.cancel();
-        const message = status(response.status);
+        const message = [400, 422].includes(response.status)
+          ? "REQUEST_REJECTED"
+          : status(response.status);
+        if (generation) failure = message;
         res
           .writeHead(response.status >= 400 ? response.status : 502, {
             "content-type": "application/json",
@@ -337,13 +408,29 @@ export async function runGateway(
         "content-type":
           response.headers.get("content-type") ?? "application/json",
       });
-      await pipeline(
-        Readable.fromWeb(
-          response.body as import("node:stream/web").ReadableStream<Uint8Array>,
-        ),
-        res,
+      const stream = Readable.fromWeb(
+        response.body as import("node:stream/web").ReadableStream<Uint8Array>,
       );
+      if (
+        generation &&
+        response.headers.get("content-type")?.includes("text/event-stream")
+      )
+        await pipeline(
+          stream,
+          observeErrors((code) => {
+            failure = code;
+          }),
+          res,
+        );
+      else await pipeline(stream, res);
     } catch {
+      if (
+        generation &&
+        !failure &&
+        !signal.aborted &&
+        !controller.signal.aborted
+      )
+        failure = "NETWORK";
       if (!res.headersSent) res.writeHead(502);
       res.end();
     }
@@ -355,6 +442,9 @@ export async function runGateway(
   return {
     base: "http://127.0.0.1:" + address.port,
     key: token,
+    get failure() {
+      return failure;
+    },
     close() {
       server.close();
       server.closeAllConnections();

@@ -9,12 +9,14 @@
 | pnpm | 10.8.1 | 本机验证 |
 | Nuxt / Nitro | 4.7.1 / 2.14.0 | 生产构建和 node-listener 验证 |
 | Git | 2.45.1.windows.1 | Worktree、Diff 和检查验证 |
-| Codex CLI | 0.171.0 | initialize / initialized 握手验证，无真实任务收费冒烟 |
+| Codex CLI | 0.171.0 | 本机模拟 Responses 接口通过首轮、续聊、用量与拒绝请求测试，未验证付费生成 |
 | Claude Code | 未安装 | 未验证 |
 
 ## CLI 适配器
 
 Codex 通过 app-server stdio JSON 行协议启动。每个子进程只接受当前请求序号的握手、线程和回合响应，通知必须匹配线程与回合。错线程或错回合的审批会拒绝，重复请求不重复弹窗，原生审批失败时也返回拒绝。异常协议或失败回合终止隔离的 CLI 子进程。未知通知不会中断任务。
+
+通过 Outman 保存的 Codex 渠道时，任务使用指定模型，单次运行通过本机动态端口转发请求。设置 request_max_retries 与 stream_max_retries 为 0，避免错误或中断后自动重复发送。该配置仅作用于 Outman 启动的自定义渠道进程。已用隔离的 CLI 配置验证两轮流式输出、同一线程恢复和 403 仅一次上游请求。
 
 设置页会调用 codex login status，只把结果归类为 ChatGPT 账号、API Key、未登录或未知，不把命令输出返回给客户端。登录按钮在 Windows PowerShell 中打开 codex login 或 codex login --with-api-key，输入过程和凭据由 Codex CLI 管理。工作台的受限服务环境不会接收 API Key。
 

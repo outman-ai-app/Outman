@@ -127,6 +127,7 @@ function Test-ProviderSetup {
   if($Screenshots){Save-LayoutShot provider-restricted}
   Press-Control UseCodexModel
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Local Codex model not imported'}
+  (Get-Field Model).SetValue('sample-default')
   Press-Control AddChannel
   $null=Wait-Control EditChannel
   if(Find-Control TestChat){throw 'Separate chat test is still visible'}
@@ -137,27 +138,51 @@ function Test-ProviderSetup {
    $selected=(Wait-Control $id).GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
    if($selected.Count -ne 1 -or $selected[0].Current.Name -ne $expected){throw "Wrong selection in $id, expected $expected"}
   }
-  Assert-ChannelSelection ComposerChannel 'Restricted · sample-model'
+  Assert-ChannelSelection ComposerChannel 'Restricted'
+  function Assert-Model($expected){
+   $value=(Get-Field ComposerModel).Current.Value
+   if($value -ne $expected){throw "Expected model '$expected', got '$value'"}
+  }
+  Assert-Model 'sample-default'
+  Select-ProviderOption ComposerModel 'sample-model'
+  Assert-Model 'sample-model'
+  (Wait-Control Goal).SetFocus()
   if($Screenshots){
    Save-LayoutShot composer-channel
+   $selector=(Wait-Control ComposerModel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+   $selector.Expand()
+   Save-LayoutShot composer-models (Wait-Control 'sample-default' -ByName)
+   $selector.Collapse()
+   (Wait-Control Goal).SetFocus()
    Set-DemoSize 480 720
    Assert-WithinWindow ComposerChannel
+   Assert-WithinWindow ComposerModel
    Save-LayoutShot composer-channel-narrow
    Set-DemoSize 1360 790
   }
   (Get-Field Goal).SetValue('切换渠道时保留草稿')
+  $modelBox=Wait-Control ComposerModel
+  $modelBox.SetFocus()
+  $editor=$modelBox.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Edit))
+  if(!$editor){throw 'Model input unavailable'}
+  $editor.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('manual-model')
+  (Wait-Control Goal).SetFocus()
+  Start-Sleep -Milliseconds 200
+  Assert-Model 'manual-model'
   Select-ProviderOption ComposerChannel 'CLI 默认认证'
+  if(Find-Control ComposerModel){throw 'Model leaked to default CLI'}
   Press-Control Options; Press-Control Pref4
   Assert-ChannelSelection Channel 'CLI 默认认证'
   Press-Control Done
-  Select-ProviderOption ComposerChannel 'Restricted · sample-model'
+  Select-ProviderOption ComposerChannel 'Restricted'
+  Assert-Model 'sample-default'
   Assert-Goal '切换渠道时保留草稿'
   (Get-Field Goal).SetValue('')
   Press-Control Options; Press-Control Pref4
-  Assert-ChannelSelection Channel 'Restricted · sample-model'
+  Assert-ChannelSelection Channel 'Restricted · sample-default'
   Write-Output 'T08 composer channel matches settings, switch keeps draft, no test chat action'
   Press-Control EditChannel
-  if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Model lost after restricted list'}
+  if((Get-Field Model).Current.Value -ne 'sample-default'){throw 'Model lost after restricted list'}
   Press-Control CloseChannel
   Press-Control ImportProvider
   Write-Output 'T08 Bearer model list denied, matching local Codex model, save and reopen'
@@ -176,6 +201,12 @@ function Test-ProviderSetup {
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Selected model not applied'}
   Press-Control AddChannel
   $null=Wait-Control EditChannel
+  Press-Control Done
+  Assert-ChannelSelection ComposerChannel 'Gateway'
+  Assert-Model 'sample-model'
+  Select-ProviderOption ComposerModel 'sample-2'
+  Assert-Model 'sample-2'
+  Press-Control Options; Press-Control Pref4
   Press-Control EditChannel
   Press-Control Advanced
   if((Get-Field QuotaUrl).Current.Value -ne "$base/quota"){throw 'Quota configuration lost'}
@@ -296,7 +327,7 @@ function Test-ChannelEditor {
  if($left.IntersectsWith($right)){throw 'Channel fields overlap'}
  Press-Control AddChannel; Wait-Evidence '请填写渠道名称'
  (Get-Field ChannelName).SetValue('本地开发')
- Press-Control AddChannel; Wait-Evidence '请填写模型名称'
+ Press-Control AddChannel; Wait-Evidence '请填写有效的模型 ID'
  (Get-Field Model).SetValue('example-model')
  (Get-Field Endpoint).SetValue('http://example.com')
  if((Get-Field Endpoint).Current.Value -ne 'http://example.com'){throw 'Endpoint input did not stick'}

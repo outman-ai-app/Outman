@@ -9,7 +9,12 @@ void labelInputs()
         A::SetName(box, box.PlaceholderText());
     }
     A::SetName(agent(), english ? L"Choose agent" : L"选择 Agent");
-    A::SetName(control<C::ComboBox>(L"ComposerChannel"), english ? L"Provider and model" : L"服务商和模型");
+    A::SetName(control<C::ComboBox>(L"ComposerChannel"), english ? L"Provider" : L"服务商");
+    auto model = control<C::ComboBox>(L"ComposerModel");
+    A::SetName(model, english ? L"Model for new chat" : L"新会话模型");
+    model.PlaceholderText(english ? L"Choose or type a model" : L"选择或输入模型");
+    C::ToolTipService::SetToolTip(model, box_value(hstring(english ? L"Choose or enter a model ID. Availability depends on your provider."
+                                                                  : L"可选择或直接输入模型 ID，实际可用范围由服务商决定。")));
     A::SetName(list(), english ? L"Recent tasks" : L"最近任务");
     A::SetName(control<C::ComboBox>(L"Scope"), english ? L"Usage scope" : L"用量范围");
     A::SetHelpText(goal(), control<C::TextBlock>(L"SubmitHelp").Text());

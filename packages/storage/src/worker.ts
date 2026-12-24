@@ -32,7 +32,11 @@ import {
   type AgentHooks,
 } from "../../adapters/src/codex.ts";
 import { claude, endpoint } from "../../adapters/src/claude.ts";
-import { settings, runGateway } from "../../adapters/src/provider.ts";
+import {
+  settings,
+  runGateway,
+  validModel,
+} from "../../adapters/src/provider.ts";
 type Provider = {
   options?: Record<string, string>;
   id: string;
@@ -40,6 +44,7 @@ type Provider = {
   name: string;
   base: string;
   model: string;
+  models?: string[];
   protocol: string;
 };
 const providers = () => store.list<Provider>("providers");
@@ -123,7 +128,10 @@ function cost(
       units,
       agent: t.agent,
       provider: t.provider ?? "default",
-      model: providers().find((x) => x.id === t.provider)?.model ?? "default",
+      model:
+        t.model ??
+        providers().find((x) => x.id === t.provider)?.model ??
+        "default",
       price: run.price,
       repair: run.repair,
       cli: demo ? (run.repair ? 50000 : 800000) : undefined,
@@ -332,15 +340,21 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
           : undefined;
         try {
           if (t.agent === "codex")
-            await codex({ ...input, model: provider?.model, gateway }, h);
+            await codex(
+              { ...input, model: t.model ?? provider?.model, gateway },
+              h,
+            );
           else
             await claude(
               input,
               h,
               provider && gateway
-                ? { ...gateway, model: provider.model }
+                ? { ...gateway, model: t.model ?? provider.model }
                 : undefined,
             );
+        } catch (e) {
+          if (!signal.aborted && gateway?.failure) throw Error(gateway.failure);
+          throw e;
         } finally {
           gateway?.close();
         }
@@ -424,6 +438,8 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     if (signal.reason === "timeout") (t.notices ??= []).push("TIMEOUT");
     const current = t.runs.at(-1);
     if (current && !current.end) {
+      if (status === "failed" || signal.reason === "timeout")
+        current.error = signal.reason === "timeout" ? "TIMEOUT" : errorCode(e);
       current.status = status;
       current.end = now();
     }
@@ -670,6 +686,33 @@ async function route(path: string, method: string, b: Body) {
     });
   }
   if (kind === "providers" && method === "PUT") {
+    const models = b.models;
+    ensure(
+      models === undefined ||
+        (Array.isArray(models) &&
+          models.length <= 500 &&
+          models.every(validModel)),
+      "INVALID_MODEL",
+    );
+    const suggestions = models ? { models: [...new Set<string>(models)] } : {};
+    const previous = providers().find((p) => p.id === id);
+    // Updating suggestions alone never changes the channel or credential version.
+    if (
+      previous &&
+      !demo &&
+      !action &&
+      models &&
+      Object.keys(b).every((k) =>
+        ["commandId", "version", "models"].includes(k),
+      )
+    ) {
+      ensure(previous.version === b.version, "STALE_VERSION");
+      const provider = { ...previous, ...suggestions };
+      return commit(() => {
+        store.save("providers", provider);
+        return { provider };
+      });
+    }
     ensure(
       /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
         !action &&
@@ -684,12 +727,13 @@ async function route(path: string, method: string, b: Body) {
           "name",
           "base",
           "model",
+          "models",
           "protocol",
           "options",
         ].includes(k),
       ),
     );
-    const previous = providers().find((p) => p.id === id);
+    ensure(validModel(b.model), "INVALID_MODEL");
     ensure((previous?.version ?? 0) === b.version, "STALE_VERSION");
     // Tasks pin their channel version. Keep their settings available for follow-ups.
     if (previous)
@@ -698,7 +742,8 @@ async function route(path: string, method: string, b: Body) {
       id,
       version: (previous?.version ?? 0) + 1,
       name: str(b.name, 100),
-      model: str(b.model, 100),
+      model: b.model,
+      ...suggestions,
       protocol: b.protocol,
       base: endpoint(str(b.base, 500)),
       ...(b.options !== undefined
@@ -751,6 +796,10 @@ async function route(path: string, method: string, b: Body) {
             (agent === "codex" && provider.protocol === "responses")),
         "CHANNEL_UNAVAILABLE",
       );
+    ensure(
+      b.model === undefined || (provider && validModel(b.model)),
+      "INVALID_MODEL",
+    );
     const tree = await createTree(
       dir,
       p,
@@ -761,6 +810,7 @@ async function route(path: string, method: string, b: Body) {
       ...tree,
       provider: provider?.id,
       providerVersion: provider?.version,
+      model: validModel(b.model) ? b.model : provider?.model,
       id: taskId,
       projectId: id,
       limits: demo && mode === "billing" ? { task: 1000000 } : {},

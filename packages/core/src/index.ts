@@ -38,6 +38,7 @@ export type Run = {
   message: string;
   repair: boolean;
   session?: string;
+  error?: string;
   usage?: { key: string; raw: Record<string, number> }[];
 };
 export type Approval = {
@@ -55,6 +56,7 @@ export type Task = Tree & {
   notices?: string[];
   provider?: string;
   providerVersion?: number;
+  model?: string;
   approvals?: Approval[];
   id: string;
   version: number;

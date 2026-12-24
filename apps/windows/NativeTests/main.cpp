@@ -66,6 +66,9 @@ int main(int argc, char **argv)
         !localModel("responses", "https://example.invalid/other").empty() ||
         !localModel("chat", "https://example.invalid/v1").empty())
         return 83;
+    if (!codexModel::valid("team/model:v2") || codexModel::valid("--help") || codexModel::valid("SK-secret") ||
+        codexModel::valid("model name") || codexModel::valid(std::string(101, 'x')))
+        return 84;
     auto proxy = serviceProxy::parse(L"http=unused:80; HTTPS=127.0.0.1:8080", L"*.example.org;intranet;<local>");
     if (proxy.https != L"http://127.0.0.1:8080" ||
         proxy.bypass != L"localhost,127.0.0.1,::1,[::1],*.example.org,intranet" ||

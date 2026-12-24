@@ -125,8 +125,8 @@ if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly 
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if(($TrayOnly -or $LayoutOnly) -and $proc -and !$proc.HasExited){
-   # WM_CLOSE hides an active demo. Release only the process we started on failure.
+  if(($TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
+   # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
   }

@@ -1,3 +1,24 @@
+std::string localCodexModel(wstring const &url)
+{
+    auto folder = dataDir / L"codex";
+    if (!isolatedProfile)
+    {
+        wchar_t home[32768]{};
+        auto n = GetEnvironmentVariableW(L"CODEX_HOME", home, 32768);
+        if (!n)
+        {
+            n = GetEnvironmentVariableW(L"USERPROFILE", home, 32768);
+            if (!n || n >= 32768)
+                return {};
+            folder = fs::path(home) / L".codex";
+        }
+        else if (n < 32768)
+            folder = fs::path(home);
+        else
+            return {};
+    }
+    return codexModel::read(folder, to_string(hstring(url)));
+}
 // UI-only state. Header values stay in PasswordBoxes and the credential channel.
 bool allProviders = false, advanced = false, checkingProvider = false;
 uint64_t inspectionRevision = 0;
@@ -470,24 +491,7 @@ void connectProviderEditor()
         auto url = trimmed(L"ResponsesUrl");
         if (url.empty())
             url = trimmed(L"Endpoint");
-        auto folder = dataDir / L"codex";
-        if (!isolatedProfile)
-        {
-            wchar_t home[32768]{};
-            auto n = GetEnvironmentVariableW(L"CODEX_HOME", home, 32768);
-            if (!n)
-            {
-                n = GetEnvironmentVariableW(L"USERPROFILE", home, 32768);
-                if (!n || n >= 32768)
-                    return;
-                folder = fs::path(home) / L".codex";
-            }
-            else if (n < 32768)
-                folder = fs::path(home);
-            else
-                return;
-        }
-        auto model = codexModel::read(folder, to_string(hstring(url)));
+        auto model = localCodexModel(url);
         if (model.empty())
         {
             text(L"LocalModelHint", english ? L"No matching Codex configuration. Enter a model name manually."

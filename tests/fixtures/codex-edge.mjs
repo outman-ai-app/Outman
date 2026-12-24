@@ -71,6 +71,22 @@ for await (const line of createInterface({ input: process.stdin })) {
           turn: { id: "edge-turn", status: "completed" },
         },
       });
+    } else if (scenario === "final-only") {
+      const send = (method, params) =>
+        output({
+          method,
+          params: { threadId: "edge-thread", turnId: "edge-turn", ...params },
+        });
+      send("item/agentMessage/delta", { itemId: "a", delta: "one" });
+      for (const [id, text] of [
+        ["a", "one"],
+        ["b", "two"],
+        ["b", "two"],
+      ])
+        send("item/completed", { item: { type: "agentMessage", id, text } });
+      send("turn/completed", {
+        turn: { id: "edge-turn", status: "completed" },
+      });
     } else if (scenario === "failed-turn") {
       output({
         method: "turn/completed",

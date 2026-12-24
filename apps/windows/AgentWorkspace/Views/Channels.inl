@@ -24,7 +24,7 @@ void channelIssue(wstring code, hstring focus = {})
         {L"INVALID_HEADER", {L"请求头缺少名称、值或使用了保留名称。", L"Check header names and values."}},
         {L"QUOTA_URL", {L"请填写套餐额度接口地址。", L"Enter a quota URL."}},
         {L"name", {L"请填写渠道名称。", L"Enter a channel name."}},
-        {L"model", {L"请填写模型名称。", L"Enter a model name."}},
+        {L"model", {L"请填写有效的模型 ID，最多 100 个字符。", L"Enter a valid model ID (up to 100 characters)."}},
         {L"key", {L"请填写 API 密钥。", L"Enter the API key."}},
         {L"INVALID_ENDPOINT",
          {L"请填写 HTTPS 地址，不含账号、参数或片段。本机测试可用 http://127.0.0.1。",
@@ -186,7 +186,7 @@ void saveChannel()
     auto name = trimmed(L"ChannelName"), model = trimmed(L"Model"), endpoint = trimmed(L"Endpoint");
     if (name.empty())
         return channelIssue(L"name", L"ChannelName");
-    if (model.empty())
+    if (!codexModel::valid(to_string(hstring(model))))
         return channelIssue(L"model", L"Model");
     if (endpoint.empty() || endpoint.find_first_of(L" \t\r\n?#\\") != endpoint.npos)
         return channelIssue(L"INVALID_ENDPOINT", L"Endpoint");
@@ -207,13 +207,19 @@ void saveChannel()
     if (pick(L"AuthMode") != 4 && providerSecret().empty())
         return channelIssue(L"key", L"Secret");
     auto protocol = protocolName();
+    JsonArray suggestions;
+    auto kind = pick(L"InspectProtocol");
+    if (!kind || kind == (protocol == L"responses" ? 3 : 1))
+        for (auto value : control<C::ComboBox>(L"DetectedModels").Items())
+            suggestions.Append(JsonValue::CreateStringValue(unbox_value<hstring>(value)));
     invalidateInspection();
 
     channelIssue(L"");
     // Rotating just the key must not invalidate tasks pinned to this version.
-    if (editingProvider && name == get(editingProvider, L"name") && model == get(editingProvider, L"model") &&
+    bool unchanged = editingProvider && name == get(editingProvider, L"name") && model == get(editingProvider, L"model") &&
         endpoint == get(editingProvider, L"base") && get(editingProvider, L"protocol") == protocol &&
-        sameOptions(options))
+        sameOptions(options);
+    if (unchanged && !suggestions.Size())
         return acceptChannel(editingProvider);
     channelBusy(true);
     auto api = service;
@@ -229,11 +235,16 @@ void saveChannel()
         {
             JsonObject body;
             version(body, revision);
-            field(body, L"name", name);
-            field(body, L"base", endpoint);
-            field(body, L"model", model);
-            field(body, L"protocol", protocol);
-            body.SetNamedValue(L"options", options);
+            if (suggestions.Size())
+                body.SetNamedValue(L"models", suggestions);
+            if (!unchanged)
+            {
+                field(body, L"name", name);
+                field(body, L"base", endpoint);
+                field(body, L"model", model);
+                field(body, L"protocol", protocol);
+                body.SetNamedValue(L"options", options);
+            }
             saved = api->call(L"providers/" + id, body).GetNamedObject(L"provider");
         }
         catch (hresult_error const &e)

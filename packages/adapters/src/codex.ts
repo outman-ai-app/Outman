@@ -95,7 +95,8 @@ export async function codex(
       "-c",
       'model_provider="outman"',
       "-c",
-      'model_providers.outman={name="outman",wire_api="responses",base_url=' +
+      // A failed stream may already be billable. Let the user decide on retry.
+      'model_providers.outman={name="outman",wire_api="responses",request_max_retries=0,stream_max_retries=0,base_url=' +
         JSON.stringify(gateway.base) +
         ',env_key="OUTMAN_RUN_KEY"}',
     ];
@@ -114,6 +115,7 @@ export async function codex(
   };
   const send = (id: number, method: string, params: unknown) =>
     write({ id, method, params });
+  const delivered = new Set<string>();
   const approvals = new Set<number | string>();
   let thread = "",
     turn = "",
@@ -259,7 +261,10 @@ export async function codex(
         continue;
       switch (m.method) {
         case "item/agentMessage/delta":
-          if (typeof p.delta === "string") h.text(clean(p.delta));
+          if (typeof p.delta === "string" && p.delta) {
+            delivered.add(p.itemId ?? "");
+            h.text(clean(p.delta));
+          }
           break;
         case "item/commandExecution/outputDelta":
           if (typeof p.delta === "string")
@@ -272,6 +277,17 @@ export async function codex(
           break;
         case "item/started":
         case "item/completed":
+          // Some versions only send the completed message, others replay streamed text.
+          if (
+            m.method === "item/completed" &&
+            p.item?.type === "agentMessage" &&
+            typeof p.item.text === "string" &&
+            !delivered.has(p.item.id ?? "") &&
+            !delivered.has("")
+          ) {
+            delivered.add(p.item.id ?? "");
+            h.text(clean(p.item.text));
+          }
           if (
             typeof p.item?.type === "string" &&
             !["agentMessage", "reasoning", "userMessage"].includes(p.item.type)

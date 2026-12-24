@@ -464,7 +464,11 @@
                           <TextBlock x:Name="BaseName" Foreground="{ThemeResource Muted}" MaxWidth="135" TextTrimming="CharacterEllipsis" FontSize="12"/>
                         </StackPanel>
                       </Grid>
-                      <ComboBox x:Name="ComposerChannel" Grid.Column="1" Visibility="Collapsed" MinWidth="0" MaxWidth="248" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{ThemeResource Box}" BorderThickness="0" FontSize="13" Padding="8,5,0,5"/>
+                      <Grid x:Name="ComposerRoute" Grid.Column="1" Visibility="Collapsed" ColumnSpacing="6" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <ComboBox x:Name="ComposerChannel" MinWidth="0" MaxWidth="144" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource Box}" BorderThickness="0" FontSize="13" Padding="8,5,0,5"/>
+                        <ComboBox x:Name="ComposerModel" Grid.Column="1" Visibility="Collapsed" IsEditable="True" IsTextSearchEnabled="False" MinWidth="0" Width="184" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource Box}" BorderThickness="0" FontSize="13" Padding="8,5,0,5"/>
+                      </Grid>
                       <StackPanel x:Name="ComposerAgent" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Path Stroke="{ThemeResource Blue}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="17" Height="18" Data="M9,1 L2,10 H8 L7,17 15,7 H9 Z"/>
                         <TextBlock x:Name="CurrentAgent" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13" Margin="0,0,6,0"/>

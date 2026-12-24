@@ -1,3 +1,4 @@
+import { register } from "./fixtures/projects.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -13,7 +14,7 @@ import {
   resolveRoute,
 } from "../packages/adapters/src/provider.ts";
 import { start, temp } from "./fixtures/service.mjs";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { codex, binary } from "../packages/adapters/src/codex.ts";
 async function local(t, handler) {
@@ -278,7 +279,7 @@ test("T08 installed Codex accepts a run-local Responses provider at initialize o
 });
 
 test(
-  "T08 real Codex reaches local Responses after a denied model list",
+  "T08 real Codex streams and resumes local Responses after a denied model list",
   { timeout: 30000 },
   async (t) => {
     const exe = binary("codex");
@@ -301,45 +302,7 @@ test(
       for await (const part of req) body += part;
       const payload = JSON.parse(body);
       if (payload.model !== "sample-model") return res.writeHead(400).end();
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      const item = {
-        id: "msg_local",
-        type: "message",
-        role: "assistant",
-        content: [{ type: "output_text", text: "local-ok", annotations: [] }],
-      };
-      for (const event of [
-        {
-          type: "response.created",
-          response: { id: "resp_local", status: "in_progress", output: [] },
-        },
-        {
-          type: "response.output_item.added",
-          output_index: 0,
-          item: { ...item, content: [] },
-        },
-        {
-          type: "response.output_text.delta",
-          item_id: item.id,
-          output_index: 0,
-          content_index: 0,
-          delta: "local-ok",
-        },
-        { type: "response.output_item.done", output_index: 0, item },
-        {
-          type: "response.completed",
-          response: {
-            id: "resp_local",
-            status: "completed",
-            output: [item],
-            usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
-          },
-        },
-      ])
-        res.write(
-          "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
-        );
-      res.end();
+      streamResponse(res);
     });
     const profile = {
       base: base + "/v1",
@@ -350,8 +313,7 @@ test(
       (await inspectProvider(profile, key, "responses")).modelError,
       "FORBIDDEN",
     );
-    const signal = AbortSignal.timeout(18000);
-    const gateway = await runGateway(profile, key, signal);
+    const signal = AbortSignal.timeout(26000);
     const { env } = await import("../packages/adapters/src/index.ts");
     const cwd = await mkdtemp(join(tmpdir(), "Outman-CLI-work-"));
     const home = await mkdtemp(join(tmpdir(), "Outman-CLI-home-"));
@@ -373,36 +335,50 @@ test(
     // Keep optional Git helpers and external tools out of this local API test.
     env.GIT_ALLOW_PROTOCOL = "file";
     env.CODEX_HOME = home;
-    let text = "";
+    let session;
     try {
-      await codex(
-        {
-          cwd,
-          gateway,
-          model: "sample-model",
-          message: "Return local-ok",
-          signal,
-        },
-        {
-          text: (s) => (text += s),
-          session() {},
-          approve: async () => false,
-          usage() {},
-        },
-        exe,
-        [
-          "app-server",
-          "--listen",
-          "stdio://",
-          "-c",
-          "features.plugins=false",
-          "-c",
-          "check_for_update_on_startup=false",
-        ],
-      );
-      assert.equal(text, "local-ok");
+      for (const message of ["Return local-ok", "Repeat your answer"]) {
+        let text = "";
+        const gateway = await runGateway(profile, key, signal);
+        try {
+          await codex(
+            {
+              cwd,
+              gateway,
+              model: "sample-model",
+              message,
+              session,
+              signal,
+            },
+            {
+              text: (s) => (text += s),
+              session(id) {
+                if (session) assert.equal(id, session);
+                session = id;
+              },
+              approve: async () => false,
+              usage() {},
+            },
+            exe,
+            [
+              "app-server",
+              "--listen",
+              "stdio://",
+              "-c",
+              "features.plugins=false",
+              "-c",
+              "check_for_update_on_startup=false",
+            ],
+          );
+        } finally {
+          gateway.close();
+        }
+        assert.ok(session);
+        assert.equal(text, "local-ok");
+      }
       assert.deepEqual(calls, [
         ["GET", "/v1/models", true],
+        ["POST", "/v1/responses", true],
         ["POST", "/v1/responses", true],
       ]);
     } finally {
@@ -410,7 +386,194 @@ test(
       else env.GIT_ALLOW_PROTOCOL = allowed;
       if (old === undefined) delete env.CODEX_HOME;
       else env.CODEX_HOME = old;
-      gateway.close();
     }
+  },
+);
+
+test("T08 run gateway reports stable HTTP and split SSE errors without storing diagnostics", async (t) => {
+  const secret = randomUUID();
+  let status = 401;
+  const base = await local(t, (req, res) => {
+    if (status !== 200) return res.writeHead(status).end(secret);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write('data: {"type":"response.fa');
+    setTimeout(
+      () =>
+        res.end(
+          'iled","response":{"error":{"code":"model_not_found","message":"' +
+            secret +
+            '"}}}\n\n',
+        ),
+      20,
+    );
+  });
+  const gateway = await runGateway(
+    { base, protocol: "responses" },
+    secret,
+    AbortSignal.timeout(5000),
+  );
+  try {
+    for (const [code, expected] of [
+      [401, "INVALID_KEY"],
+      [403, "FORBIDDEN"],
+      [429, "RATE_LIMIT"],
+      [402, "INSUFFICIENT_FUNDS"],
+      [400, "REQUEST_REJECTED"],
+      [200, "MODEL_UNAVAILABLE"],
+    ]) {
+      status = code;
+      const result = await fetch(gateway.base + "/responses", {
+        method: "POST",
+        headers: { authorization: "Bearer " + gateway.key },
+        body: "{}",
+      });
+      const text = await result.text();
+      if (code !== 200) assert.ok(!text.includes(secret));
+      else assert.match(text, /response.failed/);
+      assert.equal(gateway.failure, expected);
+    }
+  } finally {
+    gateway.close();
+  }
+});
+
+function streamResponse(res) {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  const item = {
+    id: "msg_local",
+    type: "message",
+    role: "assistant",
+    content: [{ type: "output_text", text: "local-ok", annotations: [] }],
+  };
+  for (const event of [
+    {
+      type: "response.created",
+      response: { id: "resp_local", status: "in_progress", output: [] },
+    },
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { ...item, content: [] },
+    },
+    {
+      type: "response.output_text.delta",
+      item_id: item.id,
+      output_index: 0,
+      content_index: 0,
+      delta: "local-ok",
+    },
+    { type: "response.output_item.done", output_index: 0, item },
+    {
+      type: "response.completed",
+      response: {
+        id: "resp_local",
+        status: "completed",
+        output: [item],
+        usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
+      },
+    },
+  ])
+    res.write(
+      "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
+    );
+  res.end();
+}
+
+test(
+  "T08 tasks pin the requested model for streamed output, resume, usage and failures",
+  { timeout: 60000 },
+  async (t) => {
+    if (!binary("codex")) return t.skip("Codex not installed");
+    const dir = temp(t);
+    const home = join(dir, "test-codex");
+    mkdirSync(home);
+    writeFileSync(
+      join(home, "config.toml"),
+      "check_for_update_on_startup=false\n[features]\nplugins=false\n",
+    );
+    const preload = new URL("./fixtures/isolated-codex.mjs", import.meta.url);
+    const { api, until } = await start(t, dir, false, 0, {
+      ...process.env,
+      NODE_OPTIONS: "--import=" + preload.href,
+    });
+    const seen = [];
+    const marker = randomUUID();
+    const base = await local(t, async (req, res) => {
+      let body = "";
+      for await (const c of req) body += c;
+      const payload = JSON.parse(body);
+      seen.push(payload.model);
+      if (payload.model === "unavailable")
+        return res.writeHead(403).end(marker);
+      streamResponse(res);
+    });
+    const project = await register(api, dir, "chat");
+    await api(
+      "providers/sample",
+      {
+        name: "test",
+        base,
+        model: "default-model",
+        protocol: "responses",
+        options: { auth: "none" },
+        version: 0,
+      },
+      200,
+      "PUT",
+    );
+    const create = async (model) =>
+      (
+        await api("projects/" + project.id + "/tasks", {
+          version: project.version,
+          goal: "Return local-ok",
+          agent: "codex",
+          provider: "sample",
+          model,
+        })
+      ).task;
+    const send = async (task, message) => {
+      await api("tasks/" + task.id + "/runs", {
+        version: task.version,
+        message,
+      });
+      return until(task.id, "needs_review", "failed", "check_failed");
+    };
+    const first = await send(await create("other-model"));
+    assert.equal(first.status, "needs_review", JSON.stringify(first.log));
+    const second = await send(first, "Repeat your answer");
+    assert.equal(second.status, "needs_review", JSON.stringify(second.log));
+    assert.ok(second.runs[0].session);
+    assert.equal(second.runs[1].session, second.runs[0].session);
+    const { items } = await api("tasks/" + second.id + "/conversation");
+    for (const run of second.runs) {
+      assert.equal(
+        items
+          .filter((e) => e.runId === run.id && e.type === "run.output")
+          .map((e) => e.text)
+          .join(""),
+        "local-ok",
+      );
+    }
+    const { rows } = await api("usage");
+    assert.deepEqual(
+      rows.map((r) => r.units),
+      Array(2).fill({ input: 2, output: 1, read: 0, write: 0 }),
+    );
+    assert.deepEqual(
+      rows.map((r) => r.model),
+      ["other-model", "other-model"],
+    );
+    assert.ok(
+      rows.every((r) => r.provider === "sample" && r.estimate === null),
+    );
+    assert.deepEqual(
+      rows.map((r) => r.runId),
+      second.runs.map((r) => r.id),
+    );
+    const error = await send(await create("unavailable"));
+    assert.equal(error.status, "failed");
+    assert.equal(error.runs[0].error, "FORBIDDEN");
+    assert.ok(!JSON.stringify(error).includes(marker));
+    assert.deepEqual(seen, ["other-model", "other-model", "unavailable"]);
   },
 );

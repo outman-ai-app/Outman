@@ -13,6 +13,13 @@ inline std::string_view trim(std::string_view s)
     auto first = s.find_first_not_of(" \t\r");
     return first == s.npos ? std::string_view{} : s.substr(first, s.find_last_not_of(" \t\r") - first + 1);
 }
+inline bool valid(std::string_view model)
+{
+    return !model.empty() && model.front() != '-' && model.size() <= 100 &&
+           !(model.size() >= 3 && (model[0] == 's' || model[0] == 'S') &&
+             (model[1] == 'k' || model[1] == 'K') && model[2] == '-') &&
+           model.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/:@+") == model.npos;
+}
 inline std::string parse(std::istream &input, std::string endpoint)
 {
     if (endpoint.ends_with('/'))
@@ -57,9 +64,7 @@ inline std::string parse(std::istream &input, std::string endpoint)
     }
     if (base.ends_with('/'))
         base.pop_back();
-    if (base.empty() || base != endpoint || wire != "responses" || model.empty() || model.size() > 100 ||
-        model.starts_with("sk-") ||
-        model.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/:@+") != model.npos)
+    if (base.empty() || base != endpoint || wire != "responses" || !valid(model))
         return {};
     return model;
 }

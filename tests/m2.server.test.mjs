@@ -125,6 +125,9 @@ test("T04 isolates Codex threads and turns, rejects stale approvals and fails cl
   });
   await denied.promise;
   assert.deepEqual(denied.text, ["SAFE"]);
+  const final = run("final-only");
+  await final.promise;
+  assert.deepEqual(final.text, ["one", "two"]);
   const stale = run("cross-turn");
   await stale.promise;
   assert.deepEqual(stale.text, []);

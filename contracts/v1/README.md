@@ -34,6 +34,10 @@
 
 `PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol` 和 `base`。协议为 `anthropic`（Claude Code）或 `responses`（Codex），首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
 
+可选的 `models` 是最多 500 项的模型 ID 建议列表。保存后按原顺序去重。已有渠道允许单独发送 `commandId`、`version`、`models` 刷新建议，保持版本与任务绑定不变。模型 ID 长度为 1 至 100，允许 ASCII 字母、数字及 `._-/:@+`，拒绝以 `-` 或 `sk-` 开头。模型列表不代表密钥权限。
+
+`POST /projects/:id/tasks` 选择 `provider` 时可附带 `model`，省略则采用渠道默认模型。任务保存模型和渠道版本，续聊、修复及用量归属使用同一模型。旧任务缺少模型时沿用原渠道默认值。默认 CLI 认证由 CLI 选择模型。非法组合返回 400 `INVALID_MODEL`。运行失败时可从 `runs[].error` 读取稳定错误码，服务商返回的原始错误内容不写入该字段。
+
 可选 options 的地址字段为 anthropic、chat、responses、gemini、balanceUrl、quotaUrl，非空地址须与 base 同源。auth 支持 auto、bearer、apikey、google、none。balance 支持 off、auto、sub2api、newapi。currency 支持 auto、USD、CNY、EUR。quota 支持 off 和 v1，启用时必填 quotaUrl。headerNames 是英文逗号分隔的请求头名称，最多 8 个。拒绝未知字段和保留请求头。请求头值不得通过此 API 传入。
 
 原生客户端通过已有私有管道发送单次查询帧，包含 id、inspect（base、protocol、kind、options）和 key。存在额外请求头时 key 为按顺序包含密钥及请求头值的 JSON 数组字符串。回复按 id 匹配 inspection，分别返回 models、balance、quota 及各项错误码。此查询不写入命令表，不经过 HTTP API。kind 支持 anthropic、chat、responses、gemini，仅用于模型列表。
