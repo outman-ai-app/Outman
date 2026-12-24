@@ -1,5 +1,12 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · Outman 连接与下拉框修复版
+
+- dist/provider-fix/outman-windows-x64.zip 共 75,328,108 字节，SHA-256 为 583B635951BD286917137A302DDE46DFE5F97EF5F19046C1A98D5F8EEF89D708。保留原 dist/windows-x64 目录。
+- scripts/audit-windows.ps1 -Variant provider-fix 解压回归通过，核对 204 个文件、118 个已加载模块、本机监听、未授权访问 401、断线重连、会话与草稿恢复及审批行为。
+- 内置 Node 对 https://codeproxy.dev/v1/models 发送无密钥 GET，直连约 10.68 秒超时，系统代理路径约 0.24 秒返回 401。使用临时配置启动打包后的客户端，在 CodeProxy 高级选项选择无需密钥，测试连接约 306 毫秒后显示需要身份验证。仅验证网络可达，未验证账户、余额、模型列表或生成。
+- 原生测试覆盖代理协议、端口、绕过列表和终端环境隔离。发布版渠道专项通过，检查了两种主题的 Agent 选项。截图分别捕获同一测试进程的主窗口与菜单再合成，系统阴影未保留。
+
 ## 2026-12-24 · 服务商高级配置
 
 - dist/outman-windows-x64.zip 共 75,323,924 字节，SHA-256 为 124121BDE08AEFDE50C7D72A01850DF9678A3A51202589647BD3DBA5BDF81136。pnpm audit:windows 验证 204 个文件、116 个已加载模块、私有运行时、401 和完整 UI Automation。

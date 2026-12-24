@@ -16,7 +16,7 @@ try{
  if($LASTEXITCODE){throw 'Package scan failed'}
  $exe=Join-Path $dir 'outman.exe'
  $version=(Get-Item -LiteralPath $exe).VersionInfo
- if($version.ProductName -cne 'outman' -or $version.FileDescription -cne 'outman' -or $version.OriginalFilename -cne 'outman.exe'){throw 'Unexpected outman file properties'}
+ if($version.ProductName -cne 'Outman' -or $version.FileDescription -cne 'Outman' -or $version.OriginalFilename -cne 'outman.exe'){throw 'Unexpected outman file properties'}
  $binary=[Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($exe))
  foreach($asset in 'outman.png','codeproxy.png'){
   $source=[IO.File]::ReadAllBytes("$root/apps/windows/AgentWorkspace/Assets/$asset")
@@ -33,7 +33,7 @@ try{
   if(!$listen -or @($listen).Count -ne 1 -or $listen.LocalAddress -ne '127.0.0.1'){throw 'Expected one private loopback listener'}
   $res=Invoke-WebRequest -Uri "http://127.0.0.1:$($listen.LocalPort)/api/v1/health" -SkipHttpErrorCheck -NoProxy
   if($res.StatusCode -ne 401){throw 'Unauthenticated access not rejected'}
-  if($proc.MainWindowTitle -cnotlike 'outman · *'){throw 'Unexpected demo window title'}
+  if($proc.MainWindowTitle -cnotlike 'Outman · *'){throw 'Unexpected demo window title'}
   $mods=$proc.Modules|ForEach-Object {$_.FileName}
   if(!($mods -contains "$dir\Microsoft.ui.xaml.dll")){throw 'Local WinUI was not loaded'}
   if($mods |Where-Object {[IO.Path]::GetFileName($_) -match 'electron|tauri|flutter|webview2|libcef|chrome_elf|Qt[56]'}){throw 'Unexpected UI module'}

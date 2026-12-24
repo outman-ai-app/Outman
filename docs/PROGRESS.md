@@ -1,5 +1,13 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · M3 服务商连接和 Windows 显示修复
+
+- 应用标题、托盘、确认框、文件属性和验收报告使用 Outman，保留 outman.exe、outman:// 配置链接、用户数据和凭据标识。
+- Agent 下拉框改用不透明的主题背景，已检查[深色展开状态](screenshots/layout-provider-protocol-dark.png)和[浅色展开状态](screenshots/layout-provider-protocol-light.png)。
+- 内置服务启动时读取 Windows 手动代理，HTTPS 请求按此配置连接，回环地址直连。系统代理变化后需重启应用。当前未支持 PAC、代理认证及 Windows 全部绕过规则。
+- 实测原版内置 Node 直连 CodeProxy 超时。独立发布版中选择无需密钥，点击测试连接后约 0.31 秒显示接口需要身份验证。未访问用户密钥或调用生成接口。网络、身份验证和本地服务错误分别提示。
+- 原生测试、类型检查、接口契约、服务端 28/28 和发布版渠道专项通过。修复包位于 dist/provider-fix/，详见[审计记录](AUDIT.md)。下一步用已授权渠道检查模型列表和会话。前端清单 100%，T01–T22 仍为 13 通过、7 部分通过、2 未验证。
+
 ## 2026-12-24 · M3 服务商配置与只读查询
 
 - [服务商目录](screenshots/layout-providers-light.png)显示实际启用数量，支持搜索、[自定义接口](screenshots/layout-provider-custom.png)及导入公开配置。[添加窗口](screenshots/layout-provider-editor.png)支持切换服务商、打开 CodeProxy 密钥管理页、粘贴、测试连接、选择模型和保存。

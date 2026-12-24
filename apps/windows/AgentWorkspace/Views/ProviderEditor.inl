@@ -264,12 +264,16 @@ void inspectProvider()
             checkingProvider = false;
             button(L"CheckProvider").IsEnabled(ready && !channelSaving);
             auto reason = [this](wstring code) -> wstring {
+                if (code == L"INVALID_KEY" && pick(L"AuthMode") == 4)
+                    return english ? L"Provider reached. This endpoint requires authentication."
+                                   : L"已连接到服务商，此接口需要身份验证。";
                 static const std::map<wstring, std::pair<wstring, wstring>> reasons{
                     {L"INVALID_KEY", {L"密钥无效或已过期", L"Invalid or expired key"}},
                     {L"FORBIDDEN", {L"无访问权限", L"Access denied"}},
                     {L"INSUFFICIENT_FUNDS", {L"余额不足", L"Insufficient balance"}},
                     {L"RATE_LIMIT", {L"请求过于频繁或配额已用尽", L"Rate or quota limit"}},
-                    {L"TIMEOUT", {L"连接超时", L"Timed out"}},
+                    {L"TIMEOUT", {L"连接服务商超时，请检查网络和系统代理", L"Provider timed out. Check your network and system proxy."}},
+                    {L"LOCAL_SERVICE", {L"本地服务未响应，请重启 Outman", L"Local service did not respond. Restart Outman."}},
                     {L"NETWORK", {L"连接失败，请核对网络和地址", L"Check network and URL"}},
                     {L"UNSUPPORTED",
                      {L"未提供该接口，可手动填入模型", L"Endpoint unavailable. Enter a model manually."}},
@@ -289,7 +293,7 @@ void inspectProvider()
                     models.Items().Append(box_value(v.GetString()));
             auto count = models.Items().Size();
             models.IsEnabled(count > 0);
-            auto err = result ? get(result, L"modelError") : L"TIMEOUT"s;
+            auto err = result ? get(result, L"modelError") : L"LOCAL_SERVICE"s;
             wstring summary = err.empty() ? (english ? L"Connected · Models  "s : L"已连接 · 可选模型  "s) +
                                                 std::to_wstring(count)
                                           : reason(err);
@@ -352,7 +356,7 @@ void importProvider()
     catch (...)
     {
         text(L"ImportHelp", english ? L"Invalid link. Use an API URL without keys or query parameters."
-                                    : L"链接无效。请填不含密钥和查询参数的接口地址，或 outman 配置链接。");
+                                    : L"链接无效。请填不含密钥和查询参数的接口地址，或 Outman 配置链接。");
     }
 }
 void connectProviderEditor()

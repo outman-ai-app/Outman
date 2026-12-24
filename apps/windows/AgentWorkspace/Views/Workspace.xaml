@@ -7,6 +7,7 @@
           <SolidColorBrush x:Key="Rail" Color="#191A20" />
           <SolidColorBrush x:Key="Surface" Color="#202024" />
           <SolidColorBrush x:Key="Box" Color="#2A2A30" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#2A2A30" />
           <SolidColorBrush x:Key="Line" Color="#38383F" />
           <SolidColorBrush x:Key="Ink" Color="#F2F2F4" />
           <SolidColorBrush x:Key="Sub" Color="#B4B4BC" />
@@ -24,6 +25,7 @@
           <SolidColorBrush x:Key="Rail" Color="#F6F7FA" />
           <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Box" Color="#F6F6F8" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
           <SolidColorBrush x:Key="Line" Color="#E9E9ED" />
           <SolidColorBrush x:Key="Ink" Color="#1D2030" />
           <SolidColorBrush x:Key="Sub" Color="#51576A" />
@@ -41,6 +43,7 @@
           <SolidColorBrush x:Key="Rail" Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="Surface" Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="Box" Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="Line" Color="{ThemeResource SystemColorWindowTextColor}" />
           <SolidColorBrush x:Key="Ink" Color="{ThemeResource SystemColorWindowTextColor}" />
           <SolidColorBrush x:Key="Sub" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -118,7 +121,7 @@
     <Border x:Name="RailTop" Width="242" HorizontalAlignment="Left" Background="{ThemeResource Rail}" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,1,0"/>
     <StackPanel Orientation="Horizontal" Spacing="9" Margin="19,0,0,0" VerticalAlignment="Center">
       <Image x:Name="TitleMark" Width="24" Height="24" Stretch="Uniform"/>
-      <TextBlock Text="outman" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
+      <TextBlock Text="Outman" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource Ink}"/>
     </StackPanel>
   </Grid>
   <Grid Grid.Row="1" x:Name="ConnectionBar" Visibility="Collapsed" Background="{ThemeResource Surface}" Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
@@ -395,7 +398,7 @@
               <StackPanel x:Name="Welcome" Spacing="12" Margin="0,0,0,14">
                 <Viewbox x:Name="Flight" Width="354" Height="126" IsHitTestVisible="False">
                   <Canvas Width="360" Height="128">
-                    <!-- outman over the skyline -->
+                    <!-- Outman over the skyline -->
                     <Ellipse Canvas.Left="223" Canvas.Top="43" Width="55" Height="55">
                       <Ellipse.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

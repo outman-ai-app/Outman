@@ -33,7 +33,7 @@ export function markdown(t: Task, r: Report, entries: Entry[]) {
     amount = totals(rows);
   return clean(
     [
-      "# outman · 验收报告",
+      "# Outman · 验收报告",
       "",
       t.goal,
       "",

@@ -54,7 +54,7 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                     MessageBoxW(
                         owner,
                         (L"仅本次允许 " + agent + L" 使用该渠道的凭据？\n" + endpoint + L"\nTask: " + taskId).c_str(),
-                        L"outman", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
+                        L"Outman", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
                     valid())
                     key = CredentialStore::read(CredentialStore::target(p), allowPersistent);
                 JsonObject reply;

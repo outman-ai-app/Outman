@@ -171,8 +171,20 @@ function Test-ChannelEditor {
  if((Wait-Control Provider_codeproxy).Current.HelpText -notmatch '统一接入 GPT 和 Claude 模型.*支持按量付费'){throw 'Missing provider summary or advantage'}
  if($Screenshots){
   Save-LayoutShot providers-dark
-  Press-Control Theme
-  Save-LayoutShot providers-light
+  foreach($theme in 'dark','light'){
+   if($theme -eq 'light'){
+    Press-Control Theme
+    Save-LayoutShot providers-light
+   }
+   Press-Control Provider_codeproxy
+   $picker=(Wait-Control ChannelProtocol).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+   $picker.Expand()
+   $option=Wait-Control 'Claude Code · Anthropic' -ByName
+   Save-LayoutShot "provider-protocol-$theme" $option
+   $picker.Collapse()
+   Press-Control CloseChannel
+   $null=Wait-Control Provider_codeproxy
+  }
   Set-DemoSize 480 720
   Assert-WithinWindow Provider_codeproxy
   Save-LayoutShot providers-narrow

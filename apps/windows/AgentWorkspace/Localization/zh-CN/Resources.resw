@@ -217,7 +217,7 @@
   <data name="CustomProvider" xml:space="preserve"><value>填自定义地址</value></data>
   <data name="ImportProvider" xml:space="preserve"><value>从链接导入</value></data>
   <data name="ApplyImport" xml:space="preserve"><value>预览配置</value></data>
-  <data name="ImportLink" xml:space="preserve"><value>服务地址或 outman 配置链接</value></data>
+  <data name="ImportLink" xml:space="preserve"><value>服务地址或 Outman 配置链接</value></data>
   <data name="ImportHelp" xml:space="preserve"><value>只预填地址、名称、协议和模型。请勿包含密钥。</value></data>
   <data name="ProviderSearchHint" xml:space="preserve"><value>搜索服务商名称或域名</value></data>
   <data name="CloseChannel" xml:space="preserve"><value>关闭</value></data>

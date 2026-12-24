@@ -64,8 +64,8 @@ struct Tray
                 POINT pt;
                 GetCursorPos(&pt);
                 auto menu = CreatePopupMenu();
-                AppendMenuW(menu, MF_STRING, 1, L"打开 outman / Open");
-                AppendMenuW(menu, MF_STRING, 2, L"退出 outman / Exit");
+                AppendMenuW(menu, MF_STRING, 1, L"打开 Outman / Open");
+                AppendMenuW(menu, MF_STRING, 2, L"退出 Outman / Exit");
                 SetForegroundWindow(window);
                 auto id = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.x, pt.y, 0,
                                          window, nullptr);
@@ -76,7 +76,7 @@ struct Tray
                 {
                     if (!tray.active.empty() &&
                         MessageBoxW(window, (L"停止以下任务并退出？ / Stop and exit?\n" + tray.active).c_str(),
-                                    L"outman", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
+                                    L"Outman", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
                         return 0;
                     if (!tray.active.empty())
                         tray.stop();
@@ -111,7 +111,7 @@ struct Tray
         SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon.hIcon));
         SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(load(SM_CXICON)));
         icon.uCallbackMessage = WM_APP + 71;
-        wcscpy_s(icon.szTip, L"outman");
+        wcscpy_s(icon.szTip, L"Outman");
         check_bool(SetWindowSubclass(window, callback, 1, reinterpret_cast<DWORD_PTR>(this)));
     }
 };

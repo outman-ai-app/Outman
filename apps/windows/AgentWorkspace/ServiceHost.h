@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <winhttp.h>
+#include "ServiceProxy.h"
 #include <shlobj.h>
 #include <filesystem>
 #include <thread>
@@ -67,19 +68,29 @@ struct Http
             WinHttpCloseHandle(h);
     }
 };
-inline wstring childEnvironment()
+inline wstring childEnvironment(serviceProxy::Settings const &proxy = {})
 {
-    wstring env;
+    auto less = [](wstring const &a, wstring const &b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; };
+    std::map<wstring, wstring, decltype(less)> values;
     for (auto key : {L"APPDATA", L"ComSpec", L"HOME", L"LOCALAPPDATA", L"Path", L"PATHEXT", L"ProgramFiles",
                      L"ProgramFiles(x86)", L"SystemRoot", L"TEMP", L"TMP", L"USERPROFILE", L"WINDIR"})
     {
         wchar_t val[32768];
         auto len = GetEnvironmentVariableW(key, val, 32768);
         if (len && len < 32768)
-        {
-            env += wstring(key) + L"=" + val;
-            env.push_back(0);
-        }
+            values[key] = val;
+    }
+    if (!proxy.https.empty())
+    {
+        values[L"HTTPS_PROXY"] = proxy.https;
+        values[L"NO_PROXY"] = proxy.bypass;
+        values[L"NODE_USE_ENV_PROXY"] = L"1";
+    }
+    wstring env;
+    for (auto const &[key, value] : values)
+    {
+        env += key + L"=" + value;
+        env.push_back(0);
     }
     env.push_back(0);
     return env;
@@ -161,7 +172,7 @@ struct ServiceHost
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         check_bool(SetInformationJobObject(job.h, JobObjectExtendedLimitInformation, &info, sizeof(info)));
         PROCESS_INFORMATION pi{};
-        auto env = childEnvironment();
+        auto env = childEnvironment(serviceProxy::current());
         auto ok = CreateProcessW(node.c_str(), args.data(), nullptr, nullptr, TRUE,
                                  CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT |
                                      CREATE_UNICODE_ENVIRONMENT,

@@ -217,7 +217,7 @@
   <data name="CustomProvider" xml:space="preserve"><value>Custom URL</value></data>
   <data name="ImportProvider" xml:space="preserve"><value>Import link</value></data>
   <data name="ApplyImport" xml:space="preserve"><value>Preview</value></data>
-  <data name="ImportLink" xml:space="preserve"><value>API URL or outman link</value></data>
+  <data name="ImportLink" xml:space="preserve"><value>API URL or Outman link</value></data>
   <data name="ImportHelp" xml:space="preserve"><value>Only public configuration is imported. Never include keys.</value></data>
   <data name="ProviderSearchHint" xml:space="preserve"><value>Search by name or domain</value></data>
   <data name="CloseChannel" xml:space="preserve"><value>Close</value></data>

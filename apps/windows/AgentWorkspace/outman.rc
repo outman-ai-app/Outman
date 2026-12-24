@@ -11,12 +11,12 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription", "outman"
+            VALUE "FileDescription", "Outman"
             VALUE "FileVersion", "Alpha"
             VALUE "ProductVersion", "Alpha"
             VALUE "InternalName", "outman"
             VALUE "OriginalFilename", "outman.exe"
-            VALUE "ProductName", "outman"
+            VALUE "ProductName", "Outman"
         END
     END
     BLOCK "VarFileInfo"

@@ -8,6 +8,17 @@ public static class DemoLayout {
  [DllImport("user32")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
  [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+ [DllImport("user32")] static extern IntPtr WindowFromPoint(long point);
+ [DllImport("user32")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+ [DllImport("user32")] static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
+ public struct Rect {public int Left,Top,Right,Bottom;}
+ public static IntPtr Popup(IntPtr main,uint process,int x,int y,out Rect rect){
+  IntPtr h=GetAncestor(WindowFromPoint(((long)y<<32)|(uint)x),2);
+  uint pid;
+  if(h==IntPtr.Zero || h==main || GetWindowThreadProcessId(h,out pid)==0 || pid!=process || !GetWindowRect(h,out rect))
+   throw new InvalidOperationException("Expected an isolated test popup");
+  return h;
+ }
  [DllImport("kernel32")] static extern uint GetCurrentThreadId();
  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
  [DllImport("user32")] static extern bool AttachThreadInput(uint caller,uint target,bool attach);
@@ -48,7 +59,7 @@ function Set-DemoSize([int]$width,[int]$height){
  $rect=$window.Current.BoundingRectangle
  if([Math]::Abs($rect.Width/$scale-$width) -gt 2 -or [Math]::Abs($rect.Height/$scale-$height) -gt 2){throw "Wrong bounds $rect at scale $scale"}
 }
-function Save-LayoutShot([string]$name){
+function Save-LayoutShot([string]$name,$popupItem=$null){
  if(!$Screenshots){return}
  Start-Sleep -Milliseconds 320
  $h=$proc.MainWindowHandle
@@ -59,6 +70,22 @@ function Save-LayoutShot([string]$name){
   $g=[Drawing.Graphics]::FromImage($bmp)
   $dc=$g.GetHdc()
   try{if(![DemoLayout]::PrintWindow($h,$dc,2)){throw 'Capture failed'}}finally{$g.ReleaseHdc($dc);$g.Dispose()}
+  # WinUI paints ComboBox menus in separate windows. Capture only the test process.
+  if($popupItem){
+   $item=$popupItem.Current.BoundingRectangle
+   $rect=[DemoLayout+Rect]::new()
+   $popup=[DemoLayout]::Popup($h,$proc.Id,[int]($item.Left+$item.Width/2),[int]($item.Top+$item.Height/2),[ref]$rect)
+   $layer=[Drawing.Bitmap]::new(($rect.Right-$rect.Left),($rect.Bottom-$rect.Top))
+   try{
+    $g=[Drawing.Graphics]::FromImage($layer)
+    $dc=$g.GetHdc()
+    try{if(![DemoLayout]::PrintWindow($popup,$dc,2)){throw 'Popup capture failed'}}finally{$g.ReleaseHdc($dc);$g.Dispose()}
+    # PrintWindow fills the transparent outer area of the popup with black.
+    $layer.MakeTransparent([Drawing.Color]::Black)
+    $g=[Drawing.Graphics]::FromImage($bmp)
+    try{$g.DrawImageUnscaled($layer,[int]($rect.Left-$r.Left),[int]($rect.Top-$r.Top))}finally{$g.Dispose()}
+   }finally{$layer.Dispose()}
+  }
   $small=[Drawing.Bitmap]::new($bmp,[int]($r.Width/$scale),[int]($r.Height/$scale))
   try{$small.Save("$root/docs/screenshots/layout-$name.png")}finally{$small.Dispose()}
  }finally{$bmp.Dispose()}

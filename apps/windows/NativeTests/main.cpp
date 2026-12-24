@@ -53,6 +53,24 @@ int main(int argc, char **argv)
         return 0;
     }
     winrt::init_apartment();
+    auto proxy = serviceProxy::parse(L"http=unused:80; HTTPS=127.0.0.1:8080", L"*.example.org;intranet;<local>");
+    if (proxy.https != L"http://127.0.0.1:8080" ||
+        proxy.bypass != L"localhost,127.0.0.1,::1,[::1],*.example.org,intranet" ||
+        serviceProxy::parse(L"proxy.example:8081", L"").https != L"http://proxy.example:8081" ||
+        serviceProxy::parse(L"https://proxy.example:8443", L"").https != L"https://proxy.example:8443" ||
+        !serviceProxy::parse(L"proxy.example:65536", L"").https.empty() ||
+        !serviceProxy::parse(L"proxy.example:8080", L"*").https.empty() ||
+        !serviceProxy::parse(L"http=unused:80", L"").https.empty() ||
+        !serviceProxy::parse(L"user:pass@proxy.example", L"").https.empty() ||
+        !serviceProxy::parse(L"socks5://proxy.example:1080", L"").https.empty())
+        return 81;
+    auto serviceEnv = childEnvironment(proxy);
+    if (serviceEnv.find(L"NODE_USE_ENV_PROXY=1") == wstring::npos ||
+        serviceEnv.find(L"HTTPS_PROXY=" + proxy.https) == wstring::npos ||
+        serviceEnv.find(L"NO_PROXY=" + proxy.bypass) == wstring::npos ||
+        serviceEnv[serviceEnv.size() - 2] || serviceEnv.back() ||
+        childEnvironment().find(L"PROXY=") != wstring::npos)
+        return 82;
     JsonObject record, request;
     auto channelId = randomHex();
     field(record, L"id", channelId);
