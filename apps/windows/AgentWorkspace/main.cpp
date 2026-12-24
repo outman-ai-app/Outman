@@ -53,7 +53,6 @@ static wstring get(JsonObject const &o, hstring key)
     return wstring(o.GetNamedString(key, L""));
 }
 #include "Channel.h"
-#include "ResponseTest.h"
 #include "Transcript.h"
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <sstream>
@@ -350,10 +349,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         // The offline and error banners take space from the content area.
         auto available = control<C::Grid>(L"MainPanel").ActualHeight();
         auto width = control<C::Grid>(L"MainPanel").ActualWidth();
+        bool chooseChannel = !demo && !selected && channels && channels.Size() > 0;
+        bool wrap = chooseChannel && width < 710;
+        auto picker = control<C::ComboBox>(L"ComposerChannel");
+        show(L"ComposerChannel", chooseChannel);
+        C::Grid::SetColumnSpan(control<C::Grid>(L"ComposerProject"), wrap ? 4 : 1);
+        C::Grid::SetRow(picker, wrap ? 1 : 0);
+        C::Grid::SetColumn(picker, wrap ? 0 : 1);
+        C::Grid::SetRow(stack(L"ComposerAgent"), wrap ? 1 : 0);
+        C::Grid::SetRow(stack(L"ComposerActions"), wrap ? 1 : 0);
+        picker.MaxWidth(wrap ? 300. : 248.);
         if (available < 520)
             show(L"SubmitHelp", false);
         bool guide = !demo || !project;
-        double height = available - (guide ? 38 : 0);
+        double height = available - (guide ? 38 : 0) - (wrap ? 38 : 0);
         auto art = control<C::Viewbox>(L"Flight");
         bool full = height >= 565;
         art.Width(full ? 354 : 200);
@@ -427,7 +436,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                                               to_hstring((int)pixels) + L" px");
         }
         control<C::TextBlock>(L"Location").MaxWidth(std::clamp(content - 465., 104., 212.));
-        bool branchVisible = content >= 510 && (selected || project);
+        bool branchVisible = content >= 510 && (selected || project) &&
+                             (selected || demo || !channels || !channels.Size() || content < 710);
         show(L"BaseInfo", branchVisible);
         control<C::TextBlock>(L"BaseName").MaxWidth(content < 625 ? 78. : 135.);
         show(L"ModeBadge", content > (english ? 660 : 580));
@@ -1009,14 +1019,21 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     {
         channels = items;
         auto box = control<C::ComboBox>(L"Channel");
+        auto picker = control<C::ComboBox>(L"ComposerChannel");
         box.Items().Clear();
-        box.Items().Append(box_value(hstring(english ? L"Default CLI login" : L"CLI 默认认证")));
+        picker.Items().Clear();
+        auto append = [&](hstring const &label) {
+            box.Items().Append(box_value(label));
+            picker.Items().Append(box_value(label));
+        };
+        append(english ? L"Default CLI login" : L"CLI 默认认证");
         for (auto value : channels)
         {
             auto p = value.GetObject();
-            box.Items().Append(box_value(hstring(get(p, L"name") + L" · " + get(p, L"model"))));
+            append(hstring(get(p, L"name") + L" · " + get(p, L"model")));
         }
         box.SelectedIndex(0);
+        fitComposer();
     }
     void connect(bool resume = false)
     {
@@ -1359,9 +1376,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (channelsBox.Items().Size())
             {
                 auto index = channelsBox.SelectedIndex();
-                channelsBox.Items().SetAt(0,
-                                          box_value(hstring(english ? L"Default CLI login" : L"CLI 默认认证")));
+                auto label = hstring(english ? L"Default CLI login" : L"CLI 默认认证");
+                channelsBox.Items().SetAt(0, box_value(label));
+                auto picker = control<C::ComboBox>(L"ComposerChannel");
+                picker.Items().SetAt(0, box_value(label));
                 channelsBox.SelectedIndex(index);
+                picker.SelectedIndex(index);
             }
             actionError(lastError);
             showConnection();
@@ -1983,10 +2003,23 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             connectProviderEditor();
             connectProjects();
             connectPane();
+            control<C::ComboBox>(L"ComposerChannel").SelectionChanged([this](auto &&, auto &&) {
+                auto picker = control<C::ComboBox>(L"ComposerChannel");
+                auto index = picker.SelectedIndex();
+                auto box = control<C::ComboBox>(L"Channel");
+                if (index >= 0 && index < (int)box.Items().Size())
+                {
+                    C::ToolTipService::SetToolTip(picker, picker.SelectedItem());
+                    if (index != box.SelectedIndex())
+                        box.SelectedIndex(index);
+                }
+            });
             control<C::ComboBox>(L"Channel").SelectionChanged([this](auto &&, auto &&) {
                 show(L"ChannelFeedback", false);
-                show(L"TestChatResult", false);
                 auto index = control<C::ComboBox>(L"Channel").SelectedIndex();
+                auto picker = control<C::ComboBox>(L"ComposerChannel");
+                if (index >= 0 && index < (int)picker.Items().Size() && picker.SelectedIndex() != index)
+                    picker.SelectedIndex(index);
                 if (!demo && index>0 && index<=(int)channels.Size())
                 {
                     auto protocol = get(channels.GetAt(index-1).GetObject(), L"protocol");

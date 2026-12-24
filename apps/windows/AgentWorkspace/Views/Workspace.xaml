@@ -442,12 +442,14 @@
                     <TextBlock x:Name="SubmitHelp" Visibility="Collapsed" Foreground="{ThemeResource Muted}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
                     <TextBlock x:Name="DraftSize" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" HorizontalAlignment="Right" Margin="16,0,18,5" FontSize="12" Foreground="{ThemeResource Muted}"/>
                     <Grid Margin="16,0,12,10" Padding="0,9,0,0" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" ColumnSpacing="8">
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                       </Grid.ColumnDefinitions>
-                      <Grid ColumnSpacing="6" VerticalAlignment="Center">
+                      <Grid x:Name="ComposerProject" ColumnSpacing="6" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="Auto"/>
                           <ColumnDefinition Width="Auto"/>
@@ -462,12 +464,13 @@
                           <TextBlock x:Name="BaseName" Foreground="{ThemeResource Muted}" MaxWidth="135" TextTrimming="CharacterEllipsis" FontSize="12"/>
                         </StackPanel>
                       </Grid>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ComboBox x:Name="ComposerChannel" Grid.Column="1" Visibility="Collapsed" MinWidth="0" MaxWidth="248" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{ThemeResource Box}" BorderThickness="0" FontSize="13" Padding="8,5,0,5"/>
+                      <StackPanel x:Name="ComposerAgent" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Path Stroke="{ThemeResource Blue}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="17" Height="18" Data="M9,1 L2,10 H8 L7,17 15,7 H9 Z"/>
                         <TextBlock x:Name="CurrentAgent" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13" Margin="0,0,6,0"/>
                         <ComboBox x:Name="Agent" MinWidth="99" MaxWidth="140" CornerRadius="8" Background="Transparent" BorderThickness="0" Padding="0,5,24,5" FontSize="13"/>
                       </StackPanel>
-                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                      <StackPanel x:Name="ComposerActions" Grid.Column="3" Orientation="Horizontal" Spacing="6">
                         <Button x:Name="Stop" Style="{StaticResource PanelButton}" CornerRadius="19" Height="38" Foreground="{ThemeResource Bad}"><StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE71A;" FontSize="12"/><TextBlock x:Name="StopLabel"/></StackPanel></Button>
                         <Button x:Name="Start" Style="{StaticResource PrimaryButton}" Width="38" Height="38" Padding="0" CornerRadius="19"><FontIcon Glyph="&#xE74A;" FontSize="17"/></Button>
                         <Button x:Name="Send" Style="{StaticResource PrimaryButton}" Width="38" Height="38" Padding="0" CornerRadius="19"><FontIcon Glyph="&#xE74A;" FontSize="17"/></Button>
@@ -1655,11 +1658,7 @@
                     <Button x:Name="EditChannel" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
                   </Grid>
                 </Border>
-                  <StackPanel x:Name="TestChatPanel" Visibility="Collapsed" Spacing="6">
-                    <Button x:Name="TestChat" Style="{StaticResource PanelButton}"/>
-                    <TextBlock x:Name="TestChatResult" TextWrapping="Wrap" Foreground="{ThemeResource Sub}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
-                  </StackPanel>
-                  <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+                <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
               </StackPanel>
             </Border>
             </StackPanel>

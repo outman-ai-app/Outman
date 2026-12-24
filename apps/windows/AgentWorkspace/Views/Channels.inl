@@ -1,40 +1,6 @@
 // This editor owns one provider ID until cancelled. A lost reply must never
 // cause a second provider to be created when the user retries.
 bool channelSaving = false, channelEditing = false, channelTemporary = false;
-bool testingChat = false;
-void testSelectedChat()
-{
-    auto i = control<C::ComboBox>(L"Channel").SelectedIndex();
-    if (demo || testingChat || channelEditing || !ready || i <= 0 || i > (int)channels.Size())
-        return;
-    auto p = channels.GetAt(i - 1).GetObject();
-    auto api = service;
-    if (!responseTest::confirm(hwnd, p, english) || api != service || !ready ||
-        i != control<C::ComboBox>(L"Channel").SelectedIndex() || i > (int)channels.Size() ||
-        channels.GetAt(i - 1).GetObject().Stringify() != p.Stringify())
-        return;
-    testingChat = true;
-    channelControls();
-    show(L"ChannelFeedback", false);
-    show(L"TestChatResult", true);
-    text(L"TestChatResult", english ? L"Waiting for a reply…" : L"正在等待模型回复…");
-    auto q = queue;
-    std::thread([=, this] {
-        init_apartment();
-        auto index = responseTest::index(responseTest::send(api, p, !isolatedProfile));
-        q.TryEnqueue([=, this] {
-            testingChat = false;
-            channelControls();
-            auto selectedIndex = control<C::ComboBox>(L"Channel").SelectedIndex();
-            if (api != service || selectedIndex != i || i > (int)channels.Size() ||
-                get(channels.GetAt(i - 1).GetObject(), L"id") != get(p, L"id"))
-                return;
-            auto &result = responseTest::outcomes[index];
-            text(L"TestChatResult", english ? result.en : result.zh);
-            show(L"TestChatResult", true);
-        });
-    }).detach();
-}
 wstring editingId, channelError, presetName;
 JsonObject editingProvider{nullptr};
 
@@ -90,18 +56,14 @@ bool protocolConfirmed()
 void channelControls()
 {
     auto combo = control<C::ComboBox>(L"Channel");
-    combo.IsEnabled(ready && !testingChat);
-    auto selectedIndex = combo.SelectedIndex();
-    show(L"TestChatPanel", !demo && !channelEditing && selectedIndex > 0 && selectedIndex <= (int)channels.Size() &&
-                              get(channels.GetAt(selectedIndex - 1).GetObject(), L"protocol") == L"responses");
-    button(L"TestChat").IsEnabled(ready && !testingChat);
-    stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready && !testingChat);
+    combo.IsEnabled(ready);
+    stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
     show(L"CatalogSection", !demo);
     show(L"ChannelChoice", true);
     show(L"NewChannel", !channelEditing);
     show(L"EditChannel", !channelEditing && combo.SelectedIndex() > 0);
-    button(L"EditChannel").IsEnabled(ready && !testingChat);
-    button(L"NewChannel").IsEnabled(ready && !testingChat);
+    button(L"EditChannel").IsEnabled(ready);
+    button(L"NewChannel").IsEnabled(ready);
     show(L"ChannelEditor", channelEditing);
     show(L"ProviderOverlay", channelEditing && pref == L"Pref4");
     stack(L"ProviderSection").IsHitTestVisible(!channelEditing);

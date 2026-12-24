@@ -1,8 +1,5 @@
 import { createServer } from "node:http";
-import {
-  inspectProvider,
-  testResponse,
-} from "./packages/adapters/src/provider.ts";
+import { inspectProvider } from "./packages/adapters/src/provider.ts";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { isAbsolute } from "node:path";
@@ -24,13 +21,6 @@ if (
   !instance
 )
   process.exit(2);
-async function checkChat(profile, key) {
-  try {
-    return await testResponse(profile, key);
-  } catch {
-    return { code: "INVALID_OPTIONS" };
-  }
-}
 const host = "127.0.0.1";
 // Bind before importing Nitro. The OS chooses the ephemeral port without a probe/rebind race.
 let listener;
@@ -65,17 +55,7 @@ process.stdout.write(
 );
 lines.on("line", async (line) => {
   try {
-    const { id, key, inspect, testChat } = JSON.parse(line);
-    if (
-      testChat &&
-      !demo &&
-      typeof id === "string" &&
-      typeof key === "string"
-    ) {
-      const inspection = await checkChat(testChat, key);
-      process.stdout.write(JSON.stringify({ id, inspection }) + "\n");
-      return;
-    }
+    const { id, key, inspect } = JSON.parse(line);
     if (inspect && !demo && typeof id === "string" && typeof key === "string") {
       let result;
       try {

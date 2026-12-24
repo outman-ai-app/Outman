@@ -129,12 +129,34 @@ function Test-ProviderSetup {
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Local Codex model not imported'}
   Press-Control AddChannel
   $null=Wait-Control EditChannel
-  $null=Wait-Control TestChat
-  if((Find-Control TestChat).Current.Name -notmatch '可能计费'){throw 'Chat test must warn about charges'}
-  if(Find-Control TestChatResult){throw 'Saving a provider must not send a chat request'}
-  if($Screenshots){Save-LayoutShot provider-chat-test}
+  if(Find-Control TestChat){throw 'Separate chat test is still visible'}
+  Press-Control Done
+  Press-Control New
+  $null=Wait-Control ComposerChannel
+  function Assert-ChannelSelection($id,$expected){
+   $selected=(Wait-Control $id).GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+   if($selected.Count -ne 1 -or $selected[0].Current.Name -ne $expected){throw "Wrong selection in $id, expected $expected"}
+  }
+  Assert-ChannelSelection ComposerChannel 'Restricted · sample-model'
+  if($Screenshots){
+   Save-LayoutShot composer-channel
+   Set-DemoSize 480 720
+   Assert-WithinWindow ComposerChannel
+   Save-LayoutShot composer-channel-narrow
+   Set-DemoSize 1360 790
+  }
+  (Get-Field Goal).SetValue('切换渠道时保留草稿')
+  Select-ProviderOption ComposerChannel 'CLI 默认认证'
+  Press-Control Options; Press-Control Pref4
+  Assert-ChannelSelection Channel 'CLI 默认认证'
+  Press-Control Done
+  Select-ProviderOption ComposerChannel 'Restricted · sample-model'
+  Assert-Goal '切换渠道时保留草稿'
+  (Get-Field Goal).SetValue('')
+  Press-Control Options; Press-Control Pref4
+  Assert-ChannelSelection Channel 'Restricted · sample-model'
+  Write-Output 'T08 composer channel matches settings, switch keeps draft, no test chat action'
   Press-Control EditChannel
-  if(Find-Control TestChat){throw 'Chat test exposed during edit'}
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Model lost after restricted list'}
   Press-Control CloseChannel
   Press-Control ImportProvider

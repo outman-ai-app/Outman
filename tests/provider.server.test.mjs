@@ -8,7 +8,6 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import {
   inspectProvider,
-  testResponse,
   runGateway,
   settings,
   resolveRoute,
@@ -27,94 +26,6 @@ async function local(t, handler) {
   });
   return "http://127.0.0.1:" + server.address().port;
 }
-test("T08 one confirmed chat test uses one POST, no redirects, fixed input, sanitized results", async (t) => {
-  const secret = randomUUID(),
-    calls = [];
-  const base = await local(t, async (req, res) => {
-    let data = "";
-    for await (const part of req) data += part;
-    calls.push([
-      req.method,
-      req.url,
-      req.headers.authorization === "Bearer " + secret,
-      JSON.parse(data),
-    ]);
-    if (req.url.startsWith("/redirect"))
-      return res.writeHead(307, { location: base + "/v1/responses" }).end();
-    if (req.url.startsWith("/deny")) return res.writeHead(403).end(secret);
-    if (req.url.startsWith("/wrong"))
-      return res.end(JSON.stringify({ output_text: secret }));
-    if (req.url.startsWith("/json"))
-      return res.end(JSON.stringify({ output_text: "OK" }));
-    res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
-    res.write(
-      'data: {"type":"response.output_text.delta","delta":"O"}\r\n\r\n',
-    );
-    if (req.url.startsWith("/partial")) return res.end();
-    res.end(
-      'data: {"type":"response.output_text.delta","delta":"K"}\n\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n',
-    );
-  });
-  const p = {
-    base: base + "/v1",
-    model: "sample-model",
-    protocol: "responses",
-    options: { auth: "auto" },
-  };
-  for (const [path, code] of [
-    ["redirect", "PROVIDER_ERROR"],
-    ["deny", "FORBIDDEN"],
-    ["wrong", "UNEXPECTED_REPLY"],
-    ["partial", "INCOMPLETE"],
-    ["json", "OK"],
-  ]) {
-    const before = calls.length;
-    assert.deepEqual(
-      await testResponse({ ...p, base: base + "/" + path }, secret),
-      { code },
-    );
-    assert.equal(calls.length, before + 1);
-  }
-  const dir = temp(t),
-    app = await start(t, dir, false);
-  const { provider } = await app.api(
-    "providers/sample",
-    { ...p, name: "local", version: 0 },
-    200,
-    "PUT",
-  );
-  async function check(child, lines) {
-    const id = randomUUID(),
-      response = once(lines, "line", { signal: AbortSignal.timeout(6000) });
-    child.stdin.write(
-      JSON.stringify({ id, key: secret, testChat: provider }) + "\n",
-    );
-    assert.deepEqual(JSON.parse((await response)[0]), {
-      id,
-      inspection: { code: "OK" },
-    });
-  }
-  await check(app.child, createInterface({ input: app.child.stdout }));
-  await app.stop();
-  assert.equal(app.child.exitCode, 0);
-  assert.equal(calls.length, 6);
-  for (const [method, path, auth, body] of calls) {
-    assert.equal(method, "POST");
-    assert.ok(path.endsWith("/v1/responses") && auth);
-    assert.deepEqual(body, {
-      model: p.model,
-      store: false,
-      stream: true,
-      instructions: "Reply with exactly OK.",
-      input: [
-        {
-          role: "user",
-          content: [{ type: "input_text", text: "Reply with exactly OK." }],
-        },
-      ],
-    });
-  }
-});
 test("T08 provider checks use only private frames and same-origin, read-only requests", async (t) => {
   const dir = temp(t),
     app = await start(t, dir, false);

@@ -133,7 +133,7 @@ struct ServiceHost
         try
         {
             sendPrivate(frame);
-            if (result.wait_for(std::chrono::seconds(frame.HasKey(L"testChat") ? 50 : 12)) == std::future_status::ready)
+            if (result.wait_for(std::chrono::seconds(12)) == std::future_status::ready)
                 return result.get();
         }
         catch (...) {}

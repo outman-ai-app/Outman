@@ -464,7 +464,6 @@ void connectProviderEditor()
         invalidateInspection();
     });
     on(L"CheckProvider", [this] { inspectProvider(); });
-    on(L"TestChat", [this] { testSelectedChat(); });
     on(L"UseCodexModel", [this] {
         if (!channelEditing || channelSaving || !pick(L"ChannelProtocol") || !trimmed(L"Model").empty())
             return;

@@ -8,16 +8,27 @@ public static class DemoLayout {
  [DllImport("user32")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
  [DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
  [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
- [DllImport("user32")] static extern IntPtr WindowFromPoint(long point);
- [DllImport("user32")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+ delegate bool WindowProc(IntPtr h, IntPtr arg);
+ [DllImport("user32")] static extern bool EnumThreadWindows(uint thread,WindowProc callback,IntPtr arg);
+ [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32")] static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
  public struct Rect {public int Left,Top,Right,Bottom;}
  public static IntPtr Popup(IntPtr main,uint process,int x,int y,out Rect rect){
-  IntPtr h=GetAncestor(WindowFromPoint(((long)y<<32)|(uint)x),2);
   uint pid;
-  if(h==IntPtr.Zero || h==main || GetWindowThreadProcessId(h,out pid)==0 || pid!=process || !GetWindowRect(h,out rect))
+  uint thread=GetWindowThreadProcessId(main,out pid);
+  if(thread==0 || pid!=process)throw new InvalidOperationException("Missing test window");
+  IntPtr found=IntPtr.Zero;
+  // Looking up a screen point alone can return an unrelated foreground window.
+  EnumThreadWindows(thread,(h,arg)=>{
+   Rect r;
+   if(h==main || !IsWindowVisible(h) || !GetWindowRect(h,out r) ||
+      x<r.Left || x>=r.Right || y<r.Top || y>=r.Bottom)return true;
+   found=h;
+   return false;
+  },IntPtr.Zero);
+  if(found==IntPtr.Zero || !GetWindowRect(found,out rect))
    throw new InvalidOperationException("Expected an isolated test popup");
-  return h;
+  return found;
  }
  [DllImport("kernel32")] static extern uint GetCurrentThreadId();
  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
