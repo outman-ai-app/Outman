@@ -66,7 +66,7 @@ export class Store {
       this.run(
         "INSERT INTO tasks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc",
         item.id,
-        item.projectId!,
+        item.projectId === "chat" ? null : item.projectId!,
         doc,
       );
     else
@@ -99,6 +99,30 @@ export class Store {
         payload,
       }),
     );
+  }
+  // Replay only completed exchanges from this chat, never tool events or failed prompts.
+  chatMessages(task: import("../../core/src/index.ts").Task) {
+    const messages: import("../../adapters/src/chat.ts").ChatTurn["messages"] =
+      [{ role: "user", content: task.runs.at(-1)!.message }];
+    const read = this.db.prepare(
+      "SELECT json_extract(doc,'$.payload.text') AS text FROM events WHERE task=? AND json_extract(doc,'$.runId')=? AND json_extract(doc,'$.type')='run.output' ORDER BY seq",
+    );
+    let remaining = 64000 - messages[0].content.length;
+    for (const run of task.runs.slice(0, -1).reverse()) {
+      if (run.status !== "answered") continue;
+      const reply = read
+        .all(task.id, run.id)
+        .map((r) => r.text)
+        .join("");
+      remaining -= run.message.length + reply.length;
+      if (remaining < 0) break;
+      if (reply)
+        messages.unshift(
+          { role: "user", content: run.message },
+          { role: "assistant", content: reply },
+        );
+    }
+    return messages;
   }
   conversation(task: string, before: number) {
     const rows = this.db

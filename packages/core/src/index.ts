@@ -16,6 +16,7 @@ export type Status =
   | "verifying"
   | "check_failed"
   | "needs_review"
+  | "answered"
   | "accepted"
   | "budget_blocked";
 export const busy = (s: Status) =>

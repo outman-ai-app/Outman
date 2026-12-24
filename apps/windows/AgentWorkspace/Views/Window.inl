@@ -54,9 +54,9 @@ void savePreferences() noexcept
         }
         JsonObject json;
         json.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
-        if (!demo && project)
+        if (!demo && ready)
         {
-            field(json, L"projectId", get(project, L"id"));
+            field(json, L"projectId", activeProjectId());
             field(json, L"taskId", sessionId());
         }
         auto theme = root.RequestedTheme();

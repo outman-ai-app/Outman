@@ -213,12 +213,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         control<C::TextBox>(L"Search").PlaceholderText(english ? L"Search tasks" : L"搜索任务");
         X::Automation::AutomationProperties::SetName(control<C::ComboBox>(L"ProjectPicker"),
                                                      english ? L"Switch project" : L"切换项目");
+        if (ready)
+            syncProjectPicker(true);
         button(L"BranchMenu").Content(box_value(hstring(english ? L"Branches" : L"选择分支")));
         labelInputs();
         for (auto id : {L"Send", L"Start"})
             C::ToolTipService::SetToolTip(
                 button(id),
-                box_value(X::Automation::AutomationProperties::GetName(button(id)) + L"   Ctrl+Enter"));
+                box_value(X::Automation::AutomationProperties::GetName(button(id)) + L"   Shift+Enter"));
         C::ToolTipService::SetToolTip(
             button(L"Stop"),
             box_value(X::Automation::AutomationProperties::GetName(button(L"Stop")) + L"   Ctrl+Shift+F6"));
@@ -446,12 +448,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                                               to_hstring((int)pixels) + L" px");
         }
         control<C::TextBlock>(L"Location").MaxWidth(std::clamp(content - 465., 104., 212.));
-        bool branchVisible = content >= 510 && (selected || project) &&
+        bool branchVisible = content >= 510 && !isChat() && (selected || project) &&
                              (selected || demo || !channels || !channels.Size() || content < 710);
         show(L"BaseInfo", branchVisible);
         control<C::TextBlock>(L"BaseName").MaxWidth(content < 625 ? 78. : 135.);
         show(L"ModeBadge", content > (english ? 660 : 580));
-        show(L"Split", page == L"Workspace" && selected && content >= 570);
+        show(L"Split", page == L"Workspace" && selected && !isChat() && content >= 570);
         control<C::ColumnDefinition>(L"OtherColumn")
             .Width({pinned.empty() || content < 570 ? 0.0 : 1.0, X::GridUnitType::Star});
         if (page != L"Workspace")
@@ -462,6 +464,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         static std::map<wstring, std::pair<wstring, wstring>> const states{
             {L"waiting_approval", {L"等待审批", L"Awaiting approval"}},
             {L"needs_review", {L"待验收", L"Ready for review"}},
+            {L"answered", {L"已回复", L"Answered"}},
             {L"accepted", {L"已验收", L"Accepted"}},
             {L"queued", {L"排队中", L"Queued"}},
             {L"running", {L"运行中", L"Running"}},
@@ -482,15 +485,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     void setSession(JsonObject t, wstring nextProject = L"")
     {
         drafts[draftKey()] = goal().Text().c_str();
-        bool firstProject = !project && !selected && !nextProject.empty();
         selected = t;
         newTask = !t;
         if (t)
             changeProject(get(t, L"projectId"));
         else if (!nextProject.empty())
             changeProject(nextProject);
-        if (firstProject)
-            drafts[draftKey()] = drafts[L"new/"];
         goal().Text(drafts[draftKey()]);
     }
     void selectTask(JsonObject t)
@@ -681,7 +681,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             bool needs = taskLane(t) == 0;
             if (needs)
                 pending++;
-            if (project && get(t, L"projectId") != activeProjectId())
+            if (get(t, L"projectId") != activeProjectId())
                 continue;
             if (t.GetNamedBoolean(L"archived"))
                 title = (english ? L"[Archived] " : L"[归档] ") + title;
@@ -721,38 +721,65 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         rendering = false;
         text(L"InboxKey", pending ? std::to_wstring(pending) : L"");
         text(L"Count", std::to_wstring(visible.size()));
-        text(L"History", english ? L"Recent tasks" : L"最近任务");
+        text(L"History", isChat() ? (english ? L"Recent chats" : L"最近对话") : (english ? L"Recent tasks" : L"最近任务"));
         show(L"Count", !visible.empty());
         drawHistory();
 
         show(L"NoTasks", visible.empty());
-        text(L"NoTasks", filter.empty() ? (english ? L"No tasks yet" : L"暂无任务")
+        text(L"NoTasks", isChat() ? (filter.empty() ? (english ? L"No chats yet" : L"暂无对话") : (english ? L"No matching chats" : L"没有匹配的对话"))
+                         : filter.empty() ? (english ? L"No tasks yet" : L"暂无任务")
                                         : (english ? L"No matching tasks" : L"没有匹配的任务"));
-        auto location = project ? get(project, L"name") : (english ? L"No project"s : L"未选择项目"s);
+        auto location = project ? get(project, L"name") : (english ? L"Chat"s : L"普通对话"s);
         text(L"Project", location);
-        text(L"Location", location);
+        auto contextLabel = selected && isChat() ? get(selected, L"model") : location;
+        text(L"Location", contextLabel);
+        show(L"ProjectGlyph", !selected || !isChat());
         for (auto id : {L"Project", L"Location"})
             C::ToolTipService::SetToolTip(control<C::TextBlock>(id),
-                                          box_value(hstring(project && !demo ? get(project, L"root") : location)));
+                                          box_value(hstring(project && !demo ? get(project, L"root") : contextLabel)));
         show(L"Dirty", project && project.GetNamedBoolean(L"dirty"));
         text(L"Dirty", english ? L"Uncommitted changes stay here." : L"未提交的改动不会带入任务");
         bool has = !!selected;
         auto state = has ? get(selected, L"status") : L"";
+        bool chat = isChat();
+        if (chat)
+        {
+            pane = false;
+            tab = L"Checks";
+        }
         auto area = control<C::Grid>(L"ComposeArea");
         C::Grid::SetRow(area, has ? 1 : 0);
         C::Grid::SetRowSpan(area, has ? 1 : 2);
         area.VerticalAlignment(has ? X::VerticalAlignment::Bottom : X::VerticalAlignment::Center);
-        text(L"IdeaExplainHint", english ? L"Structure and entry points" : L"梳理目录和启动入口");
-        text(L"IdeaTestHint", english ? L"Find missing edge cases" : L"找出遗漏的边界用例");
-        text(L"IdeaDocHint", english ? L"Write a setup guide" : L"根据代码写上手指南");
+        auto idea = [&](hstring id, hstring caption, hstring hint) {
+            text(id + L"Label", caption);
+            text(id + L"Hint", hint);
+            X::Automation::AutomationProperties::SetName(button(id), caption);
+            C::ToolTipService::SetToolTip(button(id), box_value(caption));
+        };
+        if (chat)
+        {
+            idea(L"IdeaExplain", english ? L"Explain" : L"解释概念", english ? L"Use a simple example" : L"用例子讲清楚");
+            idea(L"IdeaTest", english ? L"Compare" : L"比较方案", english ? L"Weigh the trade-offs" : L"梳理利弊和建议");
+            idea(L"IdeaDoc", english ? L"Rewrite" : L"润色文字", english ? L"Make a draft clearer" : L"让表达更清晰");
+        }
+        else
+        {
+            idea(L"IdeaExplain", english ? L"Explore" : L"读懂项目", english ? L"Structure and entry points" : L"梳理目录和启动入口");
+            idea(L"IdeaTest", english ? L"Add tests" : L"补充测试", english ? L"Find missing edge cases" : L"找出遗漏的边界用例");
+            idea(L"IdeaDoc", english ? L"Draft docs" : L"起草文档", english ? L"Write a setup guide" : L"根据代码写上手指南");
+        }
         show(L"Welcome", !has);
         fitComposer();
         show(L"Location", has || !!project);
         show(L"Stream", has);
         goal().MinHeight(has ? 50 : 82);
         show(L"Hint", !has || !demo);
-        show(L"Choose", !project && !demo);
+        show(L"Choose", chat && !has);
         show(L"Start", !has);
+        auto submitName = hstring(chat ? (english ? L"Send" : L"发送") : (english ? L"Start" : L"开始"));
+        X::Automation::AutomationProperties::SetName(button(L"Start"), submitName);
+        C::ToolTipService::SetToolTip(button(L"Start"), box_value(submitName + L"   Shift+Enter"));
         show(L"Agent", !has);
         show(L"CurrentAgent", has);
         text(L"CurrentAgent",
@@ -775,7 +802,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                   : L"离线演示使用真实 Git 工作目录，不调用模型。 ");
         else if (ready)
         {
-            text(L"Hint", !gitReady ? (english ? L"Install Git for Windows and restart." : L"请安装 Git for Windows 后重启。")
+            text(L"Hint", chat ? chatHint() : !gitReady ? (english ? L"Install Git for Windows and restart." : L"请安装 Git for Windows 后重启。")
                          : !project ? (english ? L"Open a trusted Git repository to start." : L"请选择一个信任的 Git 仓库。")
                          : !canSubmit() ? (english ? L"Choose the required CLI in Settings → Agents." : L"请在设置 → 智能体中选择所需的 CLI。")
                          : (english ? L"Task context is shared with the selected provider." : L"必要上下文会发往所选模型提供方。"));
@@ -784,17 +811,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 text(L"BranchInfo", L"HEAD · " + get(project, L"head").substr(0, 8) +
                      (english ? L"   ·   Select a local branch or enter a commit." : L"   ·   可选本地分支或输入提交号。"));
         }
-        X::Automation::AutomationProperties::SetName(goal(), has ? (english ? L"Follow-up message" : L"续聊消息")
+        X::Automation::AutomationProperties::SetName(goal(), chat && !has ? (english ? L"Message" : L"对话消息") : has ? (english ? L"Follow-up message" : L"续聊消息")
                                                               : (english ? L"Task goal" : L"任务目标"));
-        goal().PlaceholderText(has ? (english ? L"Send a follow-up…" : L"继续向 Agent 提问或补充要求…")
+        goal().PlaceholderText(chat ? (has ? (english ? L"Ask a follow-up…" : L"继续提问…") : (english ? L"Ask anything…" : L"有什么想问的？")) : has ? (english ? L"Send a follow-up…" : L"继续向 Agent 提问或补充要求…")
                                    : (english ? L"Describe the task…" : L"描述你想完成的任务…"));
         show(L"Send", has && !busy(state));
         show(L"Stop", has && busy(state));
         updateDraft();
 
         text(L"Prompt", english ? L"What would you like to build?" : L"今天想做点什么？");
-        text(L"Guide", !project ? (english ? L"Choose a Git project to get started."
-                                           : L"选择一个 Git 项目，开始你的第一个任务。")
+        text(L"Guide", chat ? (english ? L"Ask directly, or choose a Git project to work with code."
+                                           : L"直接提问，或选择 Git 项目开始编程。")
                                 : (english ? L"Each task starts in a separate Git worktree."
                                            : L"每个任务都会使用独立的 Git 工作目录。"));
         text(L"Title", has ? get(selected, L"title") : (english ? L"New task" : L"新建任务"));
@@ -899,7 +926,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                      english ? L"Showing the latest 64,000 characters." : L"仅保留最近的 64,000 个字符。");
             scrollLog();
         }
-        if (tab == L"Checks")
+        if (!chat && tab == L"Checks")
         {
             text(L"Details", L"");
             renderChecks(t);
@@ -1139,7 +1166,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (service != api)
                         return;
                     auto previousAgent = agent().SelectedIndex();
-                    auto previousProject = project ? activeProjectId() : restoreProject;
+                    auto previousProject = project || resume || recovering || selected ? activeProjectId() : restoreProject;
                     auto previousModel = control<C::ComboBox>(L"ComposerModel").Text();
                     auto previousChannel = control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
                     auto channelId = previousChannel > 0 && previousChannel <= (int)channels.Size()
@@ -1152,7 +1179,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     showConnection();
                     if (!demo)
                         channelBusy(false);
-                    project = p;
+                    project = previousProject == L"chat" ? nullptr : p;
                     projects = ps;
                     for (auto v : projects)
                         if (get(v.GetObject(), L"id") == previousProject)
@@ -1207,6 +1234,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (!health.GetNamedBoolean(L"git"))
                         text(L"Hint", english ? L"Install Git for Windows and reopen the app."
                                               : L"请安装 Git for Windows 后重启。");
+                    if (isChat() && !selected && channels.Size() == 1 && previousChannel < 0)
+                        control<C::ComboBox>(L"ComposerChannel").SelectedIndex(1);
                     auto initialTask = restoreProject == activeProjectId() ? restoreTask : L""s;
                     if (!restoreProject.empty() && initialTask.empty())
                         newTask = true;
@@ -1430,6 +1459,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 savePreferences();
             return;
         }
+        if (isChat() && (name == L"Inspector" || name == L"Console" || name == L"Diff" ||
+                         name == L"Checks" || name == L"Split"))
+            return;
         if (name == L"Inspector" || name == L"HidePane")
         {
             pane = name == L"Inspector" && !pane;
@@ -1601,11 +1633,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 }
             }
         }
-        bool testNode = checked(L"TestNode"), gitStatus = checked(L"GitStatus");
+        bool chat = isChat();
+        bool testNode = !chat && checked(L"TestNode"), gitStatus = !chat && checked(L"GitStatus");
         bool configureRun = (name == L"Start" || name == L"Send") && codexComposer();
         auto options = configureRun ? settingsByDraft[draftKey()] : ComposerSettings{};
         if (configureRun)
             reconcileOptions(options, activeOptions());
+        if (chat)
+        {
+            options.permission = 0;
+            options.plan = false;
+        }
         bool fullAccess = configureRun && !options.plan && options.permission == 3;
         if (fullAccess && MessageBoxW(hwnd,
                 english ? L"Allow full access for this turn? Codex can change files outside the workspace and use the network without additional approval."
@@ -1678,7 +1716,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                 .c_str(),
                             L"Outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
                 return;
-            if (!p || adapter.empty() || value.empty())
+            if ((!p && (!chat || channelId.empty())) || adapter.empty() || value.empty())
             {
                 actionError(L"NO_PROJECT");
                 return;
@@ -1744,7 +1782,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             project = result;
                             readBranches();
                         }
-                        switchProject(id);
+                        switchProject(id, true);
                     });
                     return;
                 }
@@ -1795,7 +1833,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     field(b, L"agent", adapter);
                     if (!demo)
                     {
-                        field(b, L"base", baseRef);
+                        if (!chat)
+                            field(b, L"base", baseRef);
                         if (!channelId.empty())
                         {
                             field(b, L"provider", channelId);
@@ -1807,13 +1846,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             ids.Append(JsonValue::CreateStringValue(L"node-test"));
                         if (gitStatus)
                             ids.Append(JsonValue::CreateStringValue(L"git-status"));
-                        b.SetNamedValue(L"checkIds", ids);
-                        b.SetNamedValue(L"confirmed", JsonValue::CreateBooleanValue(true));
+                        if (!chat)
+                        {
+                            b.SetNamedValue(L"checkIds", ids);
+                            b.SetNamedValue(L"confirmed", JsonValue::CreateBooleanValue(true));
+                        }
                     }
                     if (demo && adapter == L"B · 文案")
                         field(b, L"mode", L"copy");
-                    version(b, p.GetNamedNumber(L"version"));
-                    t = api->call(L"projects/" + get(p, L"id") + L"/tasks", b).GetNamedObject(L"task");
+                    version(b, chat ? 0 : p.GetNamedNumber(L"version"));
+                    auto endpoint = chat ? L"chats"s : L"projects/" + get(p, L"id") + L"/tasks";
+                    t = api->call(endpoint, b).GetNamedObject(L"task");
                     b = JsonObject();
                 }
                 auto id = get(t, L"id");
@@ -1958,7 +2001,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             if (!found)
                                 models.Append(box_value(hstring(chosenModel)));
                         }
-                        auto source = name == L"Start" ? L"new/" + get(p, L"id") : id;
+                        auto source = name == L"Start" ? L"new/" + get(t, L"projectId") : id;
                         if (configureRun)
                         {
                             auto next = options;
@@ -2161,6 +2204,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             agent().SelectedIndex(i);
                 }
                 channelControls();
+                updateDraft();
             });
             for (auto id : {L"Cap", L"Seconds", L"Rates"})
                 control<C::TextBox>(id).TextChanged([this](auto &&, auto &&) {

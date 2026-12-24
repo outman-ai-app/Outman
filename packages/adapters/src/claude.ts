@@ -3,7 +3,11 @@ import { createInterface } from "node:readline";
 import { clean, env } from "./index.ts";
 import { binary, type AgentHooks, type Input } from "./codex.ts";
 export function endpoint(value: string) {
-  if (!/^https?:\/\//i.test(value) || /[\s\\?#]/.test(value) || !URL.canParse(value))
+  if (
+    !/^https?:\/\//i.test(value) ||
+    /[\s\\?#]/.test(value) ||
+    !URL.canParse(value)
+  )
     throw Error("INVALID_ENDPOINT");
   const u = new URL(value);
   if (
@@ -50,11 +54,27 @@ export async function claude(
     "--permission-mode",
     "dontAsk",
   ];
+  if (input.chat)
+    args.push(
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--setting-sources",
+      "",
+    );
   if (input.session) args.push("--resume", input.session);
   if (provider) args.push("--model", provider.model);
   const child = spawn(exe, args, {
     cwd: input.cwd,
-    env: channelEnv(provider),
+    env: input.chat
+      ? {
+          ...channelEnv(provider),
+          HOME: input.cwd,
+          USERPROFILE: input.cwd,
+          CLAUDE_CONFIG_DIR: input.cwd,
+        }
+      : channelEnv(provider),
     stdio: "pipe",
     shell: false,
     windowsHide: true,

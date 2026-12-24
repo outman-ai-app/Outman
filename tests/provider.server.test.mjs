@@ -1,3 +1,4 @@
+import { chatBody, chatStream } from "../packages/adapters/src/chat.ts";
 import { register } from "./fixtures/projects.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -483,6 +484,163 @@ test("T08 run gateway reports stable HTTP and split SSE errors without storing d
     gateway.close();
   }
 });
+
+test("Chat stream preserves split text and rejects tools on both protocols", async () => {
+  const messages = [{ role: "user", content: "你好" }];
+  const payload = JSON.parse(chatBody({ model: "example", messages }, true));
+  assert.deepEqual(payload.messages, messages);
+  assert.equal(payload.tools, undefined);
+  async function stream(anthropic, data) {
+    const transform = chatStream(anthropic);
+    const wire = Buffer.from("data: " + JSON.stringify(data) + "\r\n\r\n");
+    for (const byte of wire) transform.write(Buffer.from([byte]));
+    transform.end();
+    let result = "";
+    for await (const chunk of transform) result += chunk.toString();
+    return result;
+  }
+  assert.match(
+    await stream(true, {
+      type: "content_block_delta",
+      delta: { type: "text_delta", text: "你好" },
+    }),
+    /你好/,
+  );
+  assert.match(
+    await stream(false, { type: "response.output_text.delta", delta: "你好" }),
+    /你好/,
+  );
+  await assert.rejects(
+    stream(true, {
+      type: "content_block_start",
+      content_block: { type: "tool_use" },
+    }),
+    /CHAT_TOOL_BLOCKED/,
+  );
+  await assert.rejects(
+    stream(false, {
+      type: "response.completed",
+      response: { output: [{ type: "custom_tool_call" }] },
+    }),
+    /CHAT_TOOL_BLOCKED/,
+  );
+});
+test(
+  "Chat without Git: real CLI, text-only history, restart, cost and project restrictions",
+  { timeout: 60000 },
+  async (t) => {
+    if (!binary("codex")) return t.skip("Codex not installed");
+    const dir = temp(t),
+      requests = [];
+    const base = await local(t, async (req, res) => {
+      let body = "";
+      for await (const c of req) body += c;
+      requests.push(JSON.parse(body));
+      if (requests.length === 3) {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(
+          'data: {"type":"response.output_item.done","item":{"type":"function_call","name":"unknown"}}\n\n',
+        );
+        return;
+      }
+      streamResponse(res);
+    });
+    const isolated = { ...process.env };
+    for (const k of Object.keys(isolated))
+      if (k.toUpperCase() === "PATH") delete isolated[k];
+    isolated.PATH = [
+      join(binary("codex"), ".."),
+      join(process.env.SystemRoot, "System32"),
+    ].join(";");
+    let app = await start(t, dir, false, 0, isolated);
+    assert.equal((await app.api("health")).git, false);
+    await app.api(
+      "providers/chat",
+      {
+        version: 0,
+        base,
+        protocol: "responses",
+        name: "local",
+        model: "gpt-6.3-astra",
+        options: { auth: "none" },
+      },
+      200,
+      "PUT",
+    );
+    const data = {
+      version: 0,
+      agent: "codex",
+      provider: "chat",
+      providerVersion: 1,
+      goal: "你好",
+    };
+    await app.api("chats", { ...data, base: "HEAD" }, 400);
+    await app.api("chats", { ...data, provider: undefined }, 400);
+    const { task } = await app.api("chats", data);
+    assert.equal(task.mode, "chat");
+    assert.equal(task.worktree, "");
+    const path = "tasks/" + task.id;
+    for (const action of ["diff", "terminal", "report", "export"])
+      assert.equal(
+        (await app.api(path + "/" + action, undefined, 400)).code,
+        "PROJECT_REQUIRED",
+      );
+    for (const [action, extra] of [
+      ["runs", { options: { permissionMode: "workspace-write" } }],
+      ["settings", { autoRepair: 1 }],
+      ["checks", {}],
+      ["review", {}],
+    ]) {
+      assert.equal(
+        (
+          await app.api(
+            path + "/" + action,
+            { version: task.version, ...extra },
+            400,
+          )
+        ).code,
+        "PROJECT_REQUIRED",
+      );
+    }
+    async function send(previous, message) {
+      await app.api(path + "/runs", {
+        version: previous.version,
+        message,
+        options: { permissionMode: "read-only", reasoningEffort: "low" },
+      });
+      return app.until(task.id, "answered", "failed");
+    }
+    const first = await send(task);
+    assert.equal(first.status, "answered", JSON.stringify(first.log));
+    assert.equal(first.reports.length, 0);
+    assert.deepEqual(requests[0].input, [{ role: "user", content: data.goal }]);
+    assert.deepEqual(requests[0].tools, []);
+    assert.equal(requests[0].tool_choice, "none");
+    assert.equal(requests[0].reasoning.effort, "low");
+    assert.ok(!JSON.stringify(requests).includes(dir));
+    assert.deepEqual((await app.api("projects")).projects, []);
+    await app.stop();
+    app = await start(t, dir, false, 0, isolated);
+    const second = await send(first, "再说一次");
+    assert.equal(second.status, "answered", JSON.stringify(second.log));
+    assert.deepEqual(requests[1].input, [
+      ...requests[0].input,
+      { role: "assistant", content: "local-ok" },
+      { role: "user", content: "再说一次" },
+    ]);
+    assert.equal((await app.api("usage?taskId=" + task.id)).rows.length, 2);
+    const third = await send(second, "blocked");
+    assert.equal(third.status, "failed");
+    assert.equal(third.runs.at(-1).error, "CHAT_TOOL_BLOCKED");
+    assert.equal(requests.length, 3);
+    assert.deepEqual(
+      readdirSync(dir).filter(
+        (n) => n === "worktrees" || n.startsWith("chat-"),
+      ),
+      [],
+    );
+  },
+);
 
 function streamResponse(res) {
   res.writeHead(200, { "content-type": "text/event-stream" });

@@ -9,9 +9,13 @@ bool changingPicker = false, gitReady = true;
 bool refsLoaded = false;
 uint64_t refRequest = 0;
 JsonArray localBranches;
+bool isChat()
+{
+    return !demo && (selected ? get(selected, L"mode") == L"chat" : !project);
+}
 wstring activeProjectId()
 {
-    return project ? get(project, L"id") : L""s;
+    return project ? get(project, L"id") : demo ? L""s : L"chat"s;
 }
 wstring draftKey()
 {
@@ -30,7 +34,7 @@ void rememberProject(JsonObject const &info)
 void syncProjectPicker(bool rebuild = false)
 {
     auto picker = control<C::ComboBox>(L"ProjectPicker");
-    bool multiple = !demo && projects.Size() > 1;
+    bool multiple = !demo && projects.Size() > 0;
     show(L"ProjectPicker", multiple);
     show(L"SingleProject", !multiple);
     if (!multiple)
@@ -59,7 +63,14 @@ void syncProjectPicker(bool rebuild = false)
         C::ToolTipService::SetToolTip(item, box_value(hstring(path)));
         picker.Items().Append(item);
     }
-    picker.SelectedIndex(current);
+    if (picker.Items().Size() == projects.Size())
+    {
+        C::ComboBoxItem chat;
+        chat.Content(box_value(english ? L"Chat" : L"普通对话"));
+        X::Automation::AutomationProperties::SetName(chat, english ? L"Chat" : L"普通对话");
+        picker.Items().Append(chat);
+    }
+    picker.SelectedIndex(project ? current : (int)projects.Size());
     changingPicker = false;
 }
 void readBranches()
@@ -150,10 +161,18 @@ void changeProject(wstring const &id)
     syncProjectPicker();
     readBranches();
 }
-void switchProject(wstring const &id)
+void switchProject(wstring const &id, bool carryDraft = false)
 {
     recordPage();
+    auto source = draftKey();
     setSession(nullptr, id);
+    if (carryDraft && source == L"new/chat" && drafts[draftKey()].empty())
+    {
+        drafts[draftKey()] = std::move(drafts[source]);
+        goal().Text(drafts[draftKey()]);
+    }
+    if (isChat() && pick(L"ComposerChannel") <= 0 && channels.Size() == 1)
+        control<C::ComboBox>(L"ComposerChannel").SelectedIndex(1);
     control<C::TextBox>(L"Search").Text(L"");
     navigate(L"Workspace", false);
     focusEditor();
@@ -162,9 +181,9 @@ void connectProjects()
 {
     control<C::ComboBox>(L"ProjectPicker").SelectionChanged([this](auto &&, auto &&) {
         auto i = control<C::ComboBox>(L"ProjectPicker").SelectedIndex();
-        if (changingPicker || !ready || i < 0 || i >= (int)projects.Size())
+        if (changingPicker || !ready || i < 0 || i > (int)projects.Size())
             return;
-        auto id = get(projects.GetAt(i).GetObject(), L"id");
+        auto id = i == (int)projects.Size() ? L"chat"s : get(projects.GetAt(i).GetObject(), L"id");
         if (id != activeProjectId())
             switchProject(id);
     });

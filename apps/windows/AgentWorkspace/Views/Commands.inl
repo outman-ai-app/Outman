@@ -264,9 +264,12 @@ C::MenuFlyout taskMenu(JsonObject const &task)
     item(L"Rename", english ? L"Rename" : L"重命名", L"\uE8AC");
     item(L"ReviewLimit", english ? L"Task settings" : L"任务设置", L"\uE713");
     menu.Items().Append(C::MenuFlyoutSeparator());
-    item(L"Checks", english ? L"Review checks" : L"检查记录", L"\uE9D5");
-    item(L"Diff", english ? L"View changes" : L"查看变更", L"\uE8B7");
-    menu.Items().Append(C::MenuFlyoutSeparator());
+    if (get(task, L"mode") != L"chat")
+    {
+        item(L"Checks", english ? L"Review checks" : L"检查记录", L"\uE9D5");
+        item(L"Diff", english ? L"View changes" : L"查看变更", L"\uE8B7");
+        menu.Items().Append(C::MenuFlyoutSeparator());
+    }
     item(L"Archive",
          archived ? (english ? L"Restore task" : L"恢复任务") : (english ? L"Archive task" : L"归档任务"),
          archived ? L"\uE7A7" : L"\uE7B8", !busy(get(task, L"status")));

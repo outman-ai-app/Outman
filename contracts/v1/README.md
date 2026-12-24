@@ -13,10 +13,16 @@
 - GET /health、/agents、/projects、/tasks、/inbox、/usage、/providers
 - GET /catalog
 - GET /projects/:id/refs
-- POST /projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
+- POST /chats、/projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
 - GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
 - PUT /tasks/:id/budget、/tasks/:id/settings、/agents/:id、/providers/:id
 - GET /events?after=seq 返回可重放事件查询，生产 SSE 使用同一事件序列和心跳。
+
+## 普通对话
+
+`POST /chats` 创建文本会话。请求包含 commandId、version（0）、goal、agent 以及已保存的 provider。可用 providerVersion 校验渠道版本，model 缺省时使用渠道默认模型。返回 task，mode 和 projectId 均为 `chat`。这是保留的用量分组，不在项目列表内。SQLite 中任务的项目外键为空。worktree、common、base 和 branch 为空字符串。
+
+首轮和续聊复用 `POST /tasks/:id/runs`，读取历史使用 `GET /tasks?conversation=:id` 与 `GET /tasks/:id/conversation`。成功状态为 `answered`，不生成验收报告。运行、停止、归档、预算和用量按任务接口处理。Codex 的 options 如传入，须为只读和默认协作模式。拒绝检查、自动修复、文件变更、终端和验收接口，返回 PROJECT_REQUIRED。普通对话需要已保存的渠道，缺失时返回 CHAT_PROVIDER_REQUIRED。
 
 ## 项目与基准
 

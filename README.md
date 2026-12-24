@@ -4,11 +4,14 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 ## 已实现流程
 
+- [普通对话](docs/screenshots/layout-chat-start.png)无需 Git 项目。安装对应的本机 Agent CLI，在设置中保存服务商，然后选择渠道与模型。输入消息，按 Shift+Enter 或点发送箭头。单按 Enter 换行。普通对话通过所选渠道发送文本，不提供文件操作、终端或自动检查。
+- [继续对话](docs/screenshots/layout-chat-followup.png)时使用当前问题和最近的完整问答，总计最多 64,000 个 UTF-16 代码单元。历史保存在本机，重启后仍可继续。选择 Git 项目会切到独立的项目会话。从侧栏项目列表选择“普通对话”可以切回。CLI 默认认证可用于项目任务。
+
 - 打开可信 Git 项目。添加第二个仓库后，可在侧栏切换项目。最近任务按项目显示，总览与收件箱保留跨项目视图。重启后恢复上次选中的项目和会话。
 - 在设置的「项目」页选择本地分支或输入提交号，留空时使用 HEAD。新任务从已提交的版本创建独立 Worktree 和分支，主目录未提交的内容不会带入任务。刷新会重新读取分支和工作区状态。
 - 新会话草稿、基准选择和检查选项按项目在当前窗口内分别保留。退出会丢弃未发送的文字和这些临时选项。
 - 启动离线演示任务，观察真实子进程输出、审批、失败检查、原 Agent 返工、Diff、费用和人工验收报告。
-- 在[新会话](docs/screenshots/layout-home.png)中选择项目和 Agent，用上箭头按钮或 Ctrl+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
+- 在[项目模式](docs/screenshots/layout-home.png)中选择项目和 Agent，用上箭头按钮或 Shift+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
 - [输入框](docs/screenshots/session-draft.png)聚焦时会显示紫色边框。空白内容不可发送。达到 14,000 个 UTF-16 代码单元后显示长度，超过 16,000 时保留草稿并提示分段。
 - 点击侧栏的“最近任务”可折叠或展开历史。搜索会展开任务列表。点击[总览](docs/screenshots/overview.png)的统计数字筛选任务，再点同一项恢复全部未归档任务。筛选后可以继续切换列表和看板。没有匹配任务时，可从[空白页](docs/screenshots/overview-empty.png)返回全部或新建会话。
 - [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
@@ -27,7 +30,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 使用 Ctrl+B 切换侧栏，Alt+← 和 Alt+→ 后退或前进。Esc 可收起窄窗侧栏、详情栏或退出设置。页面动效遵循 Windows 动画设置。
 - Ctrl+N 新建会话，Ctrl+, 打开设置并聚焦当前选项卡。按 Tab 进入设置项。通用设置底部列出[键盘快捷键](docs/screenshots/layout-shortcuts.png)。
 - 双栏下可以拖动[详情栏分隔条](docs/screenshots/layout-review.png)，也可聚焦分隔条后按 ← 或 → 调整宽度，Home 恢复默认值。重新打开窗口会保留宽度偏好。
-- 按 Ctrl+K 搜索，使用 ↑ 和 ↓ 选择任务，Enter 打开，Esc 清空搜索。会话输入框内 Enter 换行，Ctrl+Enter 发送。终端输入框内 Enter 执行命令。输入法组合期间暂停工作台快捷键。
+- 按 Ctrl+K 搜索，使用 ↑ 和 ↓ 选择任务，Enter 打开，Esc 清空搜索。会话输入框内 Enter 换行，Shift+Enter 发送。终端输入框内 Enter 执行命令。输入法组合期间暂停工作台快捷键。
 - [终端](docs/screenshots/terminal-reading.png)保留最近约 64,000 个 UTF-16 代码单元。向上滚动可暂停跟随，点击“最新输出”回到末尾。
 - [连接中断](docs/screenshots/offline.png)时，顶部可手动重新连接。仅实时更新暂停时，重连会复用仍在运行的本机服务。未发送的消息保留在当前窗口内。重连后请先确认任务状态，客户端不会自动重发消息或代为审批。
 - 通过 Codex app-server 适配器处理握手、流式消息、审批、续聊、用量、取消和恢复。Claude Code 适配器和 Anthropic Messages 本地兼容端点已提供，真实 Claude CLI 仍需本机安装。

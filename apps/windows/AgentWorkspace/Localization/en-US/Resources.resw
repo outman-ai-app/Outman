@@ -203,7 +203,7 @@
   <data name="ChannelName" xml:space="preserve"><value>Channel name</value></data>
   <data name="Model" xml:space="preserve"><value>Default model (optional)</value></data>
   <data name="Endpoint" xml:space="preserve"><value>Base URL</value></data>
-  <data name="SubmitHelp" xml:space="preserve"><value>Enter for a new line, Ctrl+Enter to send</value></data>
+  <data name="SubmitHelp" xml:space="preserve"><value>Enter for a new line, Shift+Enter to send</value></data>
   <data name="KeyLabel6" xml:space="preserve"><value>New line</value></data>
   <data name="KeyLabel7" xml:space="preserve"><value>Stop current task</value></data>
   <data name="KeyLabel8" xml:space="preserve"><value>Save plan draft</value></data>

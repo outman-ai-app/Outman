@@ -1,5 +1,14 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 普通对话与 Shift+Enter
+
+- Windows 11 x64，175% 缩放。Debug 和 Release 均通过原生构建、606 个 XAML 名称引用检查、NativeTests 与独立进程临时凭据测试。`pnpm build:server`、`pnpm typecheck`、`pnpm test:contract` 和 `pnpm test:server` 通过，服务端 41 项全部通过。
+- T01 / T08 在测试服务的 PATH 中去掉 Git，确认健康检查返回 git=false。本机 Codex CLI 配合隔离的回环 Responses 端点完成首轮、重启与续聊，核对请求仅包含当前会话文本、正常记账、未创建工作树和临时目录清理。验证普通对话拒绝终端、检查、修复、验收和变更查询。两种协议均覆盖 UTF-8 分块、工具调用拦截。没有使用账号密钥或收费服务，没有调用真实 Claude Code。
+- `pwsh -File scripts/test-ui.ps1 -ChatOnly -Screenshots -Executable dist/plain-chat/windows-x64/outman.exe` 在新配置中用 Shift+Enter 发送[第一条消息](screenshots/layout-chat-start.png)，关闭并重启后点击发送完成[带上下文的续聊](screenshots/layout-chat-followup.png)。原先宽窗口的消息正文受滚动区域和内层宽度双重约束，现只限制滚动区域宽度。截图及消息边界复核通过。
+- T17 `-LayoutOnly -Chords` 验证 Enter 换行、Ctrl+Enter 不提交、Shift+Enter 提交两行项目任务，达到预期的首轮检查失败。覆盖中英文、按钮辅助功能名称、侧栏与详情焦点和 1440 / 1100 / 510 / 480 四种窗口宽度。真实输入法候选仍需实机验证。
+- `pwsh -File scripts/audit-windows.ps1 -Variant plain-chat` 解压后标准回归通过，覆盖项目切换、普通对话与项目草稿隔离、恢复、渠道、菜单、终端、预算、历史、审批和断线重连。模板搜索预览测试曾在输入框获得焦点前按下回车，现等待焦点就绪后再操作，复测通过。
+- 未签名 Alpha 包 `dist/plain-chat/outman-windows-x64.zip` 共 75,458,483 字节。SHA-256 为 `3C318F1533B7C66FD1B1C7FDAFAAD07FF82EE0BB2BD15136D0EAAE58A9136A6F`。206 个文件逐个匹配。解压验证私有 WinUI、118 个模块、私有 Node、回环监听和未认证 401。
+
 ## 2026-12-24 · Codex 模型能力、凭据和真实用量
 
 ### T06 真实 CodeProxy 测试

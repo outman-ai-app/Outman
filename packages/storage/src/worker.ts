@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { mkdirSync, existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, writeFileSync, mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID as uuid } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -331,21 +332,56 @@ function hooks(
 async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
   let t = task(id);
   const run = t.runs.at(-1);
+  const chat = t.mode === "chat";
+  let scratch: string | undefined;
+  async function cleanup() {
+    if (!scratch) return;
+    try {
+      await rm(scratch, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      });
+    } catch {
+      store.event(t, run?.id ?? null, "chat.cleanup_failed", {});
+    }
+    scratch = undefined;
+  }
   try {
-    await verify(t);
+    if (chat) {
+      ensure(
+        !demo && !checksOnly && t.provider && t.model,
+        "CHAT_PROVIDER_REQUIRED",
+      );
+      scratch = mkdtempSync(join(dir, "chat-"));
+    } else await verify(t);
     signal.throwIfAborted();
     if (!checksOnly && run) {
       let gateway: Awaited<ReturnType<typeof runGateway>> | undefined;
       const h = hooks(id, run.id, signal, (input, output) =>
         gateway?.takeBill(input, output),
       );
+      let answered = false;
+      if (chat) {
+        const saveText = h.text;
+        h.text = (s) => {
+          if (s.trim()) answered = true;
+          saveText(s);
+        };
+        h.approve = async () => false;
+      }
       if (!demo) {
         const input = {
-          cwd: t.worktree,
+          cwd: scratch ?? t.worktree,
+          chat,
           message: run.message,
-          session: t.runs.findLast((r) => r.session)?.session,
+          session: chat
+            ? undefined
+            : t.runs.findLast((r) => r.session)?.session,
           signal,
           ...run.options,
+          ...(chat ? { permissionMode: "read-only" as const } : {}),
         };
         const provider = taskProvider(t);
         if (t.provider)
@@ -360,6 +396,13 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
                 ? ""
                 : await requestKey(t, provider),
               signal,
+              chat
+                ? {
+                    model: t.model!,
+                    messages: store.chatMessages(t),
+                    options: run.options,
+                  }
+                : undefined,
             )
           : undefined;
         try {
@@ -415,10 +458,17 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
             });
         } else h.text("已拒绝写入 · No file written");
       }
+      if (chat) await cleanup();
       signal.throwIfAborted();
       t = task(id);
       const current = t.runs.at(-1)!;
       current.end = now();
+      if (chat) {
+        ensure(answered, "INCOMPLETE");
+        current.status = "answered";
+        change(t, "answered", "run.finished");
+        return;
+      }
       current.status = "needs_review";
       change(t, "verifying", "run.finished");
     }
@@ -455,6 +505,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
       { result: report.result },
     );
   } catch (e) {
+    if (chat) await cleanup();
     t = task(id);
     const status =
       signal.reason === "budget"
@@ -610,6 +661,7 @@ async function route(path: string, method: string, b: Body) {
     if (path === "catalog") return catalog(dir, store);
     if (kind === "tasks" && action === "terminal") {
       const t = task(id);
+      ensure(t.mode !== "chat", "PROJECT_REQUIRED");
       return { worktree: await verify(t), active: busy(t.status) };
     }
     if (path === "projects") return { projects: projects() };
@@ -670,6 +722,8 @@ async function route(path: string, method: string, b: Body) {
         ensure(Number.isSafeInteger(before) && before > 0, "BAD_CURSOR");
         return store.conversation(t.id, before);
       }
+      if (["diff", "report", "export"].includes(action))
+        ensure(t.mode !== "chat", "PROJECT_REQUIRED");
       if (action === "diff") return snapshot(t, t.specs);
       if (action === "report" || action === "export") {
         const r = t.reports.at(-1);
@@ -766,7 +820,7 @@ async function route(path: string, method: string, b: Body) {
     ensure(b.version === (prior?.version ?? 0), "STALE_VERSION");
     ensure(
       !projects().some((p) => within(p.root, file)) &&
-        !tasks().some((t) => within(t.worktree, file)),
+        !tasks().some((t) => t.mode !== "chat" && within(t.worktree, file)),
       "UNSAFE_PATH",
     );
     chooseBinary(id, file);
@@ -878,13 +932,37 @@ async function route(path: string, method: string, b: Body) {
       return { project: p };
     });
   }
-  if (kind === "projects" && action === "tasks") {
-    const p = projects().find((x) => x.id === id);
-    ensure(p, "PROJECT_NOT_FOUND");
-    ensure(b.version === p.version, "STALE_VERSION");
+  const chat = path === "chats";
+  if (chat || (kind === "projects" && action === "tasks")) {
+    const p = chat ? undefined : projects().find((x) => x.id === id);
+    ensure(chat || p, "PROJECT_NOT_FOUND");
+    ensure(b.version === (p?.version ?? 0), "STALE_VERSION");
+    if (chat) {
+      ensure(!demo && b.provider, "CHAT_PROVIDER_REQUIRED");
+      ensure(
+        Object.keys(b).every((k) =>
+          [
+            "commandId",
+            "version",
+            "goal",
+            "agent",
+            "provider",
+            "providerVersion",
+            "model",
+          ].includes(k),
+        ),
+        "PROJECT_REQUIRED",
+      );
+    }
     const goal = str(b.goal),
       taskId = uuid();
-    const mode = demo ? (b.mode === "copy" ? "copy" : "billing") : "";
+    const mode = chat
+      ? "chat"
+      : demo
+        ? b.mode === "copy"
+          ? "copy"
+          : "billing"
+        : "";
     if (!demo && Array.isArray(b.checkIds) && b.checkIds.length)
       ensure(b.confirmed === true, "CONFIRM_CHECKS");
     const specs = definitions(
@@ -909,19 +987,16 @@ async function route(path: string, method: string, b: Body) {
     );
     const model = b.model === undefined ? provider?.model : b.model;
     ensure(provider ? validModel(model) : model === undefined, "INVALID_MODEL");
-    const tree = await createTree(
-      dir,
-      p,
-      taskId,
-      b.base ? str(b.base) : "HEAD",
-    );
+    const tree = chat
+      ? { worktree: "", common: "", base: "", branch: "" }
+      : await createTree(dir, p!, taskId, b.base ? str(b.base) : "HEAD");
     const t: Task = {
       ...tree,
       provider: provider?.id,
       providerVersion: provider?.version,
       model: validModel(model) ? model : undefined,
       id: taskId,
-      projectId: id,
+      projectId: chat ? "chat" : id,
       limits: demo && mode === "billing" ? { task: 1000000 } : {},
       goal,
       title: goal.slice(0, 50),
@@ -988,6 +1063,16 @@ async function route(path: string, method: string, b: Body) {
   const t = task(id);
   ensure(t.version === b.version, "STALE_VERSION");
   ensure(!busy(t.status), "TASK_BUSY");
+  if (t.mode === "chat") {
+    ensure(
+      !["checks", "review"].includes(action) &&
+        !b.repair &&
+        b.autoRepair === undefined &&
+        b.checkIds === undefined &&
+        !b.confirmFullAccess,
+      "PROJECT_REQUIRED",
+    );
+  }
   if (action === "review") {
     const r = t.reports.at(-1);
     ensure(
@@ -1042,6 +1127,12 @@ async function route(path: string, method: string, b: Body) {
         "RETRY_LIMIT",
       );
     const options = runOptions(b, t, repair);
+    if (t.mode === "chat" && options)
+      ensure(
+        options.permissionMode === "read-only" &&
+          options.collaborationMode === "default",
+        "PROJECT_REQUIRED",
+      );
     const runId = uuid();
     t.runs.push({
       options,

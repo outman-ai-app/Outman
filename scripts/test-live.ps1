@@ -1,4 +1,52 @@
 # Local mode uses a disposable profile and process-only sample credentials.
+function Test-PlainChat {
+ . "$PSScriptRoot/test-layout.ps1"
+ $si=[Diagnostics.ProcessStartInfo]::new((Get-Command node.exe).Source)
+ $si.ArgumentList.Add("$root/tests/fixtures/chat.mjs")
+ $si.ArgumentList.Add($testId)
+ $si.UseShellExecute=$false
+ $si.CreateNoWindow=$true
+ $si.RedirectStandardInput=$true
+ $server=[Diagnostics.Process]::Start($si)
+ try{
+  for($i=0;$i -lt 100 -and !(Test-Path "$dir/chat-ready");$i++){
+   if($server.HasExited){throw 'Chat fixture exited'}
+   Start-Sleep -Milliseconds 100
+  }
+  if(!(Test-Path "$dir/chat-ready")){throw 'Chat fixture not ready'}
+  Open-TestWindow -Local
+  $null=Wait-Control ChatLabel
+  if((Find-Control PermissionPicker) -or (Find-Control CollaborationPicker)){throw 'Project controls in chat'}
+  if((Get-Field ComposerModel).Current.Value -ne 'gpt-6.3-astra'){throw 'Missing chat model'}
+  if($Screenshots){Set-DemoSize 1360 790;Press-Control Theme}
+  (Get-Field Goal).SetValue('你好')
+  (Wait-Control Goal).SetFocus()
+  Assert-ReaderLabel Start '发送' 'Shift+Enter'
+  Wait-Evidence 'Shift\+Enter 发送'
+  if($Screenshots){Save-LayoutShot chat-start}
+  if(![DemoLayout]::ShiftEnter($proc.MainWindowHandle,$proc.Id)){throw 'Chat input not focused'}
+  Wait-Evidence '你好！有什么可以帮你的'
+  Wait-Evidence '已回复'
+  if((Find-Control Inspector) -or (Find-Control Console) -or (Find-Control Accept)){throw 'Project actions in chat'}
+  Close-TestWindow
+  Open-TestWindow -Local
+  Wait-Evidence '你好！有什么可以帮你的'
+  (Get-Field Goal).SetValue('我刚才说了什么？')
+  Press-Control Send
+  Wait-Evidence '你刚才说了“你好”'
+  Wait-Evidence '已回复'
+  $bubble=Wait-Control '我刚才说了什么？' -ByName
+  $r=$bubble.Current.BoundingRectangle
+  $bounds=$window.Current.BoundingRectangle
+  if($r.Right -gt $bounds.Right -or $r.Left -lt $bounds.Left){throw 'Message extends outside window'}
+  if($Screenshots){Save-LayoutShot chat-followup}
+  if(Test-Path "$dir/worktrees"){throw 'Unexpected worktree'}
+  Write-Output 'Chat without project: Shift+Enter, real Codex with local endpoint, restart, context and send button passed'
+ }finally{
+  $server.StandardInput.Close()
+  if(!$server.WaitForExit(4000)){$server.Kill()}
+ }
+}
 function Test-LocalProjects {
  function Select-TestProject([string]$name){
   $selector=(Wait-Control ProjectPicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
@@ -64,6 +112,19 @@ function Test-LocalProjects {
  Open-TestWindow -Local
  $null=Wait-Control CurrentAgent
  if((Wait-Control Location).Current.Name -ne $other){throw 'Selected task lost on restart'}
+ $selector=(Wait-Control ProjectPicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $selector.Expand()
+ (Wait-Control '普通对话' -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ $null=Wait-Control ChatLabel
+ Wait-Evidence '暂无对话'
+ if(Find-Control Count){throw 'Project history leaked into chat'}
+ (Get-Field Goal).SetValue('对话草稿')
+ Select-TestProject $other
+ Assert-Goal '^$'
+ Press-Control GoBack
+ Assert-Goal '^对话草稿$'
+ Press-Control GoForward
+ Assert-Goal '^$'
  Write-Output 'T01/T02 UIA local project history, branch selection, draft isolation, navigation and restart'
  Close-TestWindow
  # Restrict only the child processes launched by this test. Never change user settings.
@@ -279,7 +340,7 @@ function Test-ProviderSetup {
    Set-DemoSize 480 720
    Assert-WithinWindow ComposerChannel
    Assert-WithinWindow ComposerModel
-   foreach($id in 'PermissionPicker','CollaborationPicker','RunOptions'){Assert-WithinWindow $id}
+   foreach($id in 'ChatLabel','RunOptions'){Assert-WithinWindow $id}
    Save-LayoutShot composer-channel-narrow
    Set-DemoSize 1360 790
   }
@@ -650,8 +711,15 @@ function Test-LocalLists {
  if(Find-Control Template0){throw 'Unexpected favorite after reopening'}
  $box=Wait-Control MarketSearch
  (Get-Field MarketSearch).SetValue('测试设计')
- $box.SetFocus()
- Press-Key 13
+ Wait-Evidence '模板\s+1'
+ # Focus can move when the compact drawer finishes closing. Only retry opening a preview.
+ for($attempt=0;$attempt -lt 3 -and !(Find-Control ApplyTemplate);$attempt++){
+  $box.SetFocus()
+  for($i=0;$i -lt 15 -and !$box.Current.HasKeyboardFocus;$i++){Start-Sleep -Milliseconds 100}
+  if(!$box.Current.HasKeyboardFocus){continue}
+  Press-Key 13
+  Start-Sleep -Milliseconds 250
+ }
  $null=Wait-Control ApplyTemplate
  Press-Key 27
  if(Find-Control ApplyTemplate){throw 'Template still open after Esc'}

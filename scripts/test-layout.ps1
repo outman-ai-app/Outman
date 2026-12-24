@@ -39,6 +39,7 @@ public static class DemoLayout {
  [DllImport("user32")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr key,IntPtr data);
  [DllImport("user32")] static extern uint MapVirtualKey(uint key,uint mode);
  public static bool Ctrl(IntPtr h,uint process,uint vk) {return Chord(h,process,vk,false);}
+ public static bool ShiftEnter(IntPtr h,uint process) {return Chord(h,process,13,true);}
  public static bool ShiftTab(IntPtr h,uint process) {return Chord(h,process,9,true);}
  static bool Chord(IntPtr h,uint process,uint vk,bool shift) {
   uint pid;
@@ -139,7 +140,7 @@ function Test-WorkspaceLayout {
   Assert-ReaderLabel New '新建会话' 'Ctrl+N'
   Assert-ReaderLabel Search '搜索任务' 'Ctrl+K'
   Assert-ReaderLabel Agent '选择 Agent'
-  Assert-ReaderLabel Start '开始' 'Ctrl+Enter'
+  Assert-ReaderLabel Start '开始' 'Shift+Enter'
   Assert-WithinWindow IdeaDoc
   Save-LayoutShot home
   (Wait-Control Goal).SetFocus()
@@ -174,10 +175,12 @@ function Test-WorkspaceLayout {
   if($Chords){
    Assert-DemoFocus Goal
    Press-DemoCtrl 13
+   if(!(Find-Control Start)){throw 'Old Ctrl+Enter shortcut submitted draft'}
+   if(![DemoLayout]::ShiftEnter($proc.MainWindowHandle,$proc.Id)){throw 'No focus for Shift+Enter'}
   }else{Press-Control Start}
   Wait-Evidence 'exit 1'
   $null=Wait-Control Repair
-  if($Chords){Write-Output 'T17 Ctrl+Enter submitted a two-line demo task and reached the expected first check failure'}
+  if($Chords){Write-Output 'T17 Shift+Enter submitted a two-line demo task and reached the expected first check failure'}
   Assert-ReaderLabel Goal '续聊消息'
   Assert-ReaderLabel ResizePane '详情栏宽度'
   Assert-WithinWindow Repair
@@ -207,11 +210,24 @@ function Test-WorkspaceLayout {
   Press-Control Sidebar; Press-Control Options
   (Get-ScrollView Settings).SetScrollPercent(-1,100)
   Assert-WithinWindow KeyLabel11
+  function Show-SubmitShortcut {
+   $view=Get-ScrollView Settings
+   $label=Wait-Control KeyLabel2
+   $top=(Wait-Control Settings).Current.BoundingRectangle.Top
+   for($i=0;$i -lt 14 -and ($label.Current.IsOffscreen -or $label.Current.BoundingRectangle.Top -lt ($top+30));$i++){
+    $view.Scroll([Windows.Automation.ScrollAmount]::NoAmount,[Windows.Automation.ScrollAmount]::SmallDecrement)
+    Start-Sleep -Milliseconds 120
+   }
+   Assert-WithinWindow KeyLabel2
+   $null=Wait-Control 'Shift + Enter' -ByName
+  }
+  Show-SubmitShortcut
   Save-LayoutShot shortcuts
   Press-Control Language; Press-Control Theme
   Wait-Evidence 'Reset width'
   Set-DemoSize 1100 720
   (Get-ScrollView Settings).SetScrollPercent(-1,100)
+  Show-SubmitShortcut
   Save-LayoutShot shortcuts-en
   Assert-ReaderLabel New 'New session' 'Ctrl+N'
   Assert-ReaderLabel Search 'Search tasks' 'Ctrl+K'

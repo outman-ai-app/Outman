@@ -360,8 +360,8 @@
               <ColumnDefinition />
               <ColumnDefinition x:Name="OtherColumn" Width="0" />
             </Grid.ColumnDefinitions>
-            <ScrollViewer x:Name="Flow" VerticalScrollBarVisibility="Auto">
-              <StackPanel x:Name="ThreadBody" MaxWidth="800" Padding="5,8,14,14" Spacing="14">
+            <ScrollViewer x:Name="Flow" MaxWidth="760" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="ThreadBody" Padding="5,8,14,14" Spacing="14">
                 <Button x:Name="Earlier" Style="{StaticResource QuietButton}" HorizontalAlignment="Center" Visibility="Collapsed" Content="加载更早的消息" />
                 <StackPanel x:Name="Turns" Spacing="24" />
                 <StackPanel x:Name="Decision" Visibility="Collapsed" Padding="16,14" CornerRadius="12" Background="{ThemeResource Box}" BorderBrush="{ThemeResource Orange}" BorderThickness="3,0,0,0" Spacing="10">
@@ -445,6 +445,10 @@
                     <TextBlock x:Name="DraftSize" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" HorizontalAlignment="Right" Margin="16,0,18,5" FontSize="12" Foreground="{ThemeResource Muted}"/>
                     <Grid x:Name="RunSettings" Margin="12,0,12,7" Visibility="Collapsed" ColumnSpacing="2">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <StackPanel x:Name="ChatBadge" Orientation="Horizontal" Spacing="6" Margin="7,4,0,4" Visibility="Collapsed">
+                        <FontIcon Glyph="&#xE8BD;" FontSize="14" Foreground="{ThemeResource Blue}"/>
+                        <TextBlock x:Name="ChatLabel" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource Sub}"/>
+                      </StackPanel>
                       <Button x:Name="PermissionPicker" Style="{StaticResource QuietButton}" Padding="7,4" MinHeight="28">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <FontIcon Glyph="&#xEA18;" FontSize="14"/>
@@ -481,7 +485,7 @@
                           <ColumnDefinition Width="Auto"/>
                           <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
-                        <Path Width="17" Height="16" Stroke="{ThemeResource Sub}" StrokeThickness="1.35" StrokeLineJoin="Round" Data="M1,4 Q1,2 3,2 L6,2 8,4 14,4 Q16,4 16,6 L16,12 Q16,14 14,14 L3,14 Q1,14 1,12 Z M1,6.5 H16"/>
+                        <Path x:Name="ProjectGlyph" Width="17" Height="16" Stroke="{ThemeResource Sub}" StrokeThickness="1.35" StrokeLineJoin="Round" Data="M1,4 Q1,2 3,2 L6,2 8,4 14,4 Q16,4 16,6 L16,12 Q16,14 14,14 L3,14 Q1,14 1,12 Z M1,6.5 H16"/>
                         <Button x:Name="Choose" Grid.Column="1" Style="{StaticResource QuietButton}" Padding="3,0" MinHeight="26"/>
                         <TextBlock x:Name="Location" Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource Sub}" FontSize="13" TextTrimming="CharacterEllipsis"/>
                         <StackPanel Grid.Column="2" x:Name="BaseInfo" Spacing="6" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -1527,7 +1531,7 @@
                 <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock x:Name="KeyLabel2" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Enter" Style="{StaticResource KeyText}"/></Border>
+                  <Border Grid.Column="1" Style="{StaticResource KeyCap}"><TextBlock Text="Shift + Enter" Style="{StaticResource KeyText}"/></Border>
                 </Grid>
                 <Grid ColumnSpacing="12" Padding="0,4,0,9" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
                   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

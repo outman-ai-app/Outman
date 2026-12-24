@@ -499,6 +499,8 @@ wstring runIssue(wstring const &code)
 {
     static const std::map<wstring, std::pair<wstring, wstring>> errors{
         {L"FAST_MODE_UNAVAILABLE", {L"当前模型未启用快速模式。请关闭快速模式后重试，或选择其他模型。", L"Fast mode is unavailable for this model. Turn it off or choose another model."}},
+        {L"CHAT_TOOL_BLOCKED", {L"普通对话已拦截工具请求。需要处理文件时，请选择 Git 项目。", L"Tool request blocked in chat. Select a Git project to work with files."}},
+        {L"CHAT_PROTOCOL", {L"渠道未返回可读取的流式消息，请检查协议和模型。", L"Check that the provider and model support streaming."}},
         {L"PERMISSION_UNAVAILABLE", {L"当前 Codex 未启用所选权限，已停止发送。请检查版本或切换权限。", L"Codex could not apply the selected permissions. Check its version or choose another mode."}},
         {L"INVALID_KEY", {L"认证失败（401）。请检查渠道密钥和认证方式。", L"Authentication failed (401). Check the key and authentication method."}},
         {L"FORBIDDEN", {L"服务商拒绝了对话请求（403）。请确认该密钥有权使用所选模型。", L"Chat request denied (403). Check model access for this key."}},
@@ -554,7 +556,7 @@ void reopenFailedWithModel(JsonObject task, JsonObject failedRun)
 {
     auto message = get(failedRun, L"message");
     auto projectId = get(task, L"projectId");
-    if (!ready || !project || sessionId() != get(task, L"id") || activeProjectId() != projectId ||
+    if (!ready || sessionId() != get(task, L"id") || activeProjectId() != projectId ||
         get(selected, L"status") != L"failed" || message.empty() ||
         selected.GetNamedNumber(L"version") != task.GetNamedNumber(L"version"))
         return;

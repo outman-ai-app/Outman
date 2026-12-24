@@ -18,6 +18,7 @@ export type AgentHooks = {
 };
 export type Input = Partial<RunOptions> & {
   cwd: string;
+  chat?: boolean;
   message: string;
   session?: string;
   model?: string;
@@ -161,6 +162,14 @@ export async function codex(
   const catalog = typeof handshakeOnly === "object" ? handshakeOnly : null;
   let catalogRequest = 0;
   const gateway = input.gateway;
+  if (input.chat || catalog)
+    args = [
+      ...args,
+      "-c",
+      "features.plugins=false",
+      "-c",
+      "check_for_update_on_startup=false",
+    ];
   if (gateway)
     args = [
       ...args,
@@ -175,9 +184,20 @@ export async function codex(
   const child = spawn(exe, args, {
     cwd: input.cwd,
     env: catalog
-      ? { ...env, CODEX_HOME: catalog.home }
+      ? { ...env, CODEX_HOME: catalog.home, GIT_ALLOW_PROTOCOL: "file" }
       : gateway
-        ? { ...codexEnv(), OUTMAN_RUN_KEY: gateway.key }
+        ? {
+            ...(input.chat
+              ? {
+                  ...env,
+                  GIT_ALLOW_PROTOCOL: "file",
+                  CODEX_HOME: input.cwd,
+                  HOME: input.cwd,
+                  USERPROFILE: input.cwd,
+                }
+              : codexEnv()),
+            OUTMAN_RUN_KEY: gateway.key,
+          }
         : codexEnv(),
     windowsHide: true,
     shell: false,
@@ -273,6 +293,15 @@ export async function codex(
           }
           const params = {
             cwd: input.cwd,
+            ...(input.chat
+              ? {
+                  ephemeral: true,
+                  config: {
+                    web_search: "disabled",
+                    features: { plugins: false, shell_tool: false },
+                  },
+                }
+              : {}),
             model: input.model,
             ...(gateway ? { modelProvider: "outman" } : {}),
             sandbox:

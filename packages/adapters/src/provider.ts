@@ -1,3 +1,4 @@
+import { chatBody, chatStream, type ChatTurn } from "./chat.ts";
 import { endpoint } from "./claude.ts";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -375,7 +376,9 @@ export async function runGateway(
   p: Profile,
   secret: string,
   signal: AbortSignal,
+  chat?: ChatTurn,
 ) {
+  let sent = false;
   const { url } = resolveRoute(p),
     headers = credentials(p, secret);
   const token = randomUUID(),
@@ -399,6 +402,14 @@ export async function runGateway(
       return;
     }
     const generation = !path.endsWith("/count_tokens");
+    if (chat) {
+      req.resume();
+      if (!generation || sent) {
+        res.writeHead(403).end();
+        return;
+      }
+      sent = true;
+    }
     if (generation) {
       failure = "";
       receipt = undefined;
@@ -410,13 +421,15 @@ export async function runGateway(
       const response = await fetch(url + path, {
         method: "POST",
         redirect: "manual",
-        body: Readable.toWeb(req) as unknown as BodyInit,
+        body: chat
+          ? chatBody(chat, anthropic)
+          : (Readable.toWeb(req) as unknown as BodyInit),
         duplex: "half",
         signal: AbortSignal.any([signal, controller.signal]),
         headers: {
           ...headers,
           "content-type": "application/json",
-          ...(anthropic && typeof beta === "string"
+          ...(!chat && anthropic && typeof beta === "string"
             ? { "anthropic-beta": beta }
             : {}),
         },
@@ -434,16 +447,39 @@ export async function runGateway(
           .end(JSON.stringify({ error: { message } }));
         return;
       }
+      if (
+        chat &&
+        !response.headers
+          .get("content-type")
+          ?.toLowerCase()
+          .startsWith("text/event-stream")
+      ) {
+        await response.body.cancel();
+        failure = "CHAT_PROTOCOL";
+        res.writeHead(502).end();
+        return;
+      }
       res.writeHead(response.status, {
         "content-type":
           response.headers.get("content-type") ?? "application/json",
       });
-      const stream = Readable.fromWeb(
+      const upstream = Readable.fromWeb(
         response.body as import("node:stream/web").ReadableStream<Uint8Array>,
       );
+      const stream = chat ? upstream.pipe(chatStream(anthropic)) : upstream;
+      if (chat) {
+        upstream.on("error", (error) => stream.destroy(error));
+        stream.on("error", (error) => {
+          if (error.message === "CHAT_TOOL_BLOCKED") failure = error.message;
+          upstream.destroy();
+        });
+      }
       if (
         generation &&
-        response.headers.get("content-type")?.includes("text/event-stream")
+        response.headers
+          .get("content-type")
+          ?.toLowerCase()
+          .includes("text/event-stream")
       )
         await pipeline(
           stream,

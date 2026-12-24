@@ -126,7 +126,7 @@ static int taskLane(JsonObject const &t)
         return 0;
     if (busy(s))
         return 1;
-    return (s == L"accepted" || s == L"cancelled") ? 2 : 0;
+    return (s == L"answered" || s == L"accepted" || s == L"cancelled") ? 2 : 0;
 }
 JsonArray ledger;
 wstring csv;
@@ -275,6 +275,8 @@ void openTask(wstring id, wstring target = L"Checks")
 }
 wstring projectName(wstring id)
 {
+    if (id == L"chat")
+        return english ? L"Chat" : L"普通对话";
     for (auto v : projects)
         if (get(v.GetObject(), L"id") == id)
             return get(v.GetObject(), L"name");
@@ -1177,7 +1179,7 @@ void syncPage()
     for (auto n : {L"Overview", L"Artifacts", L"Market", L"Schedule", L"Usage"})
         show(hstring(wstring(n) + L"View"), page == n);
     for (auto n : {L"Split", L"Console", L"Inspector", L"More", L"Branch"})
-        show(n, workspace && selected);
+        show(n, workspace && selected && (!isChat() || wstring(n) == L"More"));
     for (auto n : {L"New", L"Overview", L"Artifacts", L"Schedule", L"Market", L"Usage", L"Inbox", L"Options"})
         mark(n, (page == L"Overview" && filterMode == L"Pending" ? wstring(n) == L"Inbox" : page == n) ||
                     (workspace && wstring(n) == L"New" && !selected));
@@ -1501,6 +1503,13 @@ bool pageCommand(wstring const &n)
         editingPlan = false;
         drawPlans();
         button(plans.empty() ? L"EmptyPlan" : L"AddPlan").Focus(X::FocusState::Programmatic);
+        return true;
+    }
+    if (isChat() && (n == L"IdeaExplain" || n == L"IdeaTest" || n == L"IdeaDoc"))
+    {
+        prefill(n == L"IdeaExplain" ? (english ? L"Explain this with a simple example: " : L"请用一个简单的例子解释这个概念：") :
+                n == L"IdeaTest" ? (english ? L"Compare these options and explain the trade-offs: " : L"请比较以下方案的优缺点，并给出选择建议：") :
+                (english ? L"Rewrite this more clearly while preserving the meaning: " : L"请保留原意，让这段文字更清晰自然："));
         return true;
     }
     static const std::map<wstring, wstring> prompts = {

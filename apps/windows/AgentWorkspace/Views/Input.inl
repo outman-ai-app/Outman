@@ -29,7 +29,7 @@ void labelInputs()
     C::ToolTipService::SetToolTip(grip, box_value(tip));
     for (auto const &[id, keys] : std::map<wstring, wstring>{
              {L"New", L"Ctrl+N"}, {L"Search", L"Ctrl+K"}, {L"Options", L"Ctrl+,"}, {L"Sidebar", L"Ctrl+B"},
-             {L"Start", L"Ctrl+Enter"}, {L"Send", L"Ctrl+Enter"}, {L"Stop", L"Ctrl+Shift+F6"},
+             {L"Start", L"Shift+Enter"}, {L"Send", L"Shift+Enter"}, {L"Stop", L"Ctrl+Shift+F6"},
              {L"SavePlan", L"Ctrl+S"}, {L"GoBack", L"Alt+Left"}, {L"GoForward", L"Alt+Right"}})
         A::SetAcceleratorKey(control<X::FrameworkElement>(hstring(id)), hstring(keys));
 }
@@ -123,14 +123,24 @@ void highlightResult(int index)
         X::Automation::AutomationProperties::SetItemStatus(search, L"");
 }
 bool submittingMessage = false;
+wstring chatHint()
+{
+    if (agent().SelectedIndex() < 0 && !selected)
+        return english ? L"Choose a CLI in Settings → Agents." : L"请在设置 → 智能体中选择所需的 CLI。";
+    if (!selected && pick(L"ComposerChannel") <= 0)
+        return channels.Size() ? (english ? L"Select a saved provider to chat without a project." : L"请选择已保存的服务商，直接开始对话。")
+                               : (english ? L"Add a provider in Settings to start chatting." : L"请先在设置 → 模型服务商中添加渠道。");
+    return english ? L"Only messages are shared with your provider. No project files or tools."
+                   : L"仅向所选服务商发送对话内容，不读取项目文件或执行命令。";
+}
 bool canSubmit()
 {
-    if (submittingMessage || !ready || !project || !gitReady)
+    if (submittingMessage || !ready || (!isChat() && (!project || !gitReady)))
         return false;
     if (demo)
         return true;
     if (!selected)
-        return agent().SelectedIndex() >= 0;
+        return agent().SelectedIndex() >= 0 && (!isChat() || pick(L"ComposerChannel") > 0);
     for (auto a : installed)
         if (get(a.GetObject(), L"id") == get(selected, L"agent"))
             return a.GetObject().GetNamedBoolean(L"available");
@@ -140,6 +150,8 @@ wstring retryDraft;
 void updateDraft()
 {
     auto draft = goal().Text();
+    if (ready && isChat())
+        text(L"Hint", chatHint());
     if (!retryDraft.empty() && (retryDraft != draftKey() || draft.empty()))
         retryDraft.clear();
     show(L"RetryHint", !retryDraft.empty());
@@ -250,7 +262,12 @@ wstring effortName(int i)
 void updateRunSettings()
 {
     bool visible = codexComposer();
-    show(L"RunSettings", visible);
+    show(L"RunSettings", visible || isChat());
+    show(L"ChatBadge", isChat());
+    text(L"ChatLabel", english ? L"Chat" : L"普通对话");
+    show(L"PermissionPicker", !isChat());
+    show(L"CollaborationPicker", !isChat());
+    show(L"RunOptions", visible);
     if (!visible)
         return;
     auto [it, inserted] = settingsByDraft.try_emplace(draftKey());
@@ -280,7 +297,7 @@ void updateRunSettings()
 }
 void showRunMenu(hstring id)
 {
-    if (!codexComposer())
+    if (!codexComposer() || (isChat() && id != L"RunOptions"))
         return;
     auto key = draftKey();
     auto model = activeOptions();
@@ -432,7 +449,7 @@ void connectInput()
     // Keep this binding local so terminal, dialog and IME input cannot submit a task.
     goal().PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
         if (args.Key() == Key::Tab && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_CONTROL) >= 0 &&
-            GetKeyState(VK_MENU) >= 0 && page == L"Workspace" && !inputBusy() && codexComposer())
+            GetKeyState(VK_MENU) >= 0 && page == L"Workspace" && !inputBusy() && !isChat() && codexComposer())
         {
             args.Handled(true);
             if (!args.KeyStatus().WasKeyDown)
@@ -445,7 +462,7 @@ void connectInput()
             return;
         }
         if (args.Key() != Key::Enter || page != L"Workspace" || smallNav || inputBusy() ||
-            GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_MENU) < 0 ||
+            GetKeyState(VK_SHIFT) >= 0 || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 ||
             GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0)
             return;
         args.Handled(true);

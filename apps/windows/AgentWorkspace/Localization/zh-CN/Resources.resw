@@ -203,7 +203,7 @@
   <data name="ChannelName" xml:space="preserve"><value>渠道名称</value></data>
   <data name="Model" xml:space="preserve"><value>默认模型（选填）</value></data>
   <data name="Endpoint" xml:space="preserve"><value>服务地址</value></data>
-  <data name="SubmitHelp" xml:space="preserve"><value>Enter 换行，Ctrl+Enter 发送</value></data>
+  <data name="SubmitHelp" xml:space="preserve"><value>Enter 换行，Shift+Enter 发送</value></data>
   <data name="KeyLabel6" xml:space="preserve"><value>输入框换行</value></data>
   <data name="KeyLabel7" xml:space="preserve"><value>停止当前任务</value></data>
   <data name="KeyLabel8" xml:space="preserve"><value>保存计划草稿</value></data>
