@@ -38,7 +38,9 @@ public static class DemoLayout {
  [DllImport("user32")] static extern IntPtr GetFocus();
  [DllImport("user32")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr key,IntPtr data);
  [DllImport("user32")] static extern uint MapVirtualKey(uint key,uint mode);
- public static bool Ctrl(IntPtr h,uint process,uint vk) {
+ public static bool Ctrl(IntPtr h,uint process,uint vk) {return Chord(h,process,vk,false);}
+ public static bool ShiftTab(IntPtr h,uint process) {return Chord(h,process,9,true);}
+ static bool Chord(IntPtr h,uint process,uint vk,bool shift) {
   uint pid;
   uint thread=GetWindowThreadProcessId(h,out pid), caller=GetCurrentThreadId();
   if(thread==0 || pid!=process || !AttachThreadInput(caller,thread,true))return false;
@@ -48,7 +50,8 @@ public static class DemoLayout {
    byte[] original=new byte[256];
    if(!GetKeyboardState(original))return false;
    byte[] keys=(byte[])original.Clone();
-   keys[17]=keys[162]=128;
+   if(shift)keys[16]=keys[160]=128;
+   else keys[17]=keys[162]=128;
    if(!SetKeyboardState(keys))return false;
    try {
     int data=((int)MapVirtualKey(vk,0)<<16)|1;

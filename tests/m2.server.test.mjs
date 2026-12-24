@@ -13,6 +13,51 @@ const hooks = {
   approve: async () => false,
   usage: () => {},
 };
+test("Codex per-turn options and permission downgrade handling (simulated)", async (t) => {
+  const cwd = temp(t);
+  async function run(permissionMode, fault = "") {
+    const plan = permissionMode === "read-only",
+      data = [];
+    let approvals = 0;
+    await codex(
+      {
+        cwd,
+        signal: new AbortController().signal,
+        session: plan ? undefined : "session",
+        message: "fixture",
+        permissionMode,
+        collaborationMode: plan ? "plan" : "default",
+        fastMode: plan,
+        reasoningEffort: "xhigh",
+      },
+      {
+        ...hooks,
+        text: (s) => data.push(s),
+        approve: async () => {
+          approvals++;
+          return true;
+        },
+      },
+      process.execPath,
+      [resolve("tests/fixtures/codex-options.mjs"), permissionMode, fault],
+    );
+    assert.deepEqual(data, ["one"]);
+    assert.equal(approvals, plan ? 0 : 1);
+  }
+  for (const mode of [
+    "read-only",
+    "workspace-write",
+    "auto-review",
+    "full-access",
+  ])
+    await run(mode);
+  await assert.rejects(run("read-only", "tier"), /FAST_MODE_UNAVAILABLE/);
+  await assert.rejects(
+    run("read-only", "permission"),
+    /PERMISSION_UNAVAILABLE/,
+  );
+  await assert.rejects(run("auto-review", "review"), /PERMISSION_UNAVAILABLE/);
+});
 test("Codex auth status is classified without exposing credential text", () => {
   assert.equal(
     classifyCodexAuth("Logged in with ChatGPT", "passed"),

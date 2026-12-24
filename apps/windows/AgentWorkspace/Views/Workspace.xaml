@@ -440,8 +440,33 @@
                       </TextBox.Resources>
                     </TextBox>
                     <TextBlock x:Name="SubmitHelp" Visibility="Collapsed" Foreground="{ThemeResource Muted}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="RetryHint" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Foreground="{ThemeResource Sub}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
                     <TextBlock x:Name="ModelFeedback" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Foreground="{ThemeResource Sub}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
                     <TextBlock x:Name="DraftSize" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" HorizontalAlignment="Right" Margin="16,0,18,5" FontSize="12" Foreground="{ThemeResource Muted}"/>
+                    <Grid x:Name="RunSettings" Margin="12,0,12,7" Visibility="Collapsed" ColumnSpacing="2">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                      <Button x:Name="PermissionPicker" Style="{StaticResource QuietButton}" Padding="7,4" MinHeight="28">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon Glyph="&#xEA18;" FontSize="14"/>
+                          <TextBlock x:Name="PermissionLabel" FontSize="13"/>
+                          <FontIcon Glyph="&#xE70D;" FontSize="10"/>
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Column="1" x:Name="CollaborationPicker" Style="{StaticResource QuietButton}" Padding="7,4" MinHeight="28">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock x:Name="CollaborationLabel" FontSize="13"/>
+                          <FontIcon Glyph="&#xE70D;" FontSize="10"/>
+                        </StackPanel>
+                      </Button>
+                      <Button Grid.Column="2" x:Name="RunOptions" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Foreground="{ThemeResource Blue}" Padding="7,4" MinHeight="28">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <FontIcon Glyph="&#xEA80;" FontSize="14"/>
+                          <TextBlock x:Name="RunOptionsLabel" FontSize="13"/>
+                          <FontIcon x:Name="FastIndicator" Glyph="&#xE945;" FontSize="13" Visibility="Collapsed"/>
+                          <FontIcon Glyph="&#xE70D;" FontSize="10"/>
+                        </StackPanel>
+                      </Button>
+                    </Grid>
                     <Grid Margin="16,0,12,10" Padding="0,9,0,0" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0" ColumnSpacing="8">
                       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                       <Grid.ColumnDefinitions>

@@ -1,5 +1,12 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · M2 / M3 / M4 / M6 对话选项、失败重开与逐轮费用
+
+- Codex 新会话和续聊支持[权限模式](screenshots/layout-run-permissions.png)、[默认和计划](screenshots/layout-run-collaboration.png)、[思考强度和快速模式](screenshots/layout-run-effort.png)。[窄窗口](screenshots/layout-run-narrow.png)保留三个入口。在输入框用 Shift+Tab 循环只读、工作区访问和自动审查，完全访问须手选并逐轮确认。计划模式只读，跳过自动检查和修复。
+- [失败消息](screenshots/layout-run-recovery.png)支持[换模型并保留输入](screenshots/layout-run-retry.png)。新草稿保留渠道和本轮输入，模型留给用户选择。覆盖已有新草稿或使用变更后的渠道前先确认。不会重发、复制改动或改变原任务。
+- 逐轮显示输入、输出和缓存 Token。区分估算与实付，缺失数据标为未知。运行选项与用量汇总已加入[共享契约](../contracts/v1/README.md)。本机 Codex 连接模拟 Responses 验证快速计划和普通续聊，未使用用户密钥或调用付费模型。
+- Windows Alpha 前端清单 100%。T01–T22 仍为 13 通过、7 部分通过、2 未验证。下一步优先验证 Windows 凭据跨重启可用性与拒绝授权后的恢复，再核对真实服务商用量。详见[审计记录](AUDIT.md)。
+
 ## 2026-12-24 · M3 / M6 服务商卡片和导航悬停
 
 - 修复从官方渠道重复打开空白添加页的问题。点击 CodeProxy 卡片按服务地址打开[已保存配置](screenshots/layout-provider-reopen.png)，有多个匹配项时先选择渠道。密钥字段显示固定长度圆点和凭据状态，地址变更后仍需重新填写密钥。

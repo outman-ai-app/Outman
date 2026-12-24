@@ -105,6 +105,7 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
         channelIssue(L"interrupted");
     }
     submittingApproval.clear();
+    submittingMessage = false;
     recovering = true;
     mismatch = incompatible;
     streamOnly = !incompatible && api->port && serviceAlive();

@@ -1,4 +1,4 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
@@ -112,10 +112,12 @@ function Wait-Evidence([string]$pattern){
   if(($texts -join ' ') -match $pattern){return};Start-Sleep -Milliseconds 250
  };throw "Missing evidence $pattern"
 }
-if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
+if($RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($ProjectsOnly){
+  if($RunsOnly){
+   Test-FailedTurn
+  }elseif($ProjectsOnly){
    Test-LocalProjects
   }elseif($LayoutOnly){
    . "$PSScriptRoot/test-layout.ps1"
@@ -125,7 +127,7 @@ if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly 
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if(($TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
+  if(($RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
    # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
@@ -137,6 +139,7 @@ if($ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly 
  }
  return
 }
+& "$PSCommandPath" -Executable $Executable -RunsOnly -Screenshots:$RunScreenshots
 & "$PSCommandPath" -Executable $Executable -ProjectsOnly
 & "$PSCommandPath" -Executable $Executable -ListsOnly
 & "$PSCommandPath" -Executable $Executable -ChannelsOnly

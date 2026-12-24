@@ -498,6 +498,8 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
 wstring runIssue(wstring const &code)
 {
     static const std::map<wstring, std::pair<wstring, wstring>> errors{
+        {L"FAST_MODE_UNAVAILABLE", {L"当前模型未启用快速模式。请关闭快速模式后重试，或选择其他模型。", L"Fast mode is unavailable for this model. Turn it off or choose another model."}},
+        {L"PERMISSION_UNAVAILABLE", {L"当前 Codex 未启用所选权限，已停止发送。请检查版本或切换权限。", L"Codex could not apply the selected permissions. Check its version or choose another mode."}},
         {L"INVALID_KEY", {L"认证失败（401）。请检查渠道密钥和认证方式。", L"Authentication failed (401). Check the key and authentication method."}},
         {L"FORBIDDEN", {L"服务商拒绝了对话请求（403）。请确认该密钥有权使用所选模型。", L"Chat request denied (403). Check model access for this key."}},
         {L"INSUFFICIENT_FUNDS", {L"余额或配额不足，请查看服务商用量。", L"Check your provider balance and quota."}},
@@ -519,6 +521,71 @@ wstring runIssue(wstring const &code)
         return english ? it->second.second : it->second.first;
     return (english ? L"Run failed. Check agent status and usage before retrying. "s
                     : L"运行失败，请先检查 Agent 状态和用量再重试。"s) + L" (" + code + L")";
+}
+JsonObject runUsage;
+void appendTurnUsage(C::StackPanel const &turn, JsonObject const &run)
+{
+    auto id = get(run, L"id");
+    auto summary = runUsage.HasKey(id) ? runUsage.GetNamedObject(id) : nullptr;
+    if (!summary && get(run, L"end").empty())
+        return;
+    wstring value = english ? L"Usage unknown" : L"用量未知";
+    if (summary && summary.GetNamedValue(L"units").ValueType() == JsonValueType::Object)
+    {
+        auto units = summary.GetNamedObject(L"units");
+        auto n = [&](hstring key) { return std::to_wstring((int64_t)units.GetNamedNumber(key)); };
+        value = (english ? L"Input "s : L"输入 "s) + n(L"input") +
+                (english ? L"  ·  Output " : L"  ·  输出 ") + n(L"output") +
+                (english ? L"  ·  Cache read/write " : L"  ·  缓存读/写 ") + n(L"read") + L"/" + n(L"write") + L" tokens";
+    }
+    value += L"    ·    ";
+    if (summary && summary.GetNamedValue(L"micros").ValueType() == JsonValueType::Number)
+        value += (demo ? (english ? L"Demo "s : L"模拟 "s) : summary.GetNamedBoolean(L"estimated")
+                     ? (english ? L"Estimated "s : L"估算 "s) : (english ? L"Paid "s : L"实付 "s)) +
+                 limits::usd((int64_t)summary.GetNamedNumber(L"micros"));
+    else
+        value += english ? L"Cost unknown" : L"费用未知";
+    auto line = note(value, 12, true);
+    line.IsTextSelectionEnabled(true);
+    X::Automation::AutomationProperties::SetAutomationId(line, L"TurnUsage_" + id);
+    turn.Children().Append(line);
+}
+void reopenFailedWithModel(JsonObject task, JsonObject failedRun)
+{
+    auto message = get(failedRun, L"message");
+    auto projectId = get(task, L"projectId");
+    if (!ready || !project || sessionId() != get(task, L"id") || activeProjectId() != projectId ||
+        get(selected, L"status") != L"failed" || message.empty() ||
+        selected.GetNamedNumber(L"version") != task.GetNamedNumber(L"version"))
+        return;
+    int index = 0;
+    for (uint32_t i = 0; i < channels.Size(); ++i)
+        if (get(channels.GetAt(i).GetObject(), L"id") == get(task, L"provider"))
+            index = int(i + 1);
+    if (!index)
+        return actionError(L"CHANNEL_UNAVAILABLE");
+    auto profile = channels.GetAt(index - 1).GetObject();
+    if (profile.GetNamedNumber(L"version") != task.GetNamedNumber(L"providerVersion") &&
+        MessageBoxW(hwnd, ((english ? L"Channel changed. Use its current address for the new draft?\n"s
+                                      : L"原渠道配置已修改，是否使用以下最新地址新建草稿？\n"s) +
+                           get(profile, L"base")).c_str(), L"Outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
+        return;
+    auto &draft = drafts[L"new/" + projectId];
+    if (!draft.empty() && draft != message &&
+        MessageBoxW(hwnd, english ? L"Replace the current new-chat draft with the failed message?"
+                                  : L"已有未发送的新会话草稿，是否用失败消息替换它？",
+                    L"Outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
+        return;
+    draft = message;
+    settingsByDraft[L"new/" + projectId] = safeSettings(failedRun);
+    pinned.clear();
+    selectTask(nullptr);
+    control<C::ComboBox>(L"ComposerChannel").SelectedIndex(index);
+    loadModels(index);
+    restoreModel(L"");
+    retryDraft = draftKey();
+    control<C::ComboBox>(L"ComposerModel").Focus(X::FocusState::Keyboard);
+    updateDraft();
 }
 void drawThread(JsonObject task)
 {
@@ -645,7 +712,8 @@ void drawThread(JsonObject task)
             else
             {
                 flush();
-                appendActivity(turn, e, task);
+                if (type != L"run.failed" || get(run, L"error").empty())
+                    appendActivity(turn, e, task);
             }
         }
         flush();
@@ -658,7 +726,30 @@ void drawThread(JsonObject task)
             issue.Foreground(tone(L"FailColor"));
             issue.IsTextSelectionEnabled(true);
             turn.Children().Append(issue);
+            auto failedMessage = get(run, L"message");
+            // Only retry a message written by the user, never an automatic repair.
+            if (latest && !failedMessage.empty() && !get(task, L"provider").empty() &&
+                get(task, L"status") == L"failed" &&
+                !run.GetNamedBoolean(L"repair"))
+            {
+                C::Button reopen;
+                reopen.Style(button(L"NewChannel").Style());
+                reopen.HorizontalAlignment(X::HorizontalAlignment::Left);
+                reopen.Content(box_value(hstring(english ? L"Choose another model and retry" :
+                                                              L"换模型并保留输入")));
+                X::Automation::AutomationProperties::SetName(
+                    reopen, english ? L"Retry with another model in a new task" :
+                                      L"换模型并在新任务重试");
+                X::Automation::AutomationProperties::SetAutomationId(reopen, L"RetryWithModel");
+                C::ToolTipService::SetToolTip(
+                    reopen, box_value(hstring(english
+                        ? L"Preserves the failed message. The original task and worktree stay unchanged."
+                        : L"保留失败消息。原任务及其工作目录保持不变。")));
+                reopen.Click([this, task, run](auto &&, auto &&) { reopenFailedWithModel(task, run); });
+                turn.Children().Append(reopen);
+            }
         }
+        appendTurnUsage(turn, run);
         for (uint32_t reportIndex = 0; reportIndex < reports.Size(); ++reportIndex)
         {
             auto r = reports.GetAt(reportIndex).GetObject();
@@ -669,7 +760,8 @@ void drawThread(JsonObject task)
                              (int)reportIndex);
         }
         if (latest && get(task, L"status") != L"waiting_approval" && get(task, L"status") != L"check_failed" &&
-            get(task, L"status") != L"needs_review")
+            get(task, L"status") != L"needs_review" &&
+            !(get(task, L"status") == L"failed" && !get(run, L"error").empty()))
         {
             auto state = get(task, L"status");
             C::StackPanel status;

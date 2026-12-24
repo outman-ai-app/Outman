@@ -28,7 +28,15 @@ export type Spec = {
   args: string[];
   timeout: number;
 };
+export type RunOptions = {
+  reasoningEffort?: "low" | "medium" | "high" | "xhigh";
+  fastMode: boolean;
+  permissionMode:
+    "read-only" | "workspace-write" | "auto-review" | "full-access";
+  collaborationMode: "default" | "plan";
+};
 export type Run = {
+  options?: RunOptions;
   price?: Price;
   id: string;
   parent?: string;
@@ -114,11 +122,16 @@ export function definitions(ids: unknown): Spec[] {
     };
   });
 }
-export async function check(t: Task, dir: string, signal: AbortSignal) {
+export async function check(
+  t: Task,
+  dir: string,
+  signal: AbortSignal,
+  inspectOnly = false,
+) {
   const before = await snapshot(t, t.specs);
   const checks: Check[] = [];
   mkdirSync(join(dir, "evidence"), { recursive: true });
-  for (const spec of t.specs) {
+  for (const spec of inspectOnly ? [] : t.specs) {
     const at = new Date().toISOString(),
       id = randomUUID(),
       evidence = "evidence/" + id + ".txt";

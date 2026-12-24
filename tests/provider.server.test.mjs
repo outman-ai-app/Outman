@@ -496,13 +496,15 @@ test(
       ...process.env,
       NODE_OPTIONS: "--import=" + preload.href,
     });
-    const seen = [];
+    const seen = [],
+      optionsSeen = [];
     const marker = randomUUID();
     const base = await local(t, async (req, res) => {
       let body = "";
       for await (const c of req) body += c;
       const payload = JSON.parse(body);
       seen.push(payload.model);
+      optionsSeen.push([payload.reasoning?.effort, payload.service_tier]);
       if (payload.model === "unavailable")
         return res.writeHead(403).end(marker);
       streamResponse(res);
@@ -526,20 +528,45 @@ test(
         await api("projects/" + project.id + "/tasks", {
           version: project.version,
           goal: "Return local-ok",
+          checkIds: ["git-status"],
+          confirmed: true,
           agent: "codex",
           provider: "sample",
           model,
         })
       ).task;
-    const send = async (task, message) => {
+    const send = async (task, message, options) => {
       await api("tasks/" + task.id + "/runs", {
         version: task.version,
         message,
+        options,
       });
       return until(task.id, "needs_review", "failed", "check_failed");
     };
-    const first = await send(await create("other-model"));
+    const draft = await create("gpt-6.3-astra");
+    for (const options of [
+      { permissionMode: "full-access" },
+      { collaborationMode: "plan" },
+      { fastMode: 1 },
+      { permissionMode: "all" },
+      { reasoningEffort: "bad" },
+      { collaborationMode: "bad" },
+      { unknown: true },
+    ])
+      await api(
+        "tasks/" + draft.id + "/runs",
+        { version: draft.version, options },
+        400,
+      );
+    const plan = {
+      permissionMode: "read-only",
+      collaborationMode: "plan",
+      reasoningEffort: "high",
+      fastMode: true,
+    };
+    const first = await send(draft, undefined, plan);
     assert.equal(first.status, "needs_review", JSON.stringify(first.log));
+    assert.equal(first.reports.at(-1).checks.length, 0);
     // Editing the channel must not move a resumed thread to the new URL.
     const changed = await local(t, async (req, res) => {
       seen.push("changed");
@@ -558,8 +585,30 @@ test(
       200,
       "PUT",
     );
-    const second = await send(first, "Repeat your answer");
+    const normal = {
+      permissionMode: "workspace-write",
+      collaborationMode: "default",
+      reasoningEffort: "medium",
+      fastMode: false,
+    };
+    const second = await send(first, "Repeat your answer", normal);
     assert.equal(second.status, "needs_review", JSON.stringify(second.log));
+    assert.deepEqual(
+      second.runs.map((r) => r.options),
+      [plan, normal],
+    );
+    assert.deepEqual(optionsSeen, [
+      ["high", "priority"],
+      ["medium", undefined],
+    ]);
+    const { runUsage } = await api("tasks?conversation=" + second.id);
+    for (const run of second.runs)
+      assert.deepEqual(runUsage[run.id], {
+        units: { input: 2, output: 1, read: 0, write: 0 },
+        micros: null,
+        estimated: true,
+      });
+    assert.equal(second.reports.at(-1).checks.length, 1);
     assert.ok(second.runs[0].session);
     assert.equal(second.runs[1].session, second.runs[0].session);
     const { items } = await api("tasks/" + second.id + "/conversation");
@@ -579,7 +628,7 @@ test(
     );
     assert.deepEqual(
       rows.map((r) => r.model),
-      ["other-model", "other-model"],
+      ["gpt-6.3-astra", "gpt-6.3-astra"],
     );
     assert.ok(
       rows.every((r) => r.provider === "sample" && r.estimate === null),
@@ -592,6 +641,6 @@ test(
     assert.equal(error.status, "failed");
     assert.equal(error.runs[0].error, "FORBIDDEN");
     assert.ok(!JSON.stringify(error).includes(marker));
-    assert.deepEqual(seen, ["other-model", "other-model", "changed"]);
+    assert.deepEqual(seen, ["gpt-6.3-astra", "gpt-6.3-astra", "changed"]);
   },
 );

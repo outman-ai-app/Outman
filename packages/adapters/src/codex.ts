@@ -1,3 +1,4 @@
+import type { RunOptions } from "../../core/src/index.ts";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ export type AgentHooks = {
   approve: (native: string, summary: string) => Promise<boolean>;
   usage: (key: string, data: Record<string, number>) => void;
 };
-export type Input = {
+export type Input = Partial<RunOptions> & {
   cwd: string;
   message: string;
   session?: string;
@@ -136,7 +137,7 @@ export async function codex(
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   send(1, "initialize", {
     clientInfo: { name: "agent_workspace", version: "0.1.0" },
-    capabilities: { experimentalApi: false },
+    capabilities: { experimentalApi: !!input.collaborationMode },
   });
   try {
     for await (const line of lines) {
@@ -169,8 +170,28 @@ export async function codex(
             cwd: input.cwd,
             model: input.model,
             ...(gateway ? { modelProvider: "outman" } : {}),
-            sandbox: "workspace-write",
-            approvalPolicy: "on-request",
+            sandbox:
+              input.permissionMode === "read-only"
+                ? "read-only"
+                : input.permissionMode === "full-access"
+                  ? "danger-full-access"
+                  : "workspace-write",
+            approvalPolicy:
+              input.permissionMode === "read-only" ||
+              input.permissionMode === "full-access"
+                ? "never"
+                : "on-request",
+            ...(input.permissionMode
+              ? {
+                  approvalsReviewer:
+                    input.permissionMode === "auto-review"
+                      ? "auto_review"
+                      : "user",
+                }
+              : {}),
+            ...(input.fastMode !== undefined
+              ? { serviceTier: input.fastMode ? "priority" : "default" }
+              : {}),
           };
           if (input.session)
             send(2, "thread/resume", { ...params, threadId: input.session });
@@ -183,10 +204,53 @@ export async function codex(
             (input.session && thread !== input.session)
           )
             throw Error("SESSION_CHANGED");
+          if (input.fastMode && m.result.serviceTier !== "priority")
+            throw Error("FAST_MODE_UNAVAILABLE");
+          const sandbox = m.result.sandbox?.type;
+          if (
+            input.permissionMode &&
+            (input.permissionMode === "read-only"
+              ? sandbox !== "readOnly" || m.result.approvalPolicy !== "never"
+              : input.permissionMode === "full-access"
+                ? sandbox !== "dangerFullAccess" ||
+                  m.result.approvalPolicy !== "never"
+                : !["workspaceWrite", "readOnly"].includes(sandbox) ||
+                  m.result.approvalPolicy !== "on-request")
+          )
+            throw Error("PERMISSION_UNAVAILABLE");
+          if (
+            input.permissionMode === "auto-review" &&
+            !["auto_review", "guardian_subagent"].includes(
+              m.result.approvalsReviewer,
+            )
+          )
+            throw Error("PERMISSION_UNAVAILABLE");
+          const model = input.model ?? m.result.model;
+          if (input.collaborationMode === "plan" && !model)
+            throw Error("MODEL_UNAVAILABLE");
           h.session(thread);
           send(3, "turn/start", {
             threadId: thread,
             input: [{ type: "text", text: input.message, text_elements: [] }],
+            ...(input.reasoningEffort ? { effort: input.reasoningEffort } : {}),
+            ...(input.fastMode !== undefined
+              ? { serviceTierForTurn: input.fastMode ? "priority" : "default" }
+              : {}),
+            ...(input.collaborationMode && model
+              ? {
+                  collaborationMode: {
+                    mode: input.collaborationMode,
+                    settings: {
+                      model,
+                      reasoning_effort: input.reasoningEffort ?? null,
+                      developer_instructions:
+                        input.collaborationMode === "plan"
+                          ? "Inspect without making changes. Provide a decision-complete implementation plan in <proposed_plan> tags. When clarification is required, ask questions in your chat reply and wait for the next turn. Do not call request_user_input."
+                          : null,
+                    },
+                  },
+                }
+              : {}),
           });
         } else if (m.id === 3) {
           turn = m.result?.turn?.id;
@@ -203,7 +267,12 @@ export async function codex(
             "item/fileChange/requestApproval",
           ].includes(m.method)
         ) {
-          if (!current || p.turnId !== turn || input.signal.aborted) {
+          if (
+            !current ||
+            p.turnId !== turn ||
+            input.signal.aborted ||
+            input.permissionMode === "read-only"
+          ) {
             write({ id: m.id, result: { decision: "decline" } });
             continue;
           }
@@ -260,6 +329,7 @@ export async function codex(
       if (input.signal.aborted && m.method !== "thread/tokenUsage/updated")
         continue;
       switch (m.method) {
+        case "item/plan/delta":
         case "item/agentMessage/delta":
           if (typeof p.delta === "string" && p.delta) {
             delivered.add(p.itemId ?? "");
@@ -280,7 +350,7 @@ export async function codex(
           // Some versions only send the completed message, others replay streamed text.
           if (
             m.method === "item/completed" &&
-            p.item?.type === "agentMessage" &&
+            ["agentMessage", "plan"].includes(p.item?.type) &&
             typeof p.item.text === "string" &&
             !delivered.has(p.item.id ?? "") &&
             !delivered.has("")
@@ -290,7 +360,9 @@ export async function codex(
           }
           if (
             typeof p.item?.type === "string" &&
-            !["agentMessage", "reasoning", "userMessage"].includes(p.item.type)
+            !["agentMessage", "plan", "reasoning", "userMessage"].includes(
+              p.item.type,
+            )
           )
             h.activity?.(
               m.method === "item/started" ? "start" : "end",

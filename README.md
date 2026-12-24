@@ -18,7 +18,9 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
 - [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
-- 在「模型服务商」中可以添加和编辑 Claude 渠道。编辑时重新输入密钥。已有任务引用时，仅可更换密钥，其他配置请另建渠道。断线会保留普通字段并清空密钥。若 Windows 凭据管理器无法保存，密钥只在本次运行中可用。重启后默认使用 CLI 登录。
+- 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
+- Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。快速模式需要模型和渠道支持，可能额外收费。
+- [每轮消息](docs/screenshots/layout-run-recovery.png)下方列出输入、输出、缓存读写和费用。失败后可点“换模型并保留输入”，核对[新草稿](docs/screenshots/layout-run-retry.png)的渠道、模型和权限再发送。仅复制最后一条失败输入，原会话及工作目录保留。
 - 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
 - 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
 - 在会话顶部选择“…”或右键点击任务，打开重命名、任务设置、检查记录、变更和归档菜单。归档后可在总览的“归档”中恢复。

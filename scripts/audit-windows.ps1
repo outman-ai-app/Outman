@@ -1,4 +1,4 @@
-param([switch]$ApprovalTimeout,[ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Variant)
+param([switch]$ApprovalTimeout,[switch]$RunScreenshots,[ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Variant)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot;Set-Location $root
 $dist=Join-Path $root 'dist'
@@ -42,7 +42,7 @@ try{
  }finally{if(!$proc.HasExited){$null=$proc.CloseMainWindow();if(!$proc.WaitForExit(5000)){$proc.Kill();throw 'Window did not exit'}}}
  Start-Sleep -Milliseconds 700
  if($node -and (Get-Process -Id $node.ProcessId -ErrorAction SilentlyContinue)){throw 'Private Node survived desktop exit'}
- & "$PSScriptRoot/test-ui.ps1" -Executable $exe -ApprovalTimeout:$ApprovalTimeout
+ & "$PSScriptRoot/test-ui.ps1" -Executable $exe -ApprovalTimeout:$ApprovalTimeout -RunScreenshots:$RunScreenshots
  Get-FileHash $archive.FullName|Format-List
 }finally{
  $prefix=Join-Path ([IO.Path]::GetTempPath()) '工作台 Alpha '

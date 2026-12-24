@@ -122,9 +122,10 @@ void highlightResult(int index)
     else
         X::Automation::AutomationProperties::SetItemStatus(search, L"");
 }
+bool submittingMessage = false;
 bool canSubmit()
 {
-    if (!ready || !project || !gitReady)
+    if (submittingMessage || !ready || !project || !gitReady)
         return false;
     if (demo)
         return true;
@@ -135,9 +136,16 @@ bool canSubmit()
             return a.GetObject().GetNamedBoolean(L"available");
     return false;
 }
+wstring retryDraft;
 void updateDraft()
 {
     auto draft = goal().Text();
+    if (!retryDraft.empty() && (retryDraft != draftKey() || draft.empty()))
+        retryDraft.clear();
+    show(L"RetryHint", !retryDraft.empty());
+    if (!retryDraft.empty())
+        text(L"RetryHint", english ? L"Only the failed message was copied. Review the model before sending."
+                                  : L"仅带入失败消息，不复制会话历史和工作目录改动。发送前请核对模型。");
     bool enabled = canSubmit() && std::wstring_view(draft).find_first_not_of(L" \t\r\n") != std::wstring_view::npos;
     button(L"Start").IsEnabled(enabled && !selected);
     button(L"Send").IsEnabled(enabled && selected && !busy(get(selected, L"status")));
@@ -150,6 +158,172 @@ void updateDraft()
         text(L"DraftSize", std::to_wstring(size) + L" / 16000");
         control<C::TextBlock>(L"DraftSize").Foreground(tone(size > 16000 ? L"FailColor" : L"History"));
     }
+}
+struct ComposerSettings
+{
+    int permission = 1, effort = 0;
+    bool plan = false, fast = false;
+};
+std::map<wstring, ComposerSettings> settingsByDraft;
+// Reopening an inspection must never silently switch it to a writable turn.
+static ComposerSettings safeSettings(JsonObject const &run)
+{
+    ComposerSettings opts;
+    if (run.HasKey(L"options"))
+    {
+        auto original = run.GetNamedObject(L"options");
+        opts.plan = get(original, L"collaborationMode") == L"plan";
+        if (!opts.plan && get(original, L"permissionMode") == L"read-only")
+            opts.permission = 0;
+    }
+    return opts;
+}
+bool codexComposer()
+{
+    if (demo)
+        return false;
+    if (selected)
+        return get(selected, L"agent") == L"codex" && !busy(get(selected, L"status"));
+    return agent().SelectedIndex() >= 0 && unbox_value<hstring>(agent().SelectedItem()) == L"codex";
+}
+wstring permissionName(int i)
+{
+    static const wchar_t *zh[] = {L"只读", L"工作区访问", L"自动审查", L"完全访问"};
+    static const wchar_t *en[] = {L"Read only", L"Workspace", L"Auto review", L"Full access"};
+    return english ? en[i] : zh[i];
+}
+wstring effortName(int i)
+{
+    static const wchar_t *zh[] = {L"自动", L"低", L"中", L"高", L"极高"};
+    static const wchar_t *en[] = {L"Auto", L"Low", L"Medium", L"High", L"Extra high"};
+    return english ? en[i] : zh[i];
+}
+void updateRunSettings()
+{
+    bool visible = codexComposer();
+    show(L"RunSettings", visible);
+    if (!visible)
+        return;
+    auto [it, inserted] = settingsByDraft.try_emplace(draftKey());
+    if (inserted && selected)
+    {
+        auto runs = selected.GetNamedArray(L"runs");
+        if (runs.Size())
+            it->second = safeSettings(runs.GetAt(runs.Size() - 1).GetObject());
+    }
+    auto &opts = it->second;
+    auto access = permissionName(opts.plan ? 0 : opts.permission);
+    auto mode = opts.plan ? (english ? L"Plan" : L"计划") : (english ? L"Default" : L"默认");
+    auto effort = effortName(opts.effort);
+    bool compact = control<C::Grid>(L"MainPanel").ActualWidth() < 550;
+    text(L"PermissionLabel", access);
+    text(L"CollaborationLabel", mode);
+    text(L"RunOptionsLabel", (compact ? L""s : english ? L"Reasoning · "s : L"思考强度 · "s) + effort);
+    show(L"FastIndicator", opts.fast);
+    using A = X::Automation::AutomationProperties;
+    A::SetName(button(L"PermissionPicker"), (english ? L"Permissions · "s : L"权限模式 · "s) + access);
+    A::SetName(button(L"CollaborationPicker"), (english ? L"Collaboration · "s : L"协作模式 · "s) + mode);
+    A::SetName(button(L"RunOptions"), (english ? L"Reasoning · "s : L"思考强度 · "s) + effort +
+                 (opts.fast ? (english ? L" · Fast" : L" · 快速模式") : L""));
+    button(L"PermissionPicker").Foreground(tone(!opts.plan && opts.permission == 3 ? L"FailColor" : L"History"));
+    button(L"CollaborationPicker").Foreground(tone(opts.plan ? L"BlueBrush" : L"History"));
+}
+void showRunMenu(hstring id)
+{
+    if (!codexComposer())
+        return;
+    auto key = draftKey();
+    auto opts = settingsByDraft[key];
+    C::MenuFlyout menu;
+    auto choice = [&](wstring uid, wstring title, bool checked, std::function<void(ComposerSettings &)> change,
+                      bool danger = false, hstring glyph = L"") {
+        C::MenuFlyoutItem item;
+        item.Text(title);
+        X::Automation::AutomationProperties::SetAutomationId(item, uid);
+        if (!glyph.empty())
+        {
+            C::FontIcon icon;
+            icon.Glyph(glyph);
+            item.Icon(icon);
+        }
+        if (checked)
+        {
+            item.KeyboardAcceleratorTextOverride(L"✓");
+            item.Foreground(tone(L"BlueBrush"));
+        }
+        if (danger)
+            item.Foreground(tone(L"FailColor"));
+        item.Click([this, key, change](auto &&, auto &&) {
+            if (key != draftKey() || !codexComposer())
+                return;
+            change(settingsByDraft[key]);
+            updateRunSettings();
+        });
+        menu.Items().Append(item);
+    };
+    auto heading = [&](wstring title) {
+        C::MenuFlyoutItem item;
+        item.Text(title);
+        item.IsEnabled(false);
+        menu.Items().Append(item);
+    };
+    if (id == L"PermissionPicker")
+    {
+        heading(english ? L"Permissions     Shift+Tab" : L"权限模式     Shift+Tab 切换");
+        static const wchar_t *icons[] = {L"\xEA18", L"\xE70F", L"\xE9D5", L"\xE7BA"};
+        for (int i = 0; i < 4; ++i)
+        {
+            if (i == 3)
+                menu.Items().Append(C::MenuFlyoutSeparator());
+            choice(L"Permission" + std::to_wstring(i), permissionName(i), (opts.plan ? 0 : opts.permission) == i,
+                   [i](auto &o) { o.permission = i; if (i != 0) o.plan = false; }, i == 3, icons[i]);
+        }
+        if (opts.plan)
+            heading(english ? L"Changing access exits Plan" : L"选择其他权限会退出计划模式");
+    }
+    else if (id == L"CollaborationPicker")
+    {
+        heading(english ? L"Collaboration" : L"协作模式");
+        choice(L"ModeDefault", english ? L"Default" : L"默认", !opts.plan, [](auto &o) { o.plan = false; });
+        choice(L"ModePlan", english ? L"Plan · read only" : L"计划 · 先做计划再改动", opts.plan,
+               [](auto &o) { o.plan = true; if (o.permission > 1) o.permission = 1; });
+    }
+    else
+    {
+        heading(english ? L"Reasoning effort" : L"思考强度");
+        for (int i = 0; i < 5; ++i)
+            choice(L"Effort" + std::to_wstring(i), effortName(i), opts.effort == i, [i](auto &o) { o.effort = i; });
+        menu.Items().Append(C::MenuFlyoutSeparator());
+        C::ToggleMenuFlyoutItem fast;
+        fast.Text(english ? L"Fast mode" : L"快速模式");
+        C::FontIcon bolt;
+        bolt.Glyph(L"\xE945");
+        fast.Icon(bolt);
+        fast.IsChecked(opts.fast);
+        X::Automation::AutomationProperties::SetAutomationId(fast, L"FastMode");
+        fast.Click([this, key](auto &&, auto &&) {
+            if (key != draftKey() || !codexComposer())
+                return;
+            auto &o = settingsByDraft[key];
+            o.fast = !o.fast;
+            updateRunSettings();
+        });
+        menu.Items().Append(fast);
+        heading(english ? L"Priority may cost more" : L"需模型支持，可能产生额外费用");
+    }
+    menu.ShowAt(button(id));
+}
+static JsonObject requestOptions(ComposerSettings opts)
+{
+    static const wchar_t *permissions[] = {L"read-only", L"workspace-write", L"auto-review", L"full-access"};
+    static const wchar_t *efforts[] = {L"", L"low", L"medium", L"high", L"xhigh"};
+    JsonObject result;
+    field(result, L"permissionMode", permissions[opts.plan ? 0 : opts.permission]);
+    field(result, L"collaborationMode", opts.plan ? L"plan" : L"default");
+    if (opts.effort)
+        field(result, L"reasoningEffort", efforts[opts.effort]);
+    result.SetNamedValue(L"fastMode", JsonValue::CreateBooleanValue(opts.fast));
+    return result;
 }
 void connectInput()
 {
@@ -186,10 +360,26 @@ void connectInput()
         if (channelError == L"key" || (channelError == L"interrupted" && ready))
             channelIssue(L"");
     });
+    for (auto id : {L"PermissionPicker", L"CollaborationPicker", L"RunOptions"})
+        button(id).Click([this, id](auto &&, auto &&) { showRunMenu(id); });
+    agent().SelectionChanged([this](auto &&, auto &&) { fitComposer(); updateDraft(); });
     goal().TextChanged([this](auto &&, auto &&) { updateDraft(); });
     // A multiline TextBox can consume Enter before a window accelerator sees it.
     // Keep this binding local so terminal, dialog and IME input cannot submit a task.
     goal().PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
+        if (args.Key() == Key::Tab && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_CONTROL) >= 0 &&
+            GetKeyState(VK_MENU) >= 0 && page == L"Workspace" && !inputBusy() && codexComposer())
+        {
+            args.Handled(true);
+            if (!args.KeyStatus().WasKeyDown)
+            {
+                auto &o = settingsByDraft[draftKey()];
+                o.permission = o.plan ? 1 : (o.permission + 1) % 3;
+                o.plan = false;
+                updateRunSettings();
+            }
+            return;
+        }
         if (args.Key() != Key::Enter || page != L"Workspace" || smallNav || inputBusy() ||
             GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_MENU) < 0 ||
             GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0)

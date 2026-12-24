@@ -24,6 +24,21 @@
 
 `POST /projects/:id/tasks` 使用最新项目版本。可将 `base` 设为 `refs/heads/<分支名>` 或提交号，省略时使用 HEAD。版本过期返回 409 `STALE_VERSION`，无效基准返回 400 `INVALID_BASE`。成功后任务的 `base` 为解析出的提交哈希。此操作只创建草稿和独立工作目录，运行需要单独调用 `POST /tasks/:id/runs`。
 
+## Codex 每轮选项和费用
+
+`POST /tasks/:id/runs` 可携带 `options`。不传时沿用旧客户端行为。仅 Codex 普通消息支持，修复和其他 Agent 携带该字段返回 `UNSUPPORTED_OPTIONS`。服务端拒绝未知字段，校验后将选项保存在对应的 `runs[].options`。
+
+| 字段 | 可选值 | 省略时 |
+|---|---|---|
+| permissionMode | read-only、workspace-write、auto-review、full-access | workspace-write |
+| collaborationMode | default、plan | default |
+| reasoningEffort | low、medium、high、xhigh | 由 Codex 决定 |
+| fastMode | true、false | false |
+
+`plan` 必须同时指定 `read-only`。只读轮次跳过项目检查和自动修复。完全访问每次都要在请求顶层设置 `confirmFullAccess: true`，否则返回 `CONFIRM_FULL_ACCESS`。确认字段不写入任务。模型未启用优先服务时返回运行错误 `FAST_MODE_UNAVAILABLE`。权限检查失败时返回 `PERMISSION_UNAVAILABLE`。
+
+`GET /tasks?conversation=<taskId>` 的 `runUsage` 按 runId 汇总该任务的账本记录。每项含 `units`（input、output、read、write）、整数微美元 `micros` 和布尔值 `estimated`。有任一条记录缺用量或金额时，对应字段为 null。仅全部记录均有实际账单时标为实付。没有记录的轮次不生成条目，客户端应显示未知。
+
 ## 模型服务商目录
 
 `GET /catalog` 返回只读的 `{source, catalogs}`。source 为 database（后台导出的本机公开快照）或 builtin（无快照时的内置目录）。每项包含 id、name、baseURL、category、description、badge、icon、enabled、sort、version。只返回启用项，按 official、partner、common、coding 分组，再按 sort 和 id 排序。有效空快照不回退。

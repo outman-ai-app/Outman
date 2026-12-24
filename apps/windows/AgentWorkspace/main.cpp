@@ -352,6 +352,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         auto available = control<C::Grid>(L"MainPanel").ActualHeight();
         auto width = control<C::Grid>(L"MainPanel").ActualWidth();
         bool chooseChannel = !demo && !selected && channels && channels.Size() > 0;
+        updateRunSettings();
         bool wrap = chooseChannel && width < 760;
         auto route = control<C::Grid>(L"ComposerRoute");
         show(L"ComposerRoute", chooseChannel);
@@ -369,7 +370,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (available < 520)
             show(L"SubmitHelp", false);
         bool guide = !demo || !project;
-        double height = available - (guide ? 38 : 0) - (wrap ? 38 : 0);
+        double height = available - (guide ? 38 : 0) - (wrap ? 38 : 0) - (codexComposer() ? 38 : 0);
         auto art = control<C::Viewbox>(L"Flight");
         bool full = height >= 565;
         art.Width(full ? 354 : 200);
@@ -975,6 +976,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     {
                         spending = spend;
                         spendingTask = key;
+                    }
+                    if (snapshot.HasKey(L"runUsage"))
+                    {
+                        auto usage = snapshot.GetNamedObject(L"runUsage");
+                        if (usage.Stringify() != runUsage.Stringify())
+                            paintedThread.clear();
+                        runUsage = usage;
                     }
                     if (snapshot.HasKey(L"conversation"))
                         mergeThread(snapshot.GetNamedObject(L"conversation"));
@@ -1590,6 +1598,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
         }
         bool testNode = checked(L"TestNode"), gitStatus = checked(L"GitStatus");
+        bool configureRun = (name == L"Start" || name == L"Send") && codexComposer();
+        auto options = configureRun ? settingsByDraft[draftKey()] : ComposerSettings{};
+        bool fullAccess = configureRun && !options.plan && options.permission == 3;
+        if (fullAccess && MessageBoxW(hwnd,
+                english ? L"Allow full access for this turn? Codex can change files outside the workspace and use the network without additional approval."
+                        : L"允许本轮完全访问？Codex 可修改工作区外的文件并访问网络，执行时不再逐项确认。",
+                L"Outman", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return;
         if (name == L"Budget" && !checkLimits())
             return;
         if (name == L"AddChannel")
@@ -1664,6 +1680,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         else if (!t)
             return;
+        if (name == L"Start" || name == L"Send")
+        {
+            submittingMessage = true;
+            updateDraft();
+        }
         auto api = service;
         auto q = queue;
         text(L"Status", english ? L"Working…" : L"处理中…");
@@ -1894,6 +1915,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     url += L"runs";
                     if (name == L"Repair")
                         b.SetNamedValue(L"repair", JsonValue::CreateBooleanValue(true));
+                    if (configureRun)
+                    {
+                        b.SetNamedValue(L"options", requestOptions(options));
+                        if (fullAccess)
+                            b.SetNamedValue(L"confirmFullAccess", JsonValue::CreateBooleanValue(true));
+                    }
                     if (name == L"Send")
                         field(b, L"message", value);
                 }
@@ -1912,6 +1939,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                     if (name == L"Start" || name == L"Send")
                     {
+                        submittingMessage = false;
+                        updateDraft();
                         if (name == L"Start" && !channelId.empty() && pick(L"ComposerChannel") == idx &&
                             get(channels.GetAt(idx - 1).GetObject(), L"id") == channelId)
                         {
@@ -1924,6 +1953,15 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                 models.Append(box_value(hstring(chosenModel)));
                         }
                         auto source = name == L"Start" ? L"new/" + get(p, L"id") : id;
+                        if (configureRun)
+                        {
+                            auto next = options;
+                            if (fullAccess)
+                                next.permission = 1;
+                            settingsByDraft[id] = next;
+                            if (name == L"Start")
+                                settingsByDraft.erase(source);
+                        }
                         if (draftKey() == source && wstring(goal().Text()) == value)
                             goal().Text(L"");
                         if (auto it = drafts.find(source); it != drafts.end() && it->second == value)
@@ -1965,6 +2003,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 q.TryEnqueue([this, api, approvalId, name, m = e.message()] {
                     if (api != service || !ready)
                         return;
+                    if (name == L"Start" || name == L"Send")
+                    {
+                        submittingMessage = false;
+                        updateDraft();
+                    }
                     if (!approvalId.empty() && submittingApproval == approvalId)
                     {
                         submittingApproval.clear();

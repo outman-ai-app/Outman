@@ -108,6 +108,29 @@ export function totals(rows: Entry[]) {
     missing: rows.length - known.length,
   };
 }
+export function summarizeRuns(rows: Entry[]) {
+  const groups = new Map<string, Entry[]>();
+  for (const row of rows) {
+    if (!groups.has(row.runId)) groups.set(row.runId, []);
+    groups.get(row.runId)!.push(row);
+  }
+  return Object.fromEntries(
+    Array.from(groups, ([runId, entries]) => {
+      const units = { input: 0, read: 0, write: 0, output: 0 };
+      for (const entry of entries)
+        if (entry.units) for (const k of keys) units[k] += entry.units[k];
+      const { micros, missing } = totals(entries);
+      return [
+        runId,
+        {
+          units: entries.every((e) => e.units) ? units : null,
+          micros: missing ? null : micros,
+          estimated: entries.some((e) => e.paid === undefined),
+        },
+      ];
+    }),
+  );
+}
 export type Limits = {
   task?: number;
   day?: number;

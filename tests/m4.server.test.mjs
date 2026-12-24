@@ -8,6 +8,7 @@ import {
   record,
   reconcile,
   totals,
+  summarizeRuns,
   budget,
 } from "../packages/core/src/cost.ts";
 const price = {
@@ -16,6 +17,23 @@ const price = {
   },
   at = new Date(2026, 0, 31, 20).toISOString(),
   entry = { taskId: "t", projectId: "p", runId: "r", id: "x", price, at };
+test("T09 per-turn totals keep mixed estimates and missing usage separate", () => {
+  const l = empty(),
+    units = { input: 10, read: 2, write: 0, output: 1 };
+  record(l, { ...entry, units, paid: 14 });
+  record(l, { ...entry, id: "y", units });
+  record(l, { ...entry, id: "z", runId: "missing", units: null });
+  record(l, { ...entry, id: "zero", runId: "free", units: null, paid: 0 });
+  assert.deepEqual(summarizeRuns(l.entries), {
+    r: {
+      units: { input: 20, read: 4, write: 0, output: 2 },
+      micros: 43,
+      estimated: true,
+    },
+    missing: { units: null, micros: null, estimated: true },
+    free: { units: null, micros: 0, estimated: false },
+  });
+});
 test("T09 30000 → 27000, missing, cache, retry and version", () => {
   const l = empty(),
     units = normalize(

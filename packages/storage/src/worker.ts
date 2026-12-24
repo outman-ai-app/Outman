@@ -20,6 +20,7 @@ import {
 } from "../../core/src/git.ts";
 import {
   type Task,
+  type RunOptions,
   type Status,
   busy,
   check,
@@ -66,6 +67,7 @@ import {
   valid,
   record,
   totals,
+  summarizeRuns,
   delta,
   normalize,
   type Ledger,
@@ -330,6 +332,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
           message: run.message,
           session: t.runs.findLast((r) => r.session)?.session,
           signal,
+          ...run.options,
         };
         const provider = taskProvider(t);
         if (t.provider)
@@ -406,10 +409,13 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
       current.status = "needs_review";
       change(t, "verifying", "run.finished");
     }
-    const report = await check(t, dir, signal);
+    // Do not execute project checks or schedule automatic edits for an inspection turn.
+    const inspectOnly =
+      !checksOnly && run?.options?.permissionMode === "read-only";
+    const report = await check(t, dir, signal, inspectOnly);
     t = task(id);
     t.reports.push(report);
-    if (!signal.aborted && canRepair(t, balance(t).blocked)) {
+    if (!inspectOnly && !signal.aborted && canRepair(t, balance(t).blocked)) {
       const id = uuid();
       t.runs.push({
         id,
@@ -506,6 +512,60 @@ function str(value: unknown, max = 16000) {
   return value.trim();
 }
 type Body = Record<string, unknown>;
+function runOptions(b: Body, t: Task, repair: boolean): RunOptions | undefined {
+  if (b.options === undefined) return;
+  ensure(t.agent === "codex" && !repair, "UNSUPPORTED_OPTIONS");
+  const o = b.options as Body;
+  ensure(
+    o &&
+      typeof o === "object" &&
+      !Array.isArray(o) &&
+      Object.keys(o).every((k) =>
+        [
+          "permissionMode",
+          "collaborationMode",
+          "reasoningEffort",
+          "fastMode",
+        ].includes(k),
+      ),
+    "INVALID_OPTIONS",
+  );
+  const {
+    permissionMode = "workspace-write",
+    collaborationMode = "default",
+    reasoningEffort,
+    fastMode = false,
+  } = o;
+  ensure(
+    permissionMode === "read-only" ||
+      permissionMode === "workspace-write" ||
+      permissionMode === "auto-review" ||
+      permissionMode === "full-access",
+    "INVALID_PERMISSION_MODE",
+  );
+  ensure(
+    collaborationMode === "default" || collaborationMode === "plan",
+    "INVALID_COLLABORATION_MODE",
+  );
+  ensure(
+    reasoningEffort === undefined ||
+      reasoningEffort === "low" ||
+      reasoningEffort === "medium" ||
+      reasoningEffort === "high" ||
+      reasoningEffort === "xhigh",
+    "INVALID_EFFORT",
+  );
+  ensure(typeof fastMode === "boolean", "INVALID_FAST_MODE");
+  ensure(
+    permissionMode !== "full-access" || b.confirmFullAccess === true,
+    "CONFIRM_FULL_ACCESS",
+  );
+  ensure(
+    collaborationMode !== "plan" || permissionMode === "read-only",
+    "PLAN_REQUIRES_READ_ONLY",
+  );
+  return { permissionMode, collaborationMode, reasoningEffort, fastMode };
+}
 async function route(path: string, method: string, b: Body) {
   const [kind, id, action, extra] = path.split("/");
   ensure(extra === undefined, "NOT_FOUND");
@@ -555,6 +615,11 @@ async function route(path: string, method: string, b: Body) {
         lastEventSeq: store.last(),
         ...(selected
           ? {
+              runUsage: summarizeRuns(
+                config().ledger.entries.filter(
+                  (row) => row.taskId === selected.id,
+                ),
+              ),
               conversation: store.conversation(
                 selected.id,
                 Number.MAX_SAFE_INTEGER,
@@ -961,8 +1026,10 @@ async function route(path: string, method: string, b: Body) {
         t.runs.filter((r) => r.repair).length < t.limits.retries,
         "RETRY_LIMIT",
       );
+    const options = runOptions(b, t, repair);
     const runId = uuid();
     t.runs.push({
+      options,
       price: t.price,
       id: runId,
       at: now(),

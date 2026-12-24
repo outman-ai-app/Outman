@@ -45,8 +45,20 @@ function Test-LocalProjects {
  Wait-Evidence "$other 的历史"
  Assert-Goal '^$'
  if((Wait-Control Location).Current.Name -ne $other -or (Find-Control Send)){throw 'New task selection lost on restart'}
- $row=(Wait-Control Tasks).FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem))
- $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ # The first history refresh can replace a realized row after restart.
+ $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+ for($attempt=0;$attempt -lt 5;$attempt++){
+  try{
+   $row=(Wait-Control Tasks).FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
+   if($row){
+    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    break
+   }
+  }catch [Windows.Automation.ElementNotAvailableException]{
+   if($proc.HasExited){throw}
+  }
+  Start-Sleep -Milliseconds 150
+ }
  $null=Wait-Control CurrentAgent
  Close-TestWindow
  Open-TestWindow -Local
@@ -95,6 +107,87 @@ function Edit-SavedProvider([string]$Name) {
 }
 function Select-ModelTag([string]$Name) {
  (Wait-Control $Name -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Test-FailedTurn {
+ node "$root/tests/fixtures/failed-turn.mjs" $testId
+ if($LASTEXITCODE){throw 'Failed to prepare turn history'}
+ Open-TestWindow -Local
+ if($Screenshots){
+  . "$PSScriptRoot/test-layout.ps1"
+  Set-DemoSize 1360 790
+ }
+ $null=Wait-Control RetryWithModel
+ $null=Wait-Control '协作模式 · 计划' -ByName
+ Wait-Evidence '输入 210.*输出 41.*25/0.*实付'
+ Wait-Evidence '用量未知.*费用未知'
+ if($Screenshots){Save-LayoutShot run-recovery}
+ Press-Control RetryWithModel
+ Assert-Goal '^列出建议补充的测试$'
+ $null=Wait-Control '协作模式 · 计划' -ByName
+ $null=Wait-Control '思考强度 · 自动' -ByName
+ if((Get-Field ComposerModel).Current.Value){throw 'Retry preselected a model'}
+ if((Wait-Control Count).Current.Name -ne '1'){throw 'Retry created a duplicate task'}
+ $null=Wait-Control RetryHint
+ if($Screenshots){Save-LayoutShot run-retry}
+ (Get-Field Goal).SetValue('')
+ Start-Sleep -Milliseconds 250
+ if(Find-Control RetryHint){throw 'Retry hint survived clearing the draft'}
+ Press-Control GoBack
+ $null=Wait-Control RetryWithModel
+ Write-Output 'Per-turn bill, missing usage, retry draft and original task passed'
+ Press-Control New
+ Test-RunOptions
+}
+function Test-RunOptions {
+ function Pick-RunOption($button,$entry,$shot=''){
+  for($attempt=0;$attempt -lt 3;$attempt++){
+   if(!(Find-Control $entry)){
+    (Wait-Control $button).SetFocus()
+    Press-Control $button
+   }
+   for($i=0;$i -lt 15;$i++){
+    $item=Find-Control $entry
+    if($item -and $item.Current.IsEnabled){
+     if($Screenshots -and $shot){Save-LayoutShot $shot $item}
+     if($entry -eq 'FastMode'){$item.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()}
+     else{$item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()}
+     Start-Sleep -Milliseconds 180
+     return
+    }
+    Start-Sleep -Milliseconds 100
+   }
+  }
+  throw "Missing run option $entry"
+ }
+ Pick-RunOption CollaborationPicker ModeDefault
+ $null=Wait-Control '权限模式 · 工作区访问' -ByName
+ if($Screenshots){
+  (Wait-Control Goal).SetFocus()
+  if(![DemoLayout]::ShiftTab($proc.MainWindowHandle,$proc.Id)){throw 'No focus for Shift+Tab'}
+  $null=Wait-Control '权限模式 · 自动审查' -ByName
+  Pick-RunOption PermissionPicker Permission1
+ }
+ Pick-RunOption RunOptions Effort3
+ Pick-RunOption RunOptions FastMode run-effort
+ $null=Wait-Control '思考强度 · 高 · 快速模式' -ByName
+ Pick-RunOption CollaborationPicker ModePlan run-collaboration
+ $null=Wait-Control '协作模式 · 计划' -ByName
+ $null=Wait-Control '权限模式 · 只读' -ByName
+ Pick-RunOption PermissionPicker Permission2 run-permissions
+ $null=Wait-Control '权限模式 · 自动审查' -ByName
+ $null=Wait-Control '协作模式 · 默认' -ByName
+ Pick-RunOption PermissionPicker Permission3
+ $null=Wait-Control '权限模式 · 完全访问' -ByName
+ Pick-RunOption CollaborationPicker ModePlan
+ Pick-RunOption CollaborationPicker ModeDefault
+ $null=Wait-Control '权限模式 · 工作区访问' -ByName
+ if($Screenshots){
+  (Wait-Control Goal).SetFocus()
+  Set-DemoSize 480 720
+  foreach($id in 'PermissionPicker','CollaborationPicker','RunOptions'){Assert-WithinWindow $id}
+  Save-LayoutShot run-narrow
+ }
+ Write-Output 'Codex composer reasoning, fast, collaboration and permission controls passed'
 }
 function Test-ProviderSetup {
  function Select-ProviderOption($id,$value){
@@ -168,6 +261,7 @@ function Test-ProviderSetup {
    Set-DemoSize 480 720
    Assert-WithinWindow ComposerChannel
    Assert-WithinWindow ComposerModel
+   foreach($id in 'PermissionPicker','CollaborationPicker','RunOptions'){Assert-WithinWindow $id}
    Save-LayoutShot composer-channel-narrow
    Set-DemoSize 1360 790
   }
