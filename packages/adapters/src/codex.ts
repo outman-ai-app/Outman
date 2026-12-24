@@ -126,6 +126,19 @@ export async function readModelCatalog(
     rmSync(home, { recursive: true, force: true, maxRetries: 3 });
   }
 }
+// Exact match from Codex 0.180.0-alpha.5 model/list. The npm 0.171.0
+// catalog predates this model. Never replace the selected CLI's own entry.
+export function completeCodexCatalog(models: ModelCapabilities[]) {
+  if (models.some((row) => row.model === "gpt-6.3-astra")) return models;
+  return [
+    ...models,
+    {
+      model: "gpt-6.3-astra",
+      efforts: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+      fast: true,
+    },
+  ];
+}
 export async function probe(id: string, cwd: string) {
   const file = binary(id);
   const result = file ? await execute(cwd, file, ["--version"], 6000) : null;
@@ -134,7 +147,9 @@ export async function probe(id: string, cwd: string) {
     id === "codex" && file && available
       ? await Promise.all([
           codexAuth(file, cwd),
-          readModelCatalog(file, cwd).catch(() => []),
+          readModelCatalog(file, cwd)
+            .catch(() => [])
+            .then(completeCodexCatalog),
         ])
       : ["unknown", []];
   return {

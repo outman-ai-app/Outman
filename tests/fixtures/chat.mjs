@@ -23,6 +23,7 @@ const server = createServer(async (req, res) => {
     req.url !== "/v1/responses" ||
     body.model !== "gpt-6.3-astra" ||
     body.tools?.length !== 0 ||
+    (calls === 0 && body.reasoning?.effort !== "high") ||
     calls >= 2 ||
     JSON.stringify(body.input) !==
       JSON.stringify(history.slice(0, calls * 2 + 1))
@@ -39,6 +40,8 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, { "content-type": "text/event-stream" });
   for (const event of [
     { type: "response.created", response },
+    { type: "response.metadata", trace: "not for CLI" },
+    { type: "response.output_item.added", item: { type: "metadata" } },
     {
       type: "response.output_item.added",
       output_index: 0,

@@ -54,7 +54,7 @@ export function chatStream(anthropic: boolean) {
     if (!data) return "";
     if (data === "[DONE]") return "data: [DONE]\n\n";
     const e = JSON.parse(data);
-    const type = e.type;
+    const type = e?.type;
     if (typeof type !== "string") throw Error("CHAT_PROTOCOL");
     if (anthropic) {
       if (
@@ -77,16 +77,26 @@ export function chatStream(anthropic: boolean) {
       )
         throw Error("CHAT_TOOL_BLOCKED");
     } else {
+      // Discard provider extensions without forwarding them to the CLI.
+      // Only explicit tool events and tool items are tool requests.
+      if (/^response\.(?:[a-z_]*_call(?:_|\.)|mcp_|tool_)/.test(type))
+        throw Error("CHAT_TOOL_BLOCKED");
       if (
         !/^(error|response\.(created|queued|in_progress|completed|failed|incomplete|output_item\.(added|done)|content_part\.(added|done)|output_text\.(delta|done|annotation\.added)|reasoning(_summary)?_(part|text)\.(added|delta|done)|refusal\.(delta|done)))$/.test(
           type,
         )
       )
-        throw Error("CHAT_TOOL_BLOCKED");
-      for (const item of [e.item, ...(e.response?.output ?? [])]) {
-        if (item && !["message", "reasoning"].includes(item.type))
+        return "";
+      function allowed(item: { type?: string }) {
+        if (!item || typeof item.type !== "string")
+          throw Error("CHAT_PROTOCOL");
+        if (/(?:_call(?:_|$)|^mcp_|tool_use|^function$)/.test(item.type))
           throw Error("CHAT_TOOL_BLOCKED");
+        return item.type === "message" || item.type === "reasoning";
       }
+      if (e.item && !allowed(e.item)) return "";
+      if (e.response?.output != null)
+        e.response.output = e.response.output.filter(allowed);
     }
     return "event: " + type + "\ndata: " + JSON.stringify(e) + "\n\n";
   }
@@ -100,14 +110,22 @@ export function chatStream(anthropic: boolean) {
         for (const block of blocks) this.push(frame(block));
         cb();
       } catch (e) {
-        cb(e as Error);
+        cb(
+          e instanceof SyntaxError || e instanceof TypeError
+            ? Error("CHAT_PROTOCOL")
+            : (e as Error),
+        );
       }
     },
     flush(cb) {
       try {
         cb(null, frame(pending + decoder.end()));
       } catch (e) {
-        cb(e as Error);
+        cb(
+          e instanceof SyntaxError || e instanceof TypeError
+            ? Error("CHAT_PROTOCOL")
+            : (e as Error),
+        );
       }
     },
   });

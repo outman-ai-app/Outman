@@ -694,16 +694,21 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
             visible.push_back(t);
             C::StackPanel row;
-            row.Spacing(3);
+            bool chatRow = get(t, L"mode") == L"chat";
+            row.Orientation(C::Orientation::Horizontal);
+            C::StackPanel lines;
+            lines.Spacing(3);
+            if (chatRow)
+                lines.Width(128);
             X::Automation::AutomationProperties::SetName(row, title + L" · " + label(state));
             row.ContextFlyout(taskMenu(t));
             row.Padding({0, 6, 0, 6});
             C::TextBlock name;
             name.Text(title);
-            name.MaxWidth(159);
+            name.MaxWidth(chatRow ? 128 : 159);
             C::ToolTipService::SetToolTip(name, box_value(hstring(title)));
             name.TextTrimming(X::TextTrimming::CharacterEllipsis);
-            row.Children().Append(name);
+            lines.Children().Append(name);
             C::TextBlock status;
             status.FontSize(12);
             status.Text(L"●  " + label(state));
@@ -712,7 +717,25 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                          : needs                                          ? L"Mode"
                                                                           : L"History";
             status.Foreground(control<C::TextBlock>(color).Foreground());
-            row.Children().Append(status);
+            lines.Children().Append(status);
+            row.Children().Append(lines);
+            if (chatRow)
+            {
+                C::Button more;
+                more.Style(button(L"More").Style());
+                more.Width(30);
+                more.Height(30);
+                more.Padding({0, 0, 0, 0});
+                more.VerticalAlignment(X::VerticalAlignment::Center);
+                C::FontIcon dots;
+                dots.Glyph(L"\uE712");
+                dots.FontSize(15);
+                more.Content(dots);
+                more.Flyout(taskMenu(t));
+                X::Automation::AutomationProperties::SetName(more, (english ? L"Chat actions · "s : L"对话操作 · "s) + title);
+                X::Automation::AutomationProperties::SetAutomationId(more, L"ChatActions" + std::to_wstring(visible.size()-1));
+                row.Children().Append(more);
+            }
             items.Append(row);
         }
         tray.update(names);
@@ -1148,7 +1171,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 auto health = api->call(L"health");
                 auto availableChannels = api->call(L"providers").GetNamedArray(L"providers");
                 if (!demo && !resume)
-                    std::thread(broker, api, hwnd, !isolatedProfile).detach();
+                    std::thread(broker, api, !isolatedProfile).detach();
                 auto agents = api->call(L"agents").GetNamedArray(L"agents");
                 auto ps = api->call(L"projects").GetNamedArray(L"projects");
                 JsonObject p{nullptr};
@@ -1609,7 +1632,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             return value && value.Value();
         };
         double channelVersion = 0;
-        wstring channelId, chosenModel, rates = read(L"Rates");
+        wstring channelId, chosenModel, expectedTarget, rates = read(L"Rates");
         auto idx = control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
         if (idx > 0 && idx <= (int)channels.Size())
         {
@@ -1624,6 +1647,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (name == L"Start")
             {
                 auto model = control<C::ComboBox>(L"ComposerModel");
+                expectedTarget = CredentialStore::target(chosen);
                 chosenModel = model.Text();
                 if (!codexModel::valid(to_string(hstring(chosenModel))))
                 {
@@ -1857,6 +1881,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     version(b, chat ? 0 : p.GetNamedNumber(L"version"));
                     auto endpoint = chat ? L"chats"s : L"projects/" + get(p, L"id") + L"/tasks";
                     t = api->call(endpoint, b).GetNamedObject(L"task");
+                    if (!demo && (get(t, L"provider") != channelId || get(t, L"agent") != adapter ||
+                                  (!channelId.empty() && get(t, L"model") != chosenModel)))
+                        throw hresult_error(E_FAIL, L"CHANNEL_UNAVAILABLE");
                     b = JsonObject();
                 }
                 auto id = get(t, L"id");
@@ -1975,7 +2002,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 }
                 else
                     return;
-                api->call(url, b);
+                if (url.ends_with(L"/runs") && !get(t, L"provider").empty())
+                    submitRun(*api, t, b, expectedTarget);
+                else
+                    api->call(url, b);
                 q.TryEnqueue([=, this] {
                     if (api != service || !ready)
                         return;

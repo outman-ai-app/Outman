@@ -19,6 +19,11 @@ function Test-PlainChat {
   if((Find-Control PermissionPicker) -or (Find-Control CollaborationPicker)){throw 'Project controls in chat'}
   if((Get-Field ComposerModel).Current.Value -ne 'gpt-6.3-astra'){throw 'Missing chat model'}
   if($Screenshots){Set-DemoSize 1360 790;Press-Control Theme}
+  Press-Control RunOptions
+  foreach($i in 0..7){$null=Wait-Control "Effort$i"}
+  if($Screenshots){Save-LayoutShot chat-effort (Wait-Control Effort3)}
+  Press-Control Effort3
+  $null=Wait-Control '思考强度 · 高' -ByName
   (Get-Field Goal).SetValue('你好')
   (Wait-Control Goal).SetFocus()
   Assert-ReaderLabel Start '发送' 'Shift+Enter'
@@ -41,7 +46,26 @@ function Test-PlainChat {
   if($r.Right -gt $bounds.Right -or $r.Left -lt $bounds.Left){throw 'Message extends outside window'}
   if($Screenshots){Save-LayoutShot chat-followup}
   if(Test-Path "$dir/worktrees"){throw 'Unexpected worktree'}
-  Write-Output 'Chat without project: Shift+Enter, real Codex with local endpoint, restart, context and send button passed'
+  Write-Output 'Chat without project: seven efforts plus Auto, high, Shift+Enter, real Codex with local endpoint, restart, context and send button passed'
+  Invoke-TaskMenuItem TaskMenuArchive
+  Wait-Evidence '\[归档\]'
+  Assert-WithinWindow ChatActions0
+  Press-Control ChatActions0
+  $item=Wait-Control TaskMenuDelete
+  if($Screenshots){Save-LayoutShot chat-delete $item}
+  Press-Control TaskMenuDelete
+  Press-Control CloseButton
+  Start-Sleep -Milliseconds 400
+  Wait-Evidence '\[归档\]'
+  Press-Control ChatActions0
+  Press-Control TaskMenuDelete
+  Press-Control PrimaryButton
+  Wait-Evidence '暂无对话'
+  Close-TestWindow
+  Open-TestWindow -Local
+  Wait-Evidence '暂无对话'
+  if(Find-Control ChatActions0){throw 'Chat reappeared after restart'}
+  Write-Output 'Archived chat menu, cancel, delete and restart passed'
  }finally{
   $server.StandardInput.Close()
   if(!$server.WaitForExit(4000)){$server.Kill()}

@@ -1,8 +1,28 @@
 #pragma once
 #include "CredentialStore.h"
+inline void submitRun(ServiceHost &api, JsonObject const &task, JsonObject const &body, wstring const &expectedTarget)
+{
+    auto id = get(task, L"id");
+    auto path = L"tasks/" + id + L"/";
+    auto provider = api.call(path + L"provider").GetNamedObject(L"provider");
+    auto target = CredentialStore::target(provider);
+    if ((!expectedTarget.empty() && target != expectedTarget) ||
+        get(provider, L"id") != get(task, L"provider") ||
+        provider.GetNamedNumber(L"version") != task.GetNamedNumber(L"providerVersion"))
+        throw hresult_error(E_FAIL, L"CHANNEL_UNAVAILABLE");
+    auto model = task.HasKey(L"model") ? get(task, L"model") : get(provider, L"model");
+    // The pipe request can arrive before the HTTP acknowledgement.
+    std::lock_guard lock(api.grantLock);
+    auto result = api.call(path + L"runs", body);
+    auto run = get(result, L"runId");
+    if (get(result, L"id") != id || run.empty())
+        throw hresult_error(E_FAIL, L"OPERATION_FAILED");
+    std::erase_if(api.grants, [&](auto const &entry) { return entry.second.task == id; });
+    api.grants.emplace(run, ServiceHost::Grant{id, get(task, L"agent"), model, target});
+}
 // Control messages arrive on the service's private stdout pipe. Only answer after
 // verifying the current task, run and provider against the authenticated API.
-inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersistent)
+inline void broker(std::shared_ptr<ServiceHost> api, bool allowPersistent)
 {
     init_apartment();
     std::string pending;
@@ -49,13 +69,13 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                     return true;
                 };
                 wstring key;
-                if (valid() &&
-                    MessageBoxW(
-                        owner,
-                        (L"仅本次允许 " + agent + L" 使用该渠道的凭据？\n" + model + L"\n" + endpoint + L"\nTask: " + taskId).c_str(),
-                        L"Outman", MB_YESNO | MB_DEFBUTTON2) == IDYES &&
-                    valid())
-                    key = CredentialStore::read(CredentialStore::target(p), allowPersistent);
+                auto grant = [&] {
+                    std::lock_guard lock(api->grantLock);
+                    return api->grants.extract(runId);
+                }();
+                if (grant && grant.mapped().task == taskId && grant.mapped().agent == agent &&
+                    grant.mapped().target == CredentialStore::target(p) && valid() && grant.mapped().model == model)
+                    key = CredentialStore::read(grant.mapped().target, allowPersistent);
                 JsonObject reply;
                 field(reply, L"id", get(req, L"id"));
                 field(reply, L"key", key);

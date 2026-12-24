@@ -470,7 +470,8 @@ export async function runGateway(
       if (chat) {
         upstream.on("error", (error) => stream.destroy(error));
         stream.on("error", (error) => {
-          if (error.message === "CHAT_TOOL_BLOCKED") failure = error.message;
+          if (["CHAT_TOOL_BLOCKED", "CHAT_PROTOCOL"].includes(error.message))
+            failure = error.message;
           upstream.destroy();
         });
       }

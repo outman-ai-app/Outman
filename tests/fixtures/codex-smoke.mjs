@@ -26,18 +26,20 @@ if (action === "prepare") {
     join(home, "config.toml"),
     'check_for_update_on_startup=false\n[windows]\nsandbox="unelevated"\n[features]\nplugins=false\n',
   );
-  const root = join(dir, "sample");
-  mkdirSync(root);
-  git(root, "init", "-q", "-b", "main");
-  git(root, "commit", "--allow-empty", "-qm", "Initial commit");
-  const s = await start({ after() {} }, data, false);
-  try {
-    await s.api("projects", { version: 0, root, trusted: true });
-  } finally {
-    await s.stop();
+  if (arg !== "paid-chat") {
+    const root = join(dir, "sample");
+    mkdirSync(root);
+    git(root, "init", "-q", "-b", "main");
+    git(root, "commit", "--allow-empty", "-qm", "Initial commit");
+    const s = await start({ after() {} }, data, false);
+    try {
+      await s.api("projects", { version: 0, root, trusted: true });
+    } finally {
+      await s.stop();
+    }
   }
   let provider;
-  if (arg === "paid-codeproxy") {
+  if (arg === "paid-codeproxy" || arg === "paid-chat") {
     const db = new DatabaseSync(
       join(process.env.LOCALAPPDATA, "AgentWorkspace", "workspace.sqlite"),
       { readOnly: true },
@@ -125,6 +127,11 @@ if (action === "prepare") {
         status: task?.status ?? "empty",
         error: last?.error,
         count: runs.length,
+        chatReply:
+          task?.mode === "chat" &&
+          task.goal === "你好" &&
+          task.model === model &&
+          !!reply.trim(),
         task: task?.id,
         written,
         change: task?.reports.at(-1)?.files?.includes("? " + name) ?? false,

@@ -510,6 +510,25 @@ test("Chat stream preserves split text and rejects tools on both protocols", asy
     await stream(false, { type: "response.output_text.delta", delta: "你好" }),
     /你好/,
   );
+  assert.equal(
+    await stream(false, { type: "response.metadata", value: "ignore" }),
+    "",
+  );
+  assert.equal(
+    await stream(false, {
+      type: "response.output_item.done",
+      item: { type: "metadata" },
+    }),
+    "",
+  );
+  await assert.rejects(
+    stream(false, { type: "response.function_call_arguments.delta" }),
+    /CHAT_TOOL_BLOCKED/,
+  );
+  await assert.rejects(
+    stream(false, { type: "response.completed", response: { output: {} } }),
+    /CHAT_PROTOCOL/,
+  );
   await assert.rejects(
     stream(true, {
       type: "content_block_start",
@@ -576,7 +595,8 @@ test(
     };
     await app.api("chats", { ...data, base: "HEAD" }, 400);
     await app.api("chats", { ...data, provider: undefined }, 400);
-    const { task } = await app.api("chats", data);
+    const creation = { ...data, commandId: randomUUID() };
+    const { task } = await app.api("chats", creation);
     assert.equal(task.mode, "chat");
     assert.equal(task.worktree, "");
     const path = "tasks/" + task.id;
@@ -632,6 +652,23 @@ test(
     const third = await send(second, "blocked");
     assert.equal(third.status, "failed");
     assert.equal(third.runs.at(-1).error, "CHAT_TOOL_BLOCKED");
+    const deletion = {
+      version: third.version,
+      confirmed: true,
+      commandId: randomUUID(),
+    };
+    await app.api(path + "/delete", { version: third.version }, 400);
+    await app.api(path + "/delete", { ...deletion, version: 0 }, 409);
+    const before = (await app.api("tasks")).lastEventSeq;
+    const result = await app.api(path + "/delete", deletion);
+    assert.deepEqual(result, { deleted: task.id });
+    assert.deepEqual(await app.api(path + "/delete", deletion), result);
+    assert.deepEqual(await app.api("chats", creation), result);
+    assert.deepEqual((await app.api("tasks")).tasks, []);
+    assert.deepEqual((await app.api("inbox")).items, []);
+    await app.api(path, undefined, 404);
+    assert.ok((await app.api("tasks")).lastEventSeq > before);
+    assert.equal((await app.api("usage?taskId=" + task.id)).rows.length, 2);
     assert.equal(requests.length, 3);
     assert.deepEqual(
       readdirSync(dir).filter(
@@ -749,6 +786,11 @@ test(
       return until(task.id, "needs_review", "failed", "check_failed");
     };
     const draft = await create("gpt-6.3-astra");
+    await api(
+      "tasks/" + draft.id + "/delete",
+      { version: draft.version, confirmed: true },
+      400,
+    );
     for (const options of [
       { permissionMode: "full-access" },
       { collaborationMode: "plan" },

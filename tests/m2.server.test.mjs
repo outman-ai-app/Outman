@@ -6,6 +6,7 @@ import {
   codex,
   binary,
   classifyCodexAuth,
+  completeCodexCatalog,
   modelCapabilities,
   readModelCatalog,
 } from "../packages/adapters/src/codex.ts";
@@ -47,6 +48,21 @@ test("Codex model list ignores unexpected fields and respects explicit tier avai
     { model: "advanced", efforts: ["max", "ultra", "persistent"], fast: true },
     { model: "legacy", efforts: [], fast: true },
   ]);
+});
+test("A missing Astra entry is supplemented without overriding a CLI restriction", () => {
+  const [astra] = completeCodexCatalog([]);
+  assert.equal(astra.model, "gpt-6.3-astra");
+  assert.deepEqual(astra.efforts, [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+    "persistent",
+  ]);
+  const limited = [{ model: astra.model, efforts: ["low"], fast: false }];
+  assert.deepEqual(completeCodexCatalog(limited), limited);
 });
 test("Codex model probe paginates offline, drops metadata, and creates no turns", async (t) => {
   const dir = temp(t);

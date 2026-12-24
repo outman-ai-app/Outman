@@ -100,6 +100,32 @@ export class Store {
       }),
     );
   }
+  // Called inside the command transaction. Keep usage and a content-free
+  // tombstone so event cursors advance and old commands cannot replay text.
+  deleteChat(id: string) {
+    this.run("DELETE FROM events WHERE task=?", id);
+    this.run(
+      "UPDATE commands SET result=? WHERE json_extract(result,'$.task.id')=? OR json_extract(result,'$.id')=?",
+      JSON.stringify({ deleted: id }),
+      id,
+      id,
+    );
+    this.run("DELETE FROM tasks WHERE id=?", id);
+    const eventId = randomUUID();
+    this.run(
+      "INSERT INTO events(eventId,task,doc) VALUES(?,NULL,?)",
+      eventId,
+      JSON.stringify({
+        eventId,
+        projectId: "chat",
+        taskId: id,
+        runId: null,
+        type: "task.deleted",
+        at: now(),
+        payload: {},
+      }),
+    );
+  }
   // Replay only completed exchanges from this chat, never tool events or failed prompts.
   chatMessages(task: import("../../core/src/index.ts").Task) {
     const messages: import("../../adapters/src/chat.ts").ChatTurn["messages"] =

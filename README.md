@@ -5,6 +5,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 ## 已实现流程
 
 - [普通对话](docs/screenshots/layout-chat-start.png)无需 Git 项目。安装对应的本机 Agent CLI，在设置中保存服务商，然后选择渠道与模型。输入消息，按 Shift+Enter 或点发送箭头。单按 Enter 换行。普通对话通过所选渠道发送文本，不提供文件操作、终端或自动检查。
+- 在「最近对话」点击记录右侧的「…」或右键，选择[删除对话](docs/screenshots/layout-chat-delete.png)。已归档的普通对话同样可以删除。删除后无法恢复本机对话和草稿，用量与费用仍可查询。运行中的对话需先停止。
 - [继续对话](docs/screenshots/layout-chat-followup.png)时使用当前问题和最近的完整问答，总计最多 64,000 个 UTF-16 代码单元。历史保存在本机，重启后仍可继续。选择 Git 项目会切到独立的项目会话。从侧栏项目列表选择“普通对话”可以切回。CLI 默认认证可用于项目任务。
 
 - 打开可信 Git 项目。添加第二个仓库后，可在侧栏切换项目。最近任务按项目显示，总览与收件箱保留跨项目视图。重启后恢复上次选中的项目和会话。
@@ -22,7 +23,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
 - 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
-- Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。思考档位根据本机 Codex 的模型目录动态显示。[未知模型](docs/screenshots/layout-run-unknown.png)保留自动档，仍可手填发送。快速模式需要模型和渠道支持，可能额外收费，切换模型时会自动关闭。
+- Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。思考档位优先使用本机 Codex 目录。旧版目录没有 gpt-6.3-astra 时，使用新版目录核对过的[七个档位](docs/screenshots/layout-chat-effort.png)。[未知模型](docs/screenshots/layout-run-unknown.png)保留自动档，仍可手填发送。快速模式需要模型和渠道支持，可能额外收费，切换模型时会自动关闭。
 - [每轮消息](docs/screenshots/layout-run-recovery.png)下方列出输入、输出、缓存读写和费用。失败后可点“换模型并保留输入”，核对[新草稿](docs/screenshots/layout-run-retry.png)的渠道、模型和权限再发送。仅复制最后一条失败输入，原会话及工作目录保留。
 - 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
 - 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
@@ -69,7 +70,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - “从链接导入”接受纯基础地址或 `outman://provider?baseURL=https%3A%2F%2Fapi.example.com%2Fv1&name=Example&protocol=responses&model=example`。只在输入框粘贴，手动核对后再保存。请勿包含凭据。
 - [高级设置](docs/screenshots/layout-provider-advanced.png)允许覆盖同源接口、选择认证和添加最多 8 个请求头。免密接口请明确选择“无需密钥”。
 - 可直接添加，无需先查询或填写默认模型。点击目录卡片即可编辑同一地址的已保存配置。有多份配置时，先选择要编辑的渠道。也可在页面末尾的[第三方服务商](docs/screenshots/layout-saved-providers-dark.png)点击卡片修改。新建会话时在输入框下方切换渠道。[密钥框](docs/screenshots/layout-saved-credential.png)显示保存状态，所有凭据留空可以沿用原值。更换地址、协议、认证方式或请求头配置后须重新输入凭据。仅本次运行有效的凭据在退出后失效。
-- 新建会话时选择已保存的渠道，首次展开没有缓存的[模型列表](docs/screenshots/layout-synced-models.png)会自动查询。可手动刷新或输入模型 ID，发送时需要选定模型。升级前请退出旧版。首次从 SQLite v3 升级至 v4 时会自动备份，详见[渠道版本说明](docs/INTEGRATIONS.md#已保存的模型渠道)。
+- 新建会话时选择已保存的渠道，首次展开没有缓存的[模型列表](docs/screenshots/layout-synced-models.png)会自动查询。可手动刷新或输入模型 ID，发送时需要选定模型。发送和手动修复会使用该会话绑定的渠道凭据，不再弹出密钥确认框。完全访问及工具审批仍单独处理。升级前请退出旧版。首次从 SQLite v3 升级至 v4 时会自动备份，详见[渠道版本说明](docs/INTEGRATIONS.md#已保存的模型渠道)。
 - 在设置中点击“查询模型”可按需同时查询余额和套餐。点击模型标签可设为默认模型，点击“显示全部”查看完整列表。已保存渠道的连接配置和凭据未变时，成功获取的非空模型列表会同步到新建会话。模型列表接口不代表推理能力，无法列出时仍可手填。OpenAI Chat 和 Gemini 地址仅用于读取模型。余额数值按返回单位展示，指定币种只修改标识，不做汇率换算。New API 原始额度按 units 展示。
 - 套餐使用同源 GET 地址，支持根对象或 data 内的 account 与 windows 数组。每项读取 remaining 或 limit 减 used。当前以本机样例验证，尚未核实第三方套餐协议。
 

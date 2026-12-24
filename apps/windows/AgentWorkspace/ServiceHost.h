@@ -101,6 +101,10 @@ struct ServiceHost
     wstring token = randomHex();
     int port{};
     std::mutex pipeLock, pendingLock;
+    // One grant per explicitly submitted run, scoped to this service process.
+    struct Grant { wstring task, agent, model, target; };
+    std::mutex grantLock;
+    std::map<wstring, Grant> grants;
     std::map<wstring, std::promise<JsonObject>> pendingChecks;
     void sendPrivate(JsonObject frame)
     {

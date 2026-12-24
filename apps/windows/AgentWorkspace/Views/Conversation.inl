@@ -512,7 +512,7 @@ wstring runIssue(wstring const &code)
         {L"MODEL_UNAVAILABLE", {L"模型不可用，请新建会话并选择其他模型。", L"Model unavailable. Choose another model in a new chat."}},
         {L"CONTEXT_LIMIT", {L"已超出上下文长度，请缩短消息或新建会话。", L"Context limit reached. Shorten the message or start a new chat."}},
         {L"PROVIDER_ERROR", {L"服务商返回异常，请检查服务状态后重试。", L"Check the provider status before retrying."}},
-        {L"CREDENTIAL_DENIED", {L"未获本次密钥授权。请检查渠道密钥并在发送时确认授权。", L"Key access was not granted. Check your key and approve access when sending."}},
+        {L"CREDENTIAL_DENIED", {L"无法使用已保存的密钥，请在设置 → 模型服务商中检查渠道和密钥。", L"Saved key unavailable. Check the channel and key in Settings → Providers."}},
         {L"CLI_MISSING", {L"找不到 Agent，请在设置中检查安装位置。", L"Check the agent installation in Settings."}},
         {L"HANDSHAKE_FAILED", {L"Agent 启动失败，请检查安装和版本。", L"Agent startup failed. Check the installation and version."}},
         {L"SESSION_CHANGED", {L"未能恢复原会话，请新建会话。", L"Could not resume this session. Start a new chat."}},

@@ -219,6 +219,73 @@ winrt::fire_and_forget removePlan(int i)
     }
     dialogOpen = false;
 }
+winrt::fire_and_forget removeChat(JsonObject task)
+{
+    if (!ready || dialogOpen || submittingMessage || get(task, L"mode") != L"chat" || busy(get(task, L"status")))
+        co_return;
+    dialogOpen = true;
+    try
+    {
+        auto api = service;
+        auto id = get(task, L"id");
+        auto revision = task.GetNamedNumber(L"version");
+        auto dialog = prompt(english ? L"Delete chat?" : L"删除对话？", L"\uE74D",
+                             english ? L"Delete" : L"删除", true);
+        C::StackPanel body;
+        body.Spacing(14);
+        body.Children().Append(preview(get(task, L"title")));
+        body.Children().Append(note(english ? L"This will permanently delete the local messages and draft. Usage and costs will be kept."
+                                            : L"本机的对话内容和草稿将被删除，无法恢复。用量和费用记录会保留。", 14, true));
+        dialog.Content(body);
+        if (co_await dialog.ShowAsync() == C::ContentDialogResult::Primary && ready && api == service)
+        {
+            auto q = queue;
+            std::thread([this, api, q, id, revision] {
+                init_apartment();
+                wstring error;
+                try
+                {
+                    JsonObject body;
+                    version(body, revision);
+                    body.SetNamedValue(L"confirmed", JsonValue::CreateBooleanValue(true));
+                    if (get(api->call(L"tasks/" + id + L"/delete", body), L"deleted") != id)
+                        error = L"OPERATION_FAILED";
+                }
+                catch (hresult_error const &e) { error = e.message(); }
+                catch (...) { error = L"OPERATION_FAILED"; }
+                q.TryEnqueue([this, api, id, error] {
+                    if (api != service || !ready)
+                        return;
+                    if (error.empty())
+                    {
+                        if (sessionId() == id)
+                        {
+                            setSession(nullptr);
+                            savePreferences();
+                        }
+                        if (threadId == id)
+                        {
+                            threadId.clear();
+                            paintedThread.clear();
+                            entries.clear();
+                            stack(L"Turns").Children().Clear();
+                        }
+                        drafts.erase(id);
+                        settingsByDraft.erase(id);
+                        auto removed = [&](auto const &p) { return p.task == id; };
+                        std::erase_if(previousPages, removed);
+                        std::erase_if(nextPages, removed);
+                        lastSnapshot = -1;
+                    }
+                    actionError(error);
+                    refresh();
+                });
+            }).detach();
+        }
+    }
+    catch (...) { actionError(L"OPERATION_FAILED"); }
+    dialogOpen = false;
+}
 C::MenuFlyout taskMenu(JsonObject const &task)
 {
     auto key = get(task, L"id");
@@ -232,9 +299,16 @@ C::MenuFlyout taskMenu(JsonObject const &task)
         entry.Icon(icon);
         entry.IsEnabled(enabled);
         X::Automation::AutomationProperties::SetAutomationId(entry, L"TaskMenu" + command);
-        entry.Click([this, key, command, archived](auto &&, auto &&) {
+        if (command == L"Delete")
+            entry.Foreground(tone(L"FailColor"));
+        entry.Click([this, key, command, archived, task](auto &&, auto &&) {
             try
             {
+                if (command == L"Delete")
+                {
+                    removeChat(task);
+                    return;
+                }
                 if (sessionId() != key || page != L"Workspace")
                     openTask(key);
                 if (!selected || sessionId() != key)
@@ -273,5 +347,7 @@ C::MenuFlyout taskMenu(JsonObject const &task)
     item(L"Archive",
          archived ? (english ? L"Restore task" : L"恢复任务") : (english ? L"Archive task" : L"归档任务"),
          archived ? L"\uE7A7" : L"\uE7B8", !busy(get(task, L"status")));
+    if (get(task, L"mode") == L"chat")
+        item(L"Delete", english ? L"Delete chat" : L"删除对话", L"\uE74D", !busy(get(task, L"status")));
     return menu;
 }

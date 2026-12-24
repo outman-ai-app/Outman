@@ -14,34 +14,15 @@ function Wait-SmokeTurn([int]$count){
  }
  throw 'Timed out waiting for Codex'
 }
-function Answer-SmokePrompt([bool]$allow){
- # Only respond to our test process, expected task, origin and model. No tool approval.
- $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty,'#32770')
- $state=Read-SmokeState
- for($i=0;$i -lt 75;$i++){
-  if(!$state.task){$state=Read-SmokeState}
-  foreach($d in $window.FindAll([Windows.Automation.TreeScope]::Descendants,$filter)){
-   if($d.Current.ProcessId -ne $proc.Id){continue}
-   if($d.Current.ClassName -ne '#32770' -or $d.Current.Name -ne 'Outman' -or !$state.task){continue}
-   $label="仅本次允许 codex 使用该渠道的凭据？" + [char]10 + "gpt-6.3-astra" + [char]10 + $base + [char]10 + "Task: " + $state.task
-   $names=$d.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name.Replace([string][char]13,'')}
-   if($names -cnotcontains $label){continue}
-   $button=if($allow){6}else{7}
-   if(![TestPicker]::Choose([IntPtr]$d.Current.NativeWindowHandle,$button)){throw 'No credential decision button'}
-   return
-  }
-  Start-Sleep -Milliseconds 200
- }
- throw 'Expected a per-turn credential prompt for the exact model and test task'
-}
 function Test-CredentialFlow {
+ if($ChatOnly -and !$AllowPaidCodeProxy){throw 'For local chat tests use -ChatOnly alone'}
  $smokeProfile=if($AllowPaidCodeProxy){Join-Path ([IO.Path]::GetTempPath()) "Outman-smoke-$testId"}else{$dir}
  if(Test-Path -LiteralPath $smokeProfile){throw 'Profile already exists'}
  $server=$null
  try{
   if($AllowPaidCodeProxy){
    $base='https://codeproxy.dev/v1'
-   $source=$profileType='paid-codeproxy'
+   $source=$profileType=if($ChatOnly){'paid-chat'}else{'paid-codeproxy'}
   }else{
    $profileType='loopback'
    $si=[Diagnostics.ProcessStartInfo]::new((Get-Command node.exe).Source)
@@ -58,6 +39,22 @@ function Test-CredentialFlow {
   node "$root/tests/fixtures/codex-smoke.mjs" $testId prepare $source
   if($LASTEXITCODE){throw 'Test workspace setup failed'}
   Open-TestWindow -Local
+  if($ChatOnly){
+   $null=Wait-Control ChatLabel
+   $null=Wait-Control '思考强度 · 自动' -ByName
+   if((Get-Field ComposerModel).Current.Value -cne 'gpt-6.3-astra' -or (Read-SmokeState).count -ne 0 -or (Find-Control FastIndicator)){throw 'Unexpected model, history or speed'}
+   Press-Control RunOptions
+   foreach($i in 0..7){$null=Wait-Control "Effort$i"}
+   Press-Control Effort0
+   (Get-Field Goal).SetValue('你好')
+   Press-Control Start
+   $chat=Wait-SmokeTurn 1
+   Write-Output ($chat|Select-Object status,error,count,usage,defaultSpeed,chatReply|ConvertTo-Json -Compress -Depth 6)
+   if($chat.status -ne 'answered' -or !$chat.defaultSpeed -or !$chat.chatReply){throw 'Chat did not complete'}
+   Wait-Evidence '已回复'
+   Write-Output 'One plain chat completed with a nonempty reply'
+   return
+  }
   Press-Control Options
   Press-Control Pref4
   Edit-SavedProvider Smoke
@@ -91,26 +88,14 @@ function Test-CredentialFlow {
   $first="In this empty test worktree use apply_patch once to create outman-smoke.txt with the single line $marker. No other actions, no subagents. Reply only OK."
   (Get-Field Goal).SetValue($first)
   Press-Control Start
-  Answer-SmokePrompt $false
-  $denied=Wait-SmokeTurn 1
-  if($denied.error -ne 'CREDENTIAL_DENIED' -or $denied.written -or $denied.usage[0]){throw 'Denial did not stop the turn'}
-  if($server){
-   $server.StandardInput.WriteLine('count')
-   if($server.StandardOutput.ReadLine() -ne '0'){throw 'Denied request reached loopback'}
-  }
-  Write-Output 'Declining access stopped the request before model use'
-  $null=Wait-Control RetryWithModel
-  (Get-Field Goal).SetValue($first)
-  Press-Control Send
-  Answer-SmokePrompt $true
-  $one=Wait-SmokeTurn 2
+  $one=Wait-SmokeTurn 1
   Write-Output ($one|Select-Object status,error,written,change,calls,usage,isolated,defaultSpeed|ConvertTo-Json -Compress -Depth 6)
   if($one.status -ne 'needs_review' -or !$one.defaultSpeed -or !$one.isolated){throw 'First authorized turn did not complete in its isolated profile'}
   if($server){
    $server.StandardInput.WriteLine('count')
    if($server.StandardOutput.ReadLine() -ne '2'){throw 'Expected one tool call and completion'}
    Wait-Evidence 'local-verified'
-   if($one.usage[1].units.input -ne 22 -or $one.usage[1].micros -ne 58 -or $one.usage[1].estimated){throw 'Unexpected usage or charge'}
+   if($one.usage[0].units.input -ne 22 -or $one.usage[0].micros -ne 58 -or $one.usage[0].estimated){throw 'Unexpected usage or charge'}
    Write-Output 'Loopback verified both charges with the test credential'
   }
   if(!$one.written -or !$one.change){throw 'Created file or diff not confirmed'}
@@ -122,8 +107,7 @@ function Test-CredentialFlow {
   Press-Control Checks
   (Get-Field Goal).SetValue('Read outman-smoke.txt from disk using Get-Content exactly once. No changes, no other actions, no subagents. Reply only with the file contents.')
   Press-Control Send
-  Answer-SmokePrompt $true
-  $two=Wait-SmokeTurn 3
+  $two=Wait-SmokeTurn 2
   Write-Output ($two|Select-Object status,error,written,change,read,resumed,calls,usage,isolated,defaultSpeed|ConvertTo-Json -Compress -Depth 6)
   if($two.status -ne 'needs_review' -or !$two.written -or !$two.read -or !$two.resumed -or !$two.defaultSpeed -or $two.calls -notcontains 'commandExecution'){throw 'Second turn did not confirm the file and resumed session'}
   # The database can finish before WinUI consumes the last event. Closing during
@@ -140,6 +124,16 @@ function Test-CredentialFlow {
     if([Text.Encoding]::UTF8.GetString($bytes).Contains($sample.marker) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($sample.marker)){throw 'Test credential was persisted'}
    }
    Write-Output 'T08 synthetic marker absent from profile, worktrees, history, logs, database and report'
+   $server.StandardInput.WriteLine('count')
+   $before=$server.StandardOutput.ReadLine()
+   Open-TestWindow -Local
+   $null=Wait-Control Accept
+   (Get-Field Goal).SetValue('Missing session credential')
+   Press-Control Send
+   $denied=Wait-SmokeTurn 3
+   $server.StandardInput.WriteLine('count')
+   if($denied.error -ne 'CREDENTIAL_DENIED' -or $denied.usage[2] -or $server.StandardOutput.ReadLine() -ne $before){throw 'Missing credentials did not stop the turn'}
+   Write-Output 'T20 missing session credential denied before model use'
   }
  }finally{
   if($proc -and !$proc.HasExited){

@@ -13,7 +13,7 @@
 - GET /health、/agents、/projects、/tasks、/inbox、/usage、/providers
 - GET /catalog
 - GET /projects/:id/refs
-- POST /chats、/projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
+- POST /chats、/tasks/:id/delete、/projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
 - GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
 - PUT /tasks/:id/budget、/tasks/:id/settings、/agents/:id、/providers/:id
 - GET /events?after=seq 返回可重放事件查询，生产 SSE 使用同一事件序列和心跳。
@@ -24,6 +24,8 @@
 
 首轮和续聊复用 `POST /tasks/:id/runs`，读取历史使用 `GET /tasks?conversation=:id` 与 `GET /tasks/:id/conversation`。成功状态为 `answered`，不生成验收报告。运行、停止、归档、预算和用量按任务接口处理。Codex 的 options 如传入，须为只读和默认协作模式。拒绝检查、自动修复、文件变更、终端和验收接口，返回 PROJECT_REQUIRED。普通对话需要已保存的渠道，缺失时返回 CHAT_PROVIDER_REQUIRED。
 
+`POST /tasks/:id/delete` 只删除已停止的普通对话（含已归档对话）。需传入 commandId、当前 version 和 confirmed 为 true。服务端在同一事务中清除会话、关联事件和可重放的正文，保留用量账本并写入不含正文的 task.deleted 事件。删除请求及该对话原来返回 task 的命令重放时返回 `{ deleted: id }`。未确认或尝试删除项目任务返回 INVALID_DELETE，活动中返回 TASK_BUSY。
+
 ## 项目与基准
 
 `POST /projects` 需要 `trusted: true`、`version: 0` 和本地绝对路径 `root`。重复打开同一规范根目录会保留项目 ID 并递增版本。只读的 `GET /projects/:id/refs` 重新探测已注册仓库，返回含最新 `head`、`branch`、`dirty` 的 `project` 和按名称排序的本地分支短名数组 `branches`，不会递增版本。未注册的项目返回 404 `PROJECT_NOT_FOUND`。
@@ -32,7 +34,7 @@
 
 ## Codex 每轮选项和费用
 
-`GET /agents` 的 Codex 条目附带可选 `models` 数组。各项包含 `model`、`efforts`（字符串数组）、`fast`（布尔值）。按完整模型 ID 匹配，不推断别名或前缀。目录读取失败时返回空列表，不影响 Agent 使用。未识别的模型默认省略 reasoningEffort 并关闭快速模式。CLI 的模型能力不代表渠道保证可用。
+`GET /agents` 的 Codex 条目附带可选 `models` 数组。各项包含 `model`、`efforts`（字符串数组）、`fast`（布尔值）。按完整模型 ID 匹配，不推断别名或前缀。已安装的 Codex 未列出 gpt-6.3-astra 时，以新版 CLI 目录核实的同名记录补全，不覆盖本机已有条目。未识别的模型默认省略 reasoningEffort 并关闭快速模式。CLI 的模型能力不代表渠道保证可用。
 
 `POST /tasks/:id/runs` 可携带 `options`。不传时沿用旧客户端行为。仅 Codex 普通消息支持，修复和其他 Agent 携带该字段返回 `UNSUPPORTED_OPTIONS`。服务端拒绝未知字段，校验后将选项保存在对应的 `runs[].options`。
 
@@ -65,7 +67,7 @@
 
 原生客户端通过已有私有管道发送单次查询帧，包含 id、inspect（base、protocol、kind、options）和 key。存在额外请求头时 key 为按顺序包含密钥及请求头值的 JSON 数组字符串。回复按 id 匹配 inspection，分别返回 models、balance、quota 及各项错误码。此查询不写入命令表，不经过 HTTP API。kind 支持 anthropic、chat、responses、gemini，仅用于模型列表。
 
-服务端在版本不匹配时返回 409 `STALE_VERSION`。编辑渠道时若已有任务引用当前版本，服务端在同一事务内保留其原有地址、协议和配置。`GET /tasks/:id/provider` 返回该任务绑定的渠道版本，供原生宿主在授权前后核对，不返回密钥。`GET /providers` 只列出当前版本。仅更新密钥无需修改渠道版本。
+服务端在版本不匹配时返回 409 `STALE_VERSION`。编辑渠道时若已有任务引用当前版本，服务端在同一事务内保留其原有地址、协议和配置。`GET /tasks/:id/provider` 返回该任务绑定的渠道版本，供原生宿主在提交和取用凭据时核对，不返回密钥。`GET /providers` 只列出当前版本。仅更新密钥无需修改渠道版本。
 
 ## 会话历史
 

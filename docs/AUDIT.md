@@ -1,5 +1,14 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 普通对话真实验证与历史删除
+
+- T06 / T08 仅本次单独授权。使用 Release 版 Outman、Codex CLI 0.171.0、已保存的 CodeProxy 渠道与 gpt-6.3-astra，在临时空白配置里发送一次“你好”。普通对话，无 Git 项目，思考强度自动，快速模式关闭，不重试。数据库中一轮运行，状态 answered，收到非空回复，界面显示「已回复」。非缓存输入 160、缓存读取 7,360、缓存写入 0、输出 15，合计 7,535 Token。未返回实付金额。测试配置已清理。
+- 旧版对未识别的 Responses 事件统一报 CHAT_TOOL_BLOCKED。修复后忽略未识别扩展事件和元数据，只转发允许的消息和推理条目。真实工具调用仍拒绝，异常数据报 CHAT_PROTOCOL。未保存上次失败的原始流，无法追溯其具体事件名。
+- Codex 0.171.0 的离线目录有 14 项，不含 gpt-6.3-astra。0.180.0-alpha.5 有 15 项，含该模型的七个手动档位和优先服务。旧版目录缺项时按完整 ID 补全，保留现有目录限制。通过 0.171.0 和模拟端点验证普通对话选「高」并实际传参。真实渠道仅测自动档。
+- T08 / T20 两版 CLI 均通过模拟端点的两轮项目文件写入和读回。测试端点按 CLI 声明选择 apply_patch 或 exec_command。凭据仅限提交后返回的运行 ID 使用一次，无确认弹窗。临时凭据在退出后失效，再发送时 CREDENTIAL_DENIED，模拟服务无新增请求。报告、数据库、历史和测试目录无临时密钥标记。
+- T17 原生普通对话验证归档、侧栏菜单、取消删除、确认删除和重启。服务端覆盖失败记录删除、未确认、过期版本、重复删除、命令重放、事件游标、保留用量与拒绝删除项目。没有删除用户的原始记录。
+- Windows Release 构建、606 个 XAML 名称、NativeTests、独立进程凭据、Nitro、类型、契约及 42 项服务端测试通过。发布包 `dist/chat-fix/outman-windows-x64.zip` 共 75,472,105 字节，SHA-256 为 `F9096AF1B91B2FFC856A0CCA537D1E289015BE6CC245FD7275940E907291741E`。206 个文件逐一核对通过。`pwsh -File scripts/audit-windows.ps1 -Variant chat-fix` 解压回归通过，覆盖私有 WinUI 和 Node、118 个模块、回环认证、项目切换、渠道、历史、菜单、审批、费用和断线重连。
+
 ## 2026-12-24 · 普通对话与 Shift+Enter
 
 - Windows 11 x64，175% 缩放。Debug 和 Release 均通过原生构建、606 个 XAML 名称引用检查、NativeTests 与独立进程临时凭据测试。`pnpm build:server`、`pnpm typecheck`、`pnpm test:contract` 和 `pnpm test:server` 通过，服务端 41 项全部通过。

@@ -1063,6 +1063,17 @@ async function route(path: string, method: string, b: Body) {
   const t = task(id);
   ensure(t.version === b.version, "STALE_VERSION");
   ensure(!busy(t.status), "TASK_BUSY");
+  if (action === "delete") {
+    ensure(
+      method === "POST" && t.mode === "chat" && b.confirmed === true,
+      "INVALID_DELETE",
+    );
+    ensure(!active.has(id), "TASK_BUSY");
+    return commit(() => {
+      store.deleteChat(id);
+      return { deleted: id };
+    });
+  }
   if (t.mode === "chat") {
     ensure(
       !["checks", "review"].includes(action) &&

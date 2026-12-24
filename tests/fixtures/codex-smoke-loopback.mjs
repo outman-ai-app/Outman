@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
   const output = calls === 4 ? expected : "local-verified";
   const tool = calls === 1 || calls === 3;
   const item =
-    calls === 1
+    calls === 1 && tools.includes("apply_patch")
       ? {
           type: "custom_tool_call",
           name: "apply_patch",
@@ -43,17 +43,20 @@ const server = createServer(async (req, res) => {
             expected +
             "\n*** End Patch\n",
         }
-      : calls === 3
+      : tool
         ? {
             type: "function_call",
             name: tools.includes("exec_command")
               ? "exec_command"
               : "shell_command",
-            id: "verify",
-            call_id: "check",
+            id: calls === 1 ? "write" : "verify",
+            call_id: calls === 1 ? "create" : "check",
             arguments: JSON.stringify({
               [tools.includes("exec_command") ? "cmd" : "command"]:
-                "Get-Content -LiteralPath outman-smoke.txt",
+                calls === 1
+                  ? "Set-Content -Encoding ascii -LiteralPath outman-smoke.txt -Value " +
+                    expected
+                  : "Get-Content -LiteralPath outman-smoke.txt",
             }),
           }
         : {
