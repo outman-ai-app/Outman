@@ -286,19 +286,45 @@ export async function inspectProvider(
   };
 }
 
-// Observe only terminal SSE errors. Forward the original chunks unchanged, even
-// for malformed events. Never persist upstream text or arbitrary error codes.
-function observeErrors(report: (code: string) => void) {
+// Only explicit USD charges qualify as paid. A quota change, a rate or a
+// currency-less cost field cannot be attributed to this request.
+type Receipt = { input: number; output: number; micros: number };
+export function billedUsage(raw: unknown): Receipt | undefined {
+  const usage = raw as Fields | null;
+  const amount = number(usage?.billed_cost_usd ?? usage?.actual_cost_usd);
+  const input = usage?.input_tokens,
+    output = usage?.output_tokens;
+  if (
+    amount === undefined ||
+    amount < 0 ||
+    typeof input !== "number" ||
+    typeof output !== "number" ||
+    !Number.isSafeInteger(input) ||
+    !Number.isSafeInteger(output) ||
+    input < 0 ||
+    output < 0
+  )
+    return;
+  const micros = Math.round(amount * 1e6);
+  if (Number.isSafeInteger(micros)) return { input, output, micros };
+}
+// Forward the original chunks unchanged. Keep only typed amounts and error codes.
+function observeResponse(
+  report: (code: string) => void,
+  complete: (receipt: Receipt | undefined) => void,
+) {
   let pending = "";
   let overflow = false;
   function inspect(line: string) {
     if (
       !line.startsWith("data:") ||
-      !/response\.(failed|incomplete)|"error"/.test(line)
+      !/response\.(failed|incomplete|completed)|"error"/.test(line)
     )
       return;
     try {
       const event = JSON.parse(line.slice(5));
+      if (event.type === "response.completed")
+        return complete(billedUsage(event.response?.usage));
       if (event.type === "response.incomplete") return report("INCOMPLETE");
       if (event.type !== "response.failed" && event.type !== "error") return;
       const error = event.response?.error ?? event.error ?? event;
@@ -355,6 +381,7 @@ export async function runGateway(
   const token = randomUUID(),
     anthropic = p.protocol === "anthropic";
   let failure = "";
+  let receipt: Receipt | undefined;
   const server = createServer(async (req, res) => {
     const path = req.url?.split("?")[0];
     const allowed = anthropic
@@ -372,7 +399,10 @@ export async function runGateway(
       return;
     }
     const generation = !path.endsWith("/count_tokens");
-    if (generation) failure = "";
+    if (generation) {
+      failure = "";
+      receipt = undefined;
+    }
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     try {
@@ -417,9 +447,14 @@ export async function runGateway(
       )
         await pipeline(
           stream,
-          observeErrors((code) => {
-            failure = code;
-          }),
+          observeResponse(
+            (code) => {
+              failure = code;
+            },
+            (value) => {
+              if (!anthropic) receipt = value;
+            },
+          ),
           res,
         );
       else await pipeline(stream, res);
@@ -442,6 +477,12 @@ export async function runGateway(
   return {
     base: "http://127.0.0.1:" + address.port,
     key: token,
+    takeBill(input: number, output: number) {
+      const current = receipt;
+      receipt = undefined;
+      if (current && current.input === input && current.output === output)
+        return current.micros;
+    },
     get failure() {
       return failure;
     },

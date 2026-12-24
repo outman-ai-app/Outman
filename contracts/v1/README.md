@@ -26,13 +26,15 @@
 
 ## Codex 每轮选项和费用
 
+`GET /agents` 的 Codex 条目附带可选 `models` 数组。各项包含 `model`、`efforts`（字符串数组）、`fast`（布尔值）。按完整模型 ID 匹配，不推断别名或前缀。目录读取失败时返回空列表，不影响 Agent 使用。未识别的模型默认省略 reasoningEffort 并关闭快速模式。CLI 的模型能力不代表渠道保证可用。
+
 `POST /tasks/:id/runs` 可携带 `options`。不传时沿用旧客户端行为。仅 Codex 普通消息支持，修复和其他 Agent 携带该字段返回 `UNSUPPORTED_OPTIONS`。服务端拒绝未知字段，校验后将选项保存在对应的 `runs[].options`。
 
 | 字段 | 可选值 | 省略时 |
 |---|---|---|
 | permissionMode | read-only、workspace-write、auto-review、full-access | workspace-write |
 | collaborationMode | default、plan | default |
-| reasoningEffort | low、medium、high、xhigh | 由 Codex 决定 |
+| reasoningEffort | none、minimal、low、medium、high、xhigh、max、ultra、persistent | 由 Codex 决定 |
 | fastMode | true、false | false |
 
 `plan` 必须同时指定 `read-only`。只读轮次跳过项目检查和自动修复。完全访问每次都要在请求顶层设置 `confirmFullAccess: true`，否则返回 `CONFIRM_FULL_ACCESS`。确认字段不写入任务。模型未启用优先服务时返回运行错误 `FAST_MODE_UNAVAILABLE`。权限检查失败时返回 `PERMISSION_UNAVAILABLE`。

@@ -6,6 +6,7 @@
 #include "../AgentWorkspace/Terminal.h"
 #include "../AgentWorkspace/CodexModel.h"
 #include "../AgentWorkspace/CredentialStore.h"
+#include "../AgentWorkspace/Diagnostics.h"
 #include "../AgentWorkspace/Transcript.h"
 #include "../AgentWorkspace/Diff.h"
 #include "../AgentWorkspace/Limits.h"
@@ -54,19 +55,48 @@ int main(int argc, char **argv)
         return 0;
     }
     winrt::init_apartment();
+    if (argc == 3 && std::string(argv[1]) == "--verify-disposable")
+    {
+        const auto suffix = to_hstring(argv[2]);
+        const std::wstring id(suffix);
+        if (id.size() != 64 || id.find_first_not_of(L"0123456789abcdef") != id.npos)
+            return 88;
+        const auto target = L"Outman.NativeTests/" + id;
+        return CredentialStore::state(target, true) == CredentialStore::State::Saved &&
+               CredentialStore::read(target) == L"synthetic-" + id &&
+               CredentialStore::read(target, false).empty() ? 0 : 89;
+    }
     if (argc == 2 && std::string(argv[1]) == "--test-credential")
     {
         // A unique disposable test target. Never enumerate or read user credentials.
-        const auto name = L"Outman.NativeTests/" + randomHex();
-        const auto sample = randomHex();
+        const auto id = randomHex();
+        const auto name = L"Outman.NativeTests/" + id;
+        const auto sample = L"synthetic-" + id;
         if (!CredentialStore::save(name, sample))
             return 85;
-        bool matches = CredentialStore::state(name, true) == CredentialStore::State::Saved &&
-                       CredentialStore::read(name, true) == sample &&
-                       CredentialStore::state(name, false) == CredentialStore::State::Missing;
+        const auto exe = base() / L"NativeTests.exe";
+        auto line = L"\"" + exe.wstring() + L"\" --verify-disposable " + id;
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION proc{};
+        bool matches = false;
+        if (CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                           nullptr, nullptr, &startup, &proc))
+        {
+            Handle child{proc.hProcess}, thread{proc.hThread};
+            DWORD code = 1;
+            matches = WaitForSingleObject(child.h, 15000) == WAIT_OBJECT_0 &&
+                      GetExitCodeProcess(child.h, &code) && code == 0;
+        }
         if (!CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0))
             return 86;
         return matches && CredentialStore::state(name, true) == CredentialStore::State::Missing ? 0 : 87;
+    }
+    {
+        const hresult_error failure(E_FAIL, L"synthetic-credential-in-error-message");
+        std::ostringstream summary;
+        writeDiagnostic(summary, "launch", failure.code());
+        if (summary.str() != "launch HRESULT=0x80004005\n")
+            return 90;
     }
     auto localModel = [](std::string wire, std::string base) {
         std::istringstream config(

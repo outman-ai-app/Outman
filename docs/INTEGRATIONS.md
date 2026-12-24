@@ -9,10 +9,14 @@
 | pnpm | 10.8.1 | 本机验证 |
 | Nuxt / Nitro | 4.7.1 / 2.14.0 | 生产构建和 node-listener 验证 |
 | Git | 2.45.1.windows.1 | Worktree、Diff 和检查验证 |
-| Codex CLI | 0.171.0 | 本机模拟 Responses 接口通过首轮、续聊、用量与拒绝请求测试，未验证付费生成 |
+| Codex CLI | 0.171.0 | 本机模拟与 CodeProxy 实测通过，验证首轮写文件、续聊读文件、用量和拒绝授权 |
 | Claude Code | 未安装 | 未验证 |
 
 ## Codex 输入框
+
+`GET /agents` 返回本机 Codex 的模型能力。服务端在一次性目录中通过 `model/list` 分页读取 CLI 目录，不启动对话。只保留模型 ID、支持的思考强度和是否提供优先服务。渠道的 `/models` 用于选择模型，两份数据按完整 ID 匹配。未匹配时仍可手填模型并用自动档发送，快速模式禁用。切换模型不继承快速模式。实际可用性与价格由渠道决定。
+
+配置了本机绝对路径 `CODEX_HOME` 时，宿主将该路径传给本机服务，登录检测和运行使用相同的 Codex 目录。不会将它添加到 Git、检查或 Claude 的普通子进程环境。读取模型目录使用独立的临时目录。
 
 Windows 客户端以项目草稿或任务 ID 隔离选择。切到计划会使用只读权限。切回默认时恢复进入计划前的只读或工作区访问权限。选择可写权限会退出计划。完全访问每轮需单独确认，发送后回到工作区访问。重启时仅从任务最后一轮恢复只读和计划限制。Shift+Tab 仅在输入框内生效，不进入完全访问。
 
@@ -48,4 +52,10 @@ SQLite 新增 [provider_versions](../packages/storage/src/migrations/002_provide
 
 ## 凭据与可观测性
 
-生产数据、SQLite、Worktree 和报告位于用户数据目录。日志、事件、报告和错误摘要会脱敏。当前版本只记录适配器支持的可观测 token usage，真实供应商账单未接入。任何真实收费冒烟需显式授权，仓库测试均使用临时仓库和 fixture 子进程。
+生产数据、SQLite、Worktree 和报告位于用户数据目录。日志、事件、报告和错误摘要会脱敏。当前版本只记录适配器支持的可观测 token usage，不主动查询账号的账单。Responses 终止事件的 usage 若明确提供 billed_cost_usd 或 actual_cost_usd，且本次输入、输出与本地增量相符，则以微美元记一次实付。未提供账单时使用配置的单价估算，缺少单价则保留未知。余额变化、未注明币种的 cost 和其他用户的请求均不能用于推算实付。
+
+## 隔离验证
+
+- `NativeTests.exe --test-credential` 使用一次性标识，写入 Windows 凭据管理器后由独立进程读取验证，再删除测试条目。
+- `pwsh -File scripts/test-ui.ps1 -CredentialSmoke -Executable <新版可执行文件>` 默认仅访问本机回环服务。使用独立配置和空 Git 仓库，先拒绝授权，再执行两轮文件操作。测试期间只接受指定进程、模型、地址和任务一致的凭据提示，不批准其他操作。
+- 额外的 `-AllowPaidCodeProxy` 开关会使用已保存在 Windows 的 CodeProxy 凭据发送两轮真实请求，并为这两轮确认凭据使用。仅可在用户明确授权后单独执行。要求唯一的标准 CodeProxy Responses 渠道及 gpt-6.3-astra，使用临时用户目录、工作树和 Codex 配置，关闭快速模式，不自动重试。每轮可能产生多次上游调用。普通测试和发布审计不会触发此开关。

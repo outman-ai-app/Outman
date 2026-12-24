@@ -167,6 +167,15 @@ function Test-RunOptions {
   $null=Wait-Control '权限模式 · 自动审查' -ByName
   Pick-RunOption PermissionPicker Permission1
  }
+ # An unrecognized model cannot inherit priority or force an effort.
+ function Select-RunModel($name){
+  $selector=(Wait-Control ComposerModel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $selector.Expand()
+  (Wait-Control $name -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  if($selector.Current.ExpandCollapseState -ne 'Collapsed'){$selector.Collapse()}
+  (Wait-Control Goal).SetFocus()
+ }
+ Select-RunModel 'gpt-6.3-astra'
  Pick-RunOption RunOptions Effort3
  Pick-RunOption RunOptions FastMode run-effort
  $null=Wait-Control '思考强度 · 高 · 快速模式' -ByName
@@ -186,7 +195,16 @@ function Test-RunOptions {
   Set-DemoSize 480 720
   foreach($id in 'PermissionPicker','CollaborationPicker','RunOptions'){Assert-WithinWindow $id}
   Save-LayoutShot run-narrow
+  # Leave room for the separate WinUI popup in the window-only capture.
+  Set-DemoSize 1360 790
  }
+ Select-RunModel 'sample-default'
+ $null=Wait-Control '思考强度 · 自动' -ByName
+ Press-Control RunOptions
+ $null=Wait-Control Effort0
+ if((Find-Control Effort1) -or (Find-Control FastMode).Current.IsEnabled){throw 'Unknown model offered unavailable controls'}
+ if($Screenshots){Save-LayoutShot run-unknown (Wait-Control Effort0)}
+ Press-Control Effort0
  Write-Output 'Codex composer reasoning, fast, collaboration and permission controls passed'
 }
 function Test-ProviderSetup {

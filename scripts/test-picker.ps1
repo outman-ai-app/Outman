@@ -31,6 +31,11 @@ public static class TestPicker {
    return result;
  }
  public static void Close(IntPtr dialog){PostMessage(dialog,16,IntPtr.Zero,IntPtr.Zero);}
+ public static bool Choose(IntPtr dialog,int id){
+   if(id!=6 && id!=7)return false;
+   var button=Child(dialog,"Button",id);
+   return button!=IntPtr.Zero && IsWindowEnabled(button) && PostMessage(button,245,IntPtr.Zero,IntPtr.Zero);
+ }
  public static bool Submit(IntPtr dialog,string file){
    var input=Child(dialog,"Edit",1148);
    if(input==IntPtr.Zero)input=Child(dialog,"Edit",1001);

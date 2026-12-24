@@ -11,7 +11,14 @@ public static class TestWindowKeys {
  public static bool Press(IntPtr app,int key){
   Info i=new Info(); i.size=Marshal.SizeOf(i);uint pid,owner;
   var thread=GetWindowThreadProcessId(app,out pid);
-  if(thread==0||!GetGUIThreadInfo(thread,ref i)||i.focus==IntPtr.Zero||GetWindowThreadProcessId(i.focus,out owner)!=thread||owner!=pid)return false;
+  if(thread==0)return false;
+  // WinUI focus may settle after SetFocus returns. Wait only before posting the first key.
+  for(int n=0;n<40;n++){
+   if(!GetGUIThreadInfo(thread,ref i))return false;
+   if(i.focus!=IntPtr.Zero)break;
+   System.Threading.Thread.Sleep(50);
+  }
+  if(i.focus==IntPtr.Zero||GetWindowThreadProcessId(i.focus,out owner)!=thread||owner!=pid)return false;
   int data=((int)MapVirtualKey((uint)key,0)<<16)|1;
   return PostMessage(i.focus,256,(IntPtr)key,(IntPtr)data)&&PostMessage(i.focus,257,(IntPtr)key,(IntPtr)(data|unchecked((int)0xc0000000)));
  }
@@ -37,9 +44,9 @@ function Assert-Scroll([string]$key,[bool]$bottom){
 function Test-TerminalNavigation {
  Press-Control Console
  $line=Wait-Control Line
- $line.SetFocus()
  $inputBox=Get-Field Line
  $inputBox.SetValue('for /L %i in (1,1,140) do @echo log-row-%i')
+ $line.SetFocus()
  Press-Key 13
  Wait-Evidence 'log-row-140'
  Assert-Scroll LogView $true

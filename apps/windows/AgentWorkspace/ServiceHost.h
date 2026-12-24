@@ -72,7 +72,7 @@ inline wstring childEnvironment(serviceProxy::Settings const &proxy = {})
 {
     auto less = [](wstring const &a, wstring const &b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; };
     std::map<wstring, wstring, decltype(less)> values;
-    for (auto key : {L"APPDATA", L"ComSpec", L"HOME", L"LOCALAPPDATA", L"Path", L"PATHEXT", L"ProgramFiles",
+    for (auto key : {L"APPDATA", L"ComSpec", L"CODEX_HOME", L"HOME", L"LOCALAPPDATA", L"Path", L"PATHEXT", L"ProgramFiles",
                      L"ProgramFiles(x86)", L"SystemRoot", L"TEMP", L"TMP", L"USERPROFILE", L"WINDIR"})
     {
         wchar_t val[32768];

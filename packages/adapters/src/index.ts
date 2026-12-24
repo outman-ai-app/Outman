@@ -48,6 +48,7 @@ export async function execute(
   timeout = 30000,
   signal?: AbortSignal,
   onData?: (s: string) => void,
+  environment: NodeJS.ProcessEnv = env,
 ) {
   const start = Date.now();
   let out = "",
@@ -57,7 +58,7 @@ export async function execute(
     missing = false;
   const child = spawn(exe, args, {
     cwd,
-    env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
+    env: { ...environment, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
     shell: false,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],

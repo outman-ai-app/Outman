@@ -44,9 +44,11 @@ using winrt::Microsoft::UI::Dispatching::DispatcherQueue;
 static bool demo = false, isolatedProfile = false;
 static fs::path dataDir;
 static HWND hwnd;
-static void diagnostic(std::string text)
+#include "Diagnostics.h"
+static void diagnostic(const char *stage, winrt::hresult code = {})
 {
-    std::ofstream(dataDir / L"startup.log", std::ios::app) << text << std::endl;
+    std::ofstream log(dataDir / L"startup.log", std::ios::app);
+    writeDiagnostic(log, stage, code);
 }
 static wstring get(JsonObject const &o, hstring key)
 {
@@ -1159,6 +1161,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         projects.Append(p);
                     syncProjectPicker(true);
                     readBranches();
+                    if (!demo)
+                        cliModel = to_hstring(localCodexModel(L"")).c_str();
                     installed = agents;
                     loadChannels(availableChannels);
                     catalogLoading = false;
@@ -1219,7 +1223,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
             catch (hresult_error const &e)
             {
-                diagnostic(to_string(e.message()));
+                diagnostic("service", e.code());
                 if (api->process.h)
                     WaitForSingleObject(api->process.h, 200);
                 bool incompatible = e.message() == L"Protocol mismatch";
@@ -1600,6 +1604,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         bool testNode = checked(L"TestNode"), gitStatus = checked(L"GitStatus");
         bool configureRun = (name == L"Start" || name == L"Send") && codexComposer();
         auto options = configureRun ? settingsByDraft[draftKey()] : ComposerSettings{};
+        if (configureRun)
+            reconcileOptions(options, activeOptions());
         bool fullAccess = configureRun && !options.plan && options.permission == 3;
         if (fullAccess && MessageBoxW(hwnd,
                 english ? L"Allow full access for this turn? Codex can change files outside the workspace and use the network without additional approval."
@@ -2023,7 +2029,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     {
         try
         {
-            UnhandledException([](auto &&, X::UnhandledExceptionEventArgs const &e){diagnostic(to_string(e.Message()));});
+            UnhandledException([](auto &&, X::UnhandledExceptionEventArgs const &e) {
+                diagnostic("unhandled XAML exception", e.Exception());
+            });
             Resources().MergedDictionaries().Append(C::XamlControlsResources());
             window = X::Window();
             window.as<IWindowNative>()->get_WindowHandle(&hwnd);
@@ -2193,7 +2201,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         catch (hresult_error const &e)
         {
-            diagnostic(to_string(e.message()));
+            diagnostic("launch", e.code());
             Exit();
         }
     }
@@ -2236,7 +2244,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int)
     }
     catch (hresult_error const &e)
     {
-        diagnostic(to_string(e.message()));
+        diagnostic("startup", e.code());
         return 1;
     }
     return 0;

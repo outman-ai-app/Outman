@@ -21,6 +21,7 @@ import {
 import {
   type Task,
   type RunOptions,
+  reasoningEfforts,
   type Status,
   busy,
   check,
@@ -114,6 +115,7 @@ function cost(
   runId: string,
   key: string,
   raw: Record<string, number>,
+  takeBill?: (input: number, output: number) => number | undefined,
 ) {
   const c = config();
   const run = t.runs.find((x) => x.id === runId)!;
@@ -143,6 +145,9 @@ function cost(
       provider: t.provider ?? "default",
       model: t.model ?? taskProvider(t)?.model ?? "default",
       price: run.price,
+      paid: units
+        ? takeBill?.(units.input + units.read + units.write, units.output)
+        : undefined,
       repair: run.repair,
       cli: demo ? (run.repair ? 50000 : 800000) : undefined,
     });
@@ -279,7 +284,12 @@ function ask(
     });
   });
 }
-function hooks(id: string, runId: string, signal: AbortSignal): AgentHooks {
+function hooks(
+  id: string,
+  runId: string,
+  signal: AbortSignal,
+  takeBill?: (input: number, output: number) => number | undefined,
+): AgentHooks {
   return {
     text: (s) => log(id, runId, s),
     activity: (phase, name, text, itemId) => {
@@ -311,7 +321,7 @@ function hooks(id: string, runId: string, signal: AbortSignal): AgentHooks {
       );
       (r.usage ??= []).push({ key, raw });
       store.transaction(() => {
-        cost(t, runId, key, raw);
+        cost(t, runId, key, raw, takeBill);
         store.save("tasks", t);
         store.event(t, runId, "usage.raw", { key, raw });
       });
@@ -325,7 +335,10 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     await verify(t);
     signal.throwIfAborted();
     if (!checksOnly && run) {
-      const h = hooks(id, run.id, signal);
+      let gateway: Awaited<ReturnType<typeof runGateway>> | undefined;
+      const h = hooks(id, run.id, signal, (input, output) =>
+        gateway?.takeBill(input, output),
+      );
       if (!demo) {
         const input = {
           cwd: t.worktree,
@@ -340,7 +353,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
             provider && provider.version === t.providerVersion,
             "CHANNEL_CHANGED",
           );
-        const gateway = provider
+        gateway = provider
           ? await runGateway(
               provider,
               provider.options?.auth === "none" && !provider.options.headerNames
@@ -549,10 +562,7 @@ function runOptions(b: Body, t: Task, repair: boolean): RunOptions | undefined {
   );
   ensure(
     reasoningEffort === undefined ||
-      reasoningEffort === "low" ||
-      reasoningEffort === "medium" ||
-      reasoningEffort === "high" ||
-      reasoningEffort === "xhigh",
+      reasoningEfforts.some((value) => value === reasoningEffort),
     "INVALID_EFFORT",
   );
   ensure(typeof fastMode === "boolean", "INVALID_FAST_MODE");
@@ -564,7 +574,12 @@ function runOptions(b: Body, t: Task, repair: boolean): RunOptions | undefined {
     collaborationMode !== "plan" || permissionMode === "read-only",
     "PLAN_REQUIRES_READ_ONLY",
   );
-  return { permissionMode, collaborationMode, reasoningEffort, fastMode };
+  return {
+    permissionMode,
+    collaborationMode,
+    reasoningEffort: reasoningEffort as RunOptions["reasoningEffort"],
+    fastMode,
+  };
 }
 async function route(path: string, method: string, b: Body) {
   const [kind, id, action, extra] = path.split("/");

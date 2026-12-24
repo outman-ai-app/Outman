@@ -6,6 +6,8 @@ import {
   codex,
   binary,
   classifyCodexAuth,
+  modelCapabilities,
+  readModelCatalog,
 } from "../packages/adapters/src/codex.ts";
 const hooks = {
   text: () => {},
@@ -13,6 +15,49 @@ const hooks = {
   approve: async () => false,
   usage: () => {},
 };
+test("Codex model list ignores unexpected fields and respects explicit tier availability", () => {
+  const rows = modelCapabilities([
+    null,
+    { model: "bad id" },
+    { model: "sk-sample" },
+    {
+      model: "limited",
+      supportedReasoningEfforts: [
+        { reasoningEffort: "low" },
+        { reasoningEffort: "low" },
+        { reasoningEffort: "future" },
+      ],
+      serviceTiers: [],
+      additionalSpeedTiers: ["fast"],
+    },
+    {
+      model: "advanced",
+      supportedReasoningEfforts: [
+        { reasoningEffort: "persistent" },
+        { reasoningEffort: "max" },
+        { reasoningEffort: "ultra" },
+      ],
+      serviceTiers: [{ id: "priority" }],
+      description: "private",
+    },
+    { model: "legacy", additionalSpeedTiers: ["fast"] },
+  ]);
+  assert.deepEqual(rows, [
+    { model: "limited", efforts: ["low"], fast: false },
+    { model: "advanced", efforts: ["max", "ultra", "persistent"], fast: true },
+    { model: "legacy", efforts: [], fast: true },
+  ]);
+});
+test("Codex model probe paginates offline, drops metadata, and creates no turns", async (t) => {
+  const dir = temp(t);
+  const models = await readModelCatalog(process.execPath, dir, [
+    resolve("tests/fixtures/codex-catalog.mjs"),
+  ]);
+  assert.deepEqual(models, [
+    { model: "first", efforts: ["medium"], fast: true },
+    { model: "second", efforts: [], fast: false },
+  ]);
+});
 test("Codex per-turn options and permission downgrade handling (simulated)", async (t) => {
   const cwd = temp(t);
   async function run(permissionMode, fault = "") {

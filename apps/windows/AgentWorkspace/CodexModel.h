@@ -62,6 +62,8 @@ inline std::string parse(std::istream &input, std::string endpoint)
         else if (selected && key == "wire_api")
             wire = val;
     }
+    if (endpoint.empty())
+        return valid(model) ? model : std::string{};
     if (base.ends_with('/'))
         base.pop_back();
     if (base.empty() || base != endpoint || wire != "responses" || !valid(model))

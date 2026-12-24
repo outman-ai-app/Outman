@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import {
   inspectProvider,
   runGateway,
+  billedUsage,
   settings,
   resolveRoute,
 } from "../packages/adapters/src/provider.ts";
@@ -390,6 +391,52 @@ test(
   },
 );
 
+test("T09 only explicit matched USD charges may be applied, once", async (t) => {
+  const units = { input_tokens: 12, output_tokens: 3 };
+  for (const missing of [
+    { cost: 2 },
+    { actual_cost_usd: -1 },
+    { billed_cost_usd: "" },
+    { billed_cost_usd: 1e38 },
+  ])
+    assert.equal(billedUsage({ ...units, ...missing }), undefined);
+  assert.deepEqual(billedUsage({ ...units, actual_cost_usd: 0 }), {
+    input: 12,
+    output: 3,
+    micros: 0,
+  });
+  const base = await local(t, (_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write('data: {"type":"response.comp');
+    res.end(
+      'leted","response":{"usage":{"input_tokens":12,"output_tokens":3,"billed_cost_usd":"0.000100"}}}\n\n',
+    );
+  });
+  const gateway = await runGateway(
+    { base, protocol: "responses", options: { auth: "none" } },
+    "",
+    new AbortController().signal,
+  );
+  try {
+    const run = async () => {
+      const res = await fetch(gateway.base + "/responses", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + gateway.key },
+        body: "{}",
+      });
+      assert.equal(res.status, 200);
+      await res.text();
+    };
+    await run();
+    assert.equal(gateway.takeBill(12, 4), undefined);
+    assert.equal(gateway.takeBill(12, 3), undefined);
+    await run();
+    assert.equal(gateway.takeBill(12, 3), 100);
+    assert.equal(gateway.takeBill(12, 3), undefined);
+  } finally {
+    gateway.close();
+  }
+});
 test("T08 run gateway reports stable HTTP and split SSE errors without storing diagnostics", async (t) => {
   const secret = randomUUID();
   let status = 401;

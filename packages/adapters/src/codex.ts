@@ -1,7 +1,8 @@
-import type { RunOptions } from "../../core/src/index.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { reasoningEfforts, type RunOptions } from "../../core/src/index.ts";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { clean, env, locate, execute } from "./index.ts";
 export type AgentHooks = {
   text: (s: string) => void;
@@ -57,23 +58,91 @@ export function classifyCodexAuth(output: string, status: string): CodexAuth {
     return "chatgpt";
   return "unknown";
 }
+// Scope the optional CLI profile to Codex. Git, checks and other agents keep the minimal environment.
+function codexEnv() {
+  const home = env.CODEX_HOME ?? process.env.CODEX_HOME;
+  return home && isAbsolute(home) && !home.startsWith("\\\\")
+    ? { ...env, CODEX_HOME: home }
+    : env;
+}
 async function codexAuth(file: string, cwd: string): Promise<CodexAuth> {
-  const result = await execute(cwd, file, ["login", "status"], 6000);
+  const result = await execute(
+    cwd,
+    file,
+    ["login", "status"],
+    6000,
+    undefined,
+    undefined,
+    codexEnv(),
+  );
   return classifyCodexAuth(result.out + "\n" + result.err, result.status);
+}
+type ModelCapabilities = { model: string; efforts: string[]; fast: boolean };
+type CatalogProbe = { home: string; models: ModelCapabilities[] };
+export function modelCapabilities(rows: unknown[]): ModelCapabilities[] {
+  const models: ModelCapabilities[] = [];
+  for (const value of rows) {
+    const row = value as Record<string, unknown> | null;
+    const model = row?.model;
+    if (
+      !row ||
+      typeof model !== "string" ||
+      !/^(?!sk-)[a-z0-9._/:@+][a-z0-9._/:@+-]{0,99}$/i.test(model)
+    )
+      continue;
+    const options = Array.isArray(row.supportedReasoningEfforts)
+      ? row.supportedReasoningEfforts
+      : [];
+    const efforts = reasoningEfforts.filter((key) =>
+      options.some((item) => item?.reasoningEffort === key),
+    );
+    const fast = Array.isArray(row.serviceTiers)
+      ? row.serviceTiers.some((t) => t?.id === "priority")
+      : Array.isArray(row.additionalSpeedTiers) &&
+        row.additionalSpeedTiers.some((t) => t === "fast" || t === "priority");
+    models.push({ model, efforts, fast });
+  }
+  return models;
+}
+// Query only the installed CLI's bundled metadata, without login, project configuration or a turn.
+export async function readModelCatalog(
+  file: string,
+  cwd: string,
+  args?: string[],
+) {
+  const home = mkdtempSync(resolve(cwd, "models-"));
+  const catalog: CatalogProbe = { home, models: [] };
+  try {
+    await codex(
+      { cwd: home, message: "", signal: AbortSignal.timeout(4500) },
+      { session() {}, text() {}, usage() {}, approve: async () => false },
+      file,
+      args,
+      catalog,
+    );
+    return catalog.models;
+  } finally {
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 export async function probe(id: string, cwd: string) {
   const file = binary(id);
   const result = file ? await execute(cwd, file, ["--version"], 6000) : null;
   const available = result?.status === "passed" && /\d+\.\d+/.test(result.out);
+  const [auth, models] =
+    id === "codex" && file && available
+      ? await Promise.all([
+          codexAuth(file, cwd),
+          readModelCatalog(file, cwd).catch(() => []),
+        ])
+      : ["unknown", []];
   return {
     id,
     available,
     version: clean(result?.out.trim() ?? "").slice(0, 120),
     reason: available ? "" : "CLI_MISSING",
-    auth:
-      id === "codex" && file && available
-        ? await codexAuth(file, cwd)
-        : "unknown",
+    auth,
+    models,
     capabilities:
       id === "codex"
         ? ["resume", "interrupt", "approval", "tokenUsage"]
@@ -85,10 +154,12 @@ export async function codex(
   h: AgentHooks,
   exe = binary("codex"),
   args = ["app-server", "--listen", "stdio://"],
-  handshakeOnly = false,
+  handshakeOnly: boolean | CatalogProbe = false,
 ) {
   if (!exe) throw Error("CLI_MISSING");
   input.signal.throwIfAborted();
+  const catalog = typeof handshakeOnly === "object" ? handshakeOnly : null;
+  let catalogRequest = 0;
   const gateway = input.gateway;
   if (gateway)
     args = [
@@ -103,7 +174,11 @@ export async function codex(
     ];
   const child = spawn(exe, args, {
     cwd: input.cwd,
-    env: gateway ? { ...env, OUTMAN_RUN_KEY: gateway.key } : env,
+    env: catalog
+      ? { ...env, CODEX_HOME: catalog.home }
+      : gateway
+        ? { ...codexEnv(), OUTMAN_RUN_KEY: gateway.key }
+        : codexEnv(),
     windowsHide: true,
     shell: false,
     stdio: "pipe",
@@ -137,7 +212,7 @@ export async function codex(
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   send(1, "initialize", {
     clientInfo: { name: "agent_workspace", version: "0.1.0" },
-    capabilities: { experimentalApi: !!input.collaborationMode },
+    capabilities: { experimentalApi: !!input.collaborationMode || !!catalog },
   });
   try {
     for await (const line of lines) {
@@ -152,6 +227,28 @@ export async function codex(
         throw Error(initialized ? "AGENT_PROTOCOL" : "HANDSHAKE_FAILED");
       const p = m.params ?? {};
       if (!m.method) {
+        if (catalog && initialized) {
+          if (m.id !== catalogRequest) continue;
+          if (m.error || !Array.isArray(m.result?.data))
+            throw Error("CATALOG_UNAVAILABLE");
+          catalog.models.push(...modelCapabilities(m.result.data));
+          const cursor = m.result.nextCursor;
+          if (
+            typeof cursor === "string" &&
+            cursor &&
+            catalogRequest < 10 &&
+            catalog.models.length < 500
+          ) {
+            send(++catalogRequest, "model/list", {
+              cursor,
+              limit: 100,
+              includeHidden: true,
+            });
+            continue;
+          }
+          done = true;
+          break;
+        }
         // Each process runs one turn. Replayed responses must never replace it.
         const expected = !initialized ? 1 : !thread ? 2 : !turn ? 3 : undefined;
         if (expected === undefined || m.id !== expected) continue;
@@ -162,6 +259,14 @@ export async function codex(
             throw Error("HANDSHAKE_FAILED");
           initialized = true;
           write({ method: "initialized", params: {} });
+          if (catalog) {
+            catalogRequest = 2;
+            send(catalogRequest, "model/list", {
+              limit: 100,
+              includeHidden: true,
+            });
+            continue;
+          }
           if (handshakeOnly) {
             done = true;
             break;

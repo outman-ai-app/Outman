@@ -28,8 +28,19 @@ export type Spec = {
   args: string[];
   timeout: number;
 };
+export const reasoningEfforts = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+  "persistent",
+] as const;
 export type RunOptions = {
-  reasoningEffort?: "low" | "medium" | "high" | "xhigh";
+  reasoningEffort?: (typeof reasoningEfforts)[number];
   fastMode: boolean;
   permissionMode:
     "read-only" | "workspace-write" | "auto-review" | "full-access";

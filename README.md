@@ -19,7 +19,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
 - 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
-- Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。快速模式需要模型和渠道支持，可能额外收费。
+- Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。思考档位根据本机 Codex 的模型目录动态显示。[未知模型](docs/screenshots/layout-run-unknown.png)保留自动档，仍可手填发送。快速模式需要模型和渠道支持，可能额外收费，切换模型时会自动关闭。
 - [每轮消息](docs/screenshots/layout-run-recovery.png)下方列出输入、输出、缓存读写和费用。失败后可点“换模型并保留输入”，核对[新草稿](docs/screenshots/layout-run-retry.png)的渠道、模型和权限再发送。仅复制最后一条失败输入，原会话及工作目录保留。
 - 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
 - 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
@@ -100,6 +100,6 @@ package:windows 生成未签名免安装 ZIP。当前包路径为 dist/outman-wi
 
 服务只监听 127.0.0.1，拒绝无 Bearer、错误 Host、网页 Origin 和重定向。桌面服务与终端子进程使用受限环境变量、匿名管道和 Job Object。工作区没有操作系统级网络或文件沙箱，用户批准的检查脚本仍可执行任意项目代码。
 
-当前 Alpha 尚未在干净第三方 Windows 用户环境、所有 DPI、Narrator、IME、真实 Claude CLI 和真实收费 Codex/Claude 任务上完成验收。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
+Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。当前 Alpha 尚未在干净第三方 Windows 用户环境、所有 DPI、Narrator、IME 和真实 Claude CLI 上完成验收。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
 
 这是免安装包。关闭应用后删除发布目录即可卸载。正式数据需要单独删除 %LOCALAPPDATA%\\AgentWorkspace，删除前请导出需要保留的报告。应用不会自动删除用户项目、Worktree 或项目中的代码。

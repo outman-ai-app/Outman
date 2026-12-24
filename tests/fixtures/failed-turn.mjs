@@ -22,6 +22,7 @@ try {
       base: "http://127.0.0.1:8111/v1",
       protocol: "responses",
       model: "sample-default",
+      models: ["gpt-6.3-astra", "sample-default"],
       options: { auth: "none" },
       version: 0,
     },

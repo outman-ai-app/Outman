@@ -163,6 +163,7 @@ struct ComposerSettings
 {
     int permission = 1, effort = 0;
     bool plan = false, fast = false;
+    wstring model;
 };
 std::map<wstring, ComposerSettings> settingsByDraft;
 // Reopening an inspection must never silently switch it to a writable turn.
@@ -192,10 +193,58 @@ wstring permissionName(int i)
     static const wchar_t *en[] = {L"Read only", L"Workspace", L"Auto review", L"Full access"};
     return english ? en[i] : zh[i];
 }
+static constexpr const wchar_t *effortIds[] = {L"", L"low", L"medium", L"high", L"xhigh", L"max",
+                                               L"ultra", L"persistent", L"none", L"minimal"};
+wstring cliModel;
+struct ModelOptions
+{
+    wstring model;
+    std::set<wstring> efforts{L""};
+    bool fast = false, known = false;
+};
+ModelOptions activeOptions()
+{
+    ModelOptions result;
+    result.model = selected ? get(selected, L"model") :
+        pick(L"ComposerChannel") > 0 ? wstring(control<C::ComboBox>(L"ComposerModel").Text()) : cliModel;
+    if (selected && get(selected, L"provider").empty())
+        result.model = cliModel;
+    if (result.model.empty())
+        return result;
+    for (auto entry : installed)
+    {
+        auto info = entry.GetObject();
+        if (get(info, L"id") != L"codex" || !info.HasKey(L"models"))
+            continue;
+        for (auto row : info.GetNamedArray(L"models"))
+        {
+            auto model = row.GetObject();
+            if (get(model, L"model") != result.model)
+                continue;
+            result.known = true;
+            result.fast = model.GetNamedBoolean(L"fast", false);
+            for (auto effort : model.GetNamedArray(L"efforts"))
+                result.efforts.insert(wstring(effort.GetString()));
+            return result;
+        }
+    }
+    return result;
+}
+void reconcileOptions(ComposerSettings &opts, ModelOptions const &model)
+{
+    // A priority request must never follow a model switch implicitly.
+    if (model.model != opts.model || !model.fast)
+        opts.fast = false;
+    opts.model = model.model;
+    if (!model.efforts.contains(effortIds[opts.effort]))
+        opts.effort = 0;
+}
 wstring effortName(int i)
 {
-    static const wchar_t *zh[] = {L"自动", L"低", L"中", L"高", L"极高"};
-    static const wchar_t *en[] = {L"Auto", L"Low", L"Medium", L"High", L"Extra high"};
+    static const wchar_t *zh[] = {L"自动", L"低", L"中", L"高", L"极高", L"最大 · Max", L"超强 · Ultra",
+                                  L"持续 · Persistent", L"关闭", L"最低"};
+    static const wchar_t *en[] = {L"Auto", L"Low", L"Medium", L"High", L"Extra high", L"Max", L"Ultra",
+                                  L"Persistent", L"Off", L"Minimal"};
     return english ? en[i] : zh[i];
 }
 void updateRunSettings()
@@ -212,6 +261,7 @@ void updateRunSettings()
             it->second = safeSettings(runs.GetAt(runs.Size() - 1).GetObject());
     }
     auto &opts = it->second;
+    reconcileOptions(opts, activeOptions());
     auto access = permissionName(opts.plan ? 0 : opts.permission);
     auto mode = opts.plan ? (english ? L"Plan" : L"计划") : (english ? L"Default" : L"默认");
     auto effort = effortName(opts.effort);
@@ -233,7 +283,9 @@ void showRunMenu(hstring id)
     if (!codexComposer())
         return;
     auto key = draftKey();
-    auto opts = settingsByDraft[key];
+    auto model = activeOptions();
+    auto &opts = settingsByDraft[key];
+    reconcileOptions(opts, model);
     C::MenuFlyout menu;
     auto choice = [&](wstring uid, wstring title, bool checked, std::function<void(ComposerSettings &)> change,
                       bool danger = false, hstring glyph = L"") {
@@ -291,8 +343,9 @@ void showRunMenu(hstring id)
     else
     {
         heading(english ? L"Reasoning effort" : L"思考强度");
-        for (int i = 0; i < 5; ++i)
-            choice(L"Effort" + std::to_wstring(i), effortName(i), opts.effort == i, [i](auto &o) { o.effort = i; });
+        for (int i : {0, 8, 9, 1, 2, 3, 4, 5, 6, 7})
+            if (model.efforts.contains(effortIds[i]))
+                choice(L"Effort" + std::to_wstring(i), effortName(i), opts.effort == i, [i](auto &o) { o.effort = i; });
         menu.Items().Append(C::MenuFlyoutSeparator());
         C::ToggleMenuFlyoutItem fast;
         fast.Text(english ? L"Fast mode" : L"快速模式");
@@ -300,28 +353,34 @@ void showRunMenu(hstring id)
         bolt.Glyph(L"\xE945");
         fast.Icon(bolt);
         fast.IsChecked(opts.fast);
+        fast.IsEnabled(model.fast);
         X::Automation::AutomationProperties::SetAutomationId(fast, L"FastMode");
-        fast.Click([this, key](auto &&, auto &&) {
-            if (key != draftKey() || !codexComposer())
+        fast.Click([this, key, id = model.model](auto &&, auto &&) {
+            if (key != draftKey() || !codexComposer() || activeOptions().model != id)
                 return;
             auto &o = settingsByDraft[key];
             o.fast = !o.fast;
             updateRunSettings();
         });
         menu.Items().Append(fast);
-        heading(english ? L"Priority may cost more" : L"需模型支持，可能产生额外费用");
+        if (!model.known)
+            heading(model.model.empty() ? (english ? L"Select a model first" : L"请先选择模型")
+                                        : (english ? L"Capabilities unknown · Auto only" : L"未识别模型能力，仅使用自动档"));
+        else if (!model.fast)
+            heading(english ? L"No priority tier for this model" : L"此模型未提供快速模式");
+        else
+            heading(english ? L"Priority may cost more" : L"需渠道支持，可能产生额外费用");
     }
     menu.ShowAt(button(id));
 }
 static JsonObject requestOptions(ComposerSettings opts)
 {
     static const wchar_t *permissions[] = {L"read-only", L"workspace-write", L"auto-review", L"full-access"};
-    static const wchar_t *efforts[] = {L"", L"low", L"medium", L"high", L"xhigh"};
     JsonObject result;
     field(result, L"permissionMode", permissions[opts.plan ? 0 : opts.permission]);
     field(result, L"collaborationMode", opts.plan ? L"plan" : L"default");
     if (opts.effort)
-        field(result, L"reasoningEffort", efforts[opts.effort]);
+        field(result, L"reasoningEffort", effortIds[opts.effort]);
     result.SetNamedValue(L"fastMode", JsonValue::CreateBooleanValue(opts.fast));
     return result;
 }
@@ -362,6 +421,11 @@ void connectInput()
     });
     for (auto id : {L"PermissionPicker", L"CollaborationPicker", L"RunOptions"})
         button(id).Click([this, id](auto &&, auto &&) { showRunMenu(id); });
+    control<C::ComboBox>(L"ComposerModel").RegisterPropertyChangedCallback(
+        C::ComboBox::TextProperty(), [this](auto &&, auto &&) {
+            if (ready && !selected && codexComposer())
+                updateRunSettings();
+        });
     agent().SelectionChanged([this](auto &&, auto &&) { fitComposer(); updateDraft(); });
     goal().TextChanged([this](auto &&, auto &&) { updateDraft(); });
     // A multiline TextBox can consume Enter before a window accelerator sees it.

@@ -1,4 +1,4 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
@@ -11,7 +11,14 @@ $dir=Join-Path ([IO.Path]::GetTempPath()) "AW-UI-$testId"
 function Open-TestWindow([string]$status='就绪',[switch]$Local,[switch]$Compact) {
  $arguments=@("--ui-test=$testId")
  if(!$Local){$arguments=@('--demo')+$arguments}
- $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -PassThru -WindowStyle Hidden
+ if($CredentialSmoke){
+  if(!$Local -or !$smokeProfile){throw 'Missing disposable local profile'}
+  $argsForTest=@{Environment=@{LOCALAPPDATA=$smokeProfile;USERPROFILE=$smokeProfile;HOME=$smokeProfile;CODEX_HOME=(Join-Path $smokeProfile ".codex")};WorkingDirectory=$smokeProfile}
+  if(!$AllowPaidCodeProxy){$argsForTest.ArgumentList=$arguments}
+  $script:proc=Start-Process -FilePath $Executable @argsForTest -PassThru -WindowStyle Hidden
+ }else{
+  $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -PassThru -WindowStyle Hidden
+ }
  for($i=0;$i -lt 100;$i++){
   $proc.Refresh();if($proc.HasExited){throw "Startup exit $($proc.ExitCode)"}
   if($proc.MainWindowHandle -ne 0){break};Start-Sleep -Milliseconds 200
@@ -111,6 +118,13 @@ function Wait-Evidence([string]$pattern){
   try{$texts=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}}catch{Start-Sleep -Milliseconds 150;continue}
   if(($texts -join ' ') -match $pattern){return};Start-Sleep -Milliseconds 250
  };throw "Missing evidence $pattern"
+}
+if($AllowPaidCodeProxy -and !$CredentialSmoke){throw 'Paid testing requires -CredentialSmoke'}
+if($CredentialSmoke){
+ . "$PSScriptRoot/test-live.ps1"
+ . "$PSScriptRoot/test-credential.ps1"
+ Test-CredentialFlow
+ return
 }
 if($RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
  . "$PSScriptRoot/test-live.ps1"
