@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include "../AgentWorkspace/Terminal.h"
+#include "../AgentWorkspace/CodexModel.h"
 #include "../AgentWorkspace/CredentialStore.h"
 #include "../AgentWorkspace/Transcript.h"
 #include "../AgentWorkspace/Diff.h"
@@ -53,6 +54,18 @@ int main(int argc, char **argv)
         return 0;
     }
     winrt::init_apartment();
+    auto localModel = [](std::string wire, std::string base) {
+        std::istringstream config(
+            "model = \"sample-model\" # default\nmodel_provider = 'Sample'\n"
+            "[model_providers.Other]\nbase_url = 'https://example.invalid/v1'\nwire_api = 'responses'\n"
+            "[model_providers.Sample]\nbase_url = '" + base + "'\nwire_api = '" + wire + "'\n"
+            "[profiles.other]\nmodel = 'other-model'\n");
+        return codexModel::parse(config, "https://example.invalid/v1");
+    };
+    if (localModel("responses", "https://example.invalid/v1/") != "sample-model" ||
+        !localModel("responses", "https://example.invalid/other").empty() ||
+        !localModel("chat", "https://example.invalid/v1").empty())
+        return 83;
     auto proxy = serviceProxy::parse(L"http=unused:80; HTTPS=127.0.0.1:8080", L"*.example.org;intranet;<local>");
     if (proxy.https != L"http://127.0.0.1:8080" ||
         proxy.bypass != L"localhost,127.0.0.1,::1,[::1],*.example.org,intranet" ||

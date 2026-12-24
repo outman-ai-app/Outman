@@ -1,5 +1,13 @@
 # Windows Alpha 审计
 
+## 2026-12-24 · 模型列表与对话权限
+
+- dist/model-access/outman-windows-x64.zip 共 75,337,771 字节，SHA-256 为 D833CFF245FCC5C494279A5E667574C6E7428DDD99BDCDA1307C84D40E01E0BD。
+- [CodeProxy 接入说明](https://codeproxy.dev/agent.md)列出 Bearer 认证、Responses 协议与模型价格页。旧版将模型列表 403 显示为“无访问权限”。无法仅凭此状态确定服务商拒绝原因或对话权限。
+- Debug 和 Release 原生及渠道测试确认，在本机模拟服务返回 403 后可导入匹配模型、保存并重新打开。地址或协议不匹配时拒绝导入。模型读取逻辑也已核对本机配置，仅比对模型名、服务商、协议与地址。
+- 真实 Codex CLI 使用临时配置和模拟密钥，GET /v1/models 被拒绝后，POST /v1/responses 携带预期模型和 Bearer 凭据到达本机服务，收到模拟的 local-ok 流式回复。初测后台 Git 检查占用临时目录，现禁止测试环境联网更新，另以辅助进程持有管道的用例验证退出。真实 CodeProxy 账号及余额未测试。
+- 类型检查、契约测试、31 项服务端测试及完整 ZIP 解压回归通过。审计扫描 204 个文件，确认 118 个已加载模块、私有运行时、本机监听及未授权请求返回 401。
+
 ## 2026-12-24 · Outman 连接与下拉框修复版
 
 - dist/provider-fix/outman-windows-x64.zip 共 75,328,108 字节，SHA-256 为 583B635951BD286917137A302DDE46DFE5F97EF5F19046C1A98D5F8EEF89D708。保留原 dist/windows-x64 目录。

@@ -224,7 +224,8 @@
   <data name="ChangeProvider" xml:space="preserve"><value>Switch</value></data>
   <data name="ChannelProtocol" xml:space="preserve"><value>Agent</value></data>
   <data name="PasteKey" xml:space="preserve"><value>Paste</value></data>
-  <data name="CheckProvider" xml:space="preserve"><value>Test</value></data>
+  <data name="CheckProvider" xml:space="preserve"><value>List models</value></data>
+  <data name="UseCodexModel" xml:space="preserve"><value>Use local Codex model</value></data>
   <data name="DetectedModels" xml:space="preserve"><value>Available models</value></data>
   <data name="Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="AdvancedHelp" xml:space="preserve"><value>Routes, auth, headers and usage</value></data>

@@ -1746,6 +1746,8 @@
                       <TextBox x:Name="Model" MaxLength="100" CornerRadius="8"/>
                       <ComboBox x:Name="DetectedModels" CornerRadius="8" HorizontalAlignment="Stretch" IsEnabled="False"/>
                     </Grid>
+                    <Button x:Name="UseCodexModel" Style="{StaticResource ProviderLink}" Margin="-5,-8,0,-6" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                    <TextBlock x:Name="LocalModelHint" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource Sub}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
                     <CheckBox x:Name="ConfirmProtocol" Visibility="Collapsed"/>
                     <Button x:Name="Advanced" Style="{StaticResource QuietButton}" Padding="0,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                       <Grid ColumnSpacing="7">

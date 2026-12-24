@@ -296,6 +296,10 @@ export async function codex(
     input.signal.removeEventListener("abort", abort);
     if (deadline) clearTimeout(deadline);
     child.stdin.end();
+    // The protocol is finished. A Git helper can inherit the Windows pipe
+    // handles and keep the "close" event pending after Codex itself exits.
+    child.stdout.destroy();
+    child.stderr.destroy();
     const timer = setTimeout(() => child.kill(), 1500);
     await closed;
     clearTimeout(timer);

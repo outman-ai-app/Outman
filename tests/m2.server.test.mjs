@@ -96,6 +96,14 @@ test(
   },
 );
 
+test("T04 completed turns do not wait for a helper holding Codex pipes", async (t) => {
+  await codex(
+    { cwd: temp(t), signal: AbortSignal.timeout(2500), message: "edge" },
+    hooks,
+    process.execPath,
+    [resolve("tests/fixtures/codex-edge.mjs"), "inherited-pipes"],
+  );
+});
 test("T04 isolates Codex threads and turns, rejects stale approvals and fails closed", async (t) => {
   const cwd = temp(t),
     file = resolve("tests/fixtures/codex-edge.mjs");

@@ -37,6 +37,7 @@ void invalidateInspection()
     checkingProvider = false;
     show(L"InspectResult", false);
     auto models = control<C::ComboBox>(L"DetectedModels");
+    models.PlaceholderText(english ? L"Choose after listing" : L"查询后选择");
     models.Items().Clear();
     models.IsEnabled(false);
     button(L"CheckProvider").IsEnabled(ready && !channelSaving);
@@ -76,8 +77,8 @@ void addHeaderRow(wstring name = {})
     row.Children().Append(label);
     row.Children().Append(value);
     row.Children().Append(remove);
-    label.TextChanged([this](auto &&, auto &&) { invalidateInspection(); });
-    value.PasswordChanged([this](auto &&, auto &&) { invalidateInspection(); });
+    label.TextChanging([this](auto &&, auto &&) { invalidateInspection(); });
+    value.PasswordChanging([this](auto &&, auto &&) { invalidateInspection(); });
     remove.Click([this, weak = make_weak(row)](auto &&, auto &&) {
         auto rows = stack(L"HeaderRows").Children();
         uint32_t i;
@@ -97,8 +98,7 @@ void updateProviderFields()
     control<C::TextBox>(L"Model").PlaceholderText(
         pick(L"ChannelProtocol") ? (english ? L"Enter a Responses model" : L"填写 Responses 模型名")
                                  : (english ? L"Enter a Claude model" : L"填写 Claude 模型名"));
-    control<C::ComboBox>(L"DetectedModels")
-        .PlaceholderText(english ? L"Test to load models" : L"测试连接后选择");
+    show(L"UseCodexModel", pick(L"ChannelProtocol") && trimmed(L"Model").empty());
     bool cp = ep == codeproxyEndpoint;
     show(L"ChannelMark", cp);
     show(L"GenericMark", !cp);
@@ -146,8 +146,8 @@ void updateProviderFields()
          pick(L"AuthMode") == 4
              ? (english ? L"No API key is sent." : L"当前接口不发送 API Key。")
              : (cp && !advanced
-                    ? (english ? L"Paste checks models. Keys stay in Windows Credential Manager."
-                               : L"点击粘贴后自动查询模型。密钥由 Windows 凭据管理器保存。")
+                    ? (english ? L"Listing models is optional. Keys are stored in Windows Credential Manager."
+                               : L"可直接填写模型，无需查询列表。密钥由 Windows 凭据管理器保存。")
                     : (english ? L"Keys and header values stay in Windows Credential Manager. Re-enter when "
                                  L"editing."
                                : L"密钥和请求头值由 Windows 凭据管理器保存，编辑时请重新填写。")));
@@ -155,6 +155,7 @@ void updateProviderFields()
 }
 void loadOptions()
 {
+    show(L"LocalModelHint", false);
     auto options = editingProvider && editingProvider.HasKey(L"options")
                        ? editingProvider.GetNamedObject(L"options")
                        : JsonObject();
@@ -268,15 +269,14 @@ void inspectProvider()
                     return english ? L"Provider reached. This endpoint requires authentication."
                                    : L"已连接到服务商，此接口需要身份验证。";
                 static const std::map<wstring, std::pair<wstring, wstring>> reasons{
-                    {L"INVALID_KEY", {L"密钥无效或已过期", L"Invalid or expired key"}},
-                    {L"FORBIDDEN", {L"无访问权限", L"Access denied"}},
+                    {L"INVALID_KEY", {L"认证失败（401），请核对密钥和认证方式", L"Authentication failed (401). Check the key and auth method."}},
+                    {L"FORBIDDEN", {L"此接口拒绝访问（403）", L"Access denied for this endpoint (403)"}},
                     {L"INSUFFICIENT_FUNDS", {L"余额不足", L"Insufficient balance"}},
                     {L"RATE_LIMIT", {L"请求过于频繁或配额已用尽", L"Rate or quota limit"}},
                     {L"TIMEOUT", {L"连接服务商超时，请检查网络和系统代理", L"Provider timed out. Check your network and system proxy."}},
                     {L"LOCAL_SERVICE", {L"本地服务未响应，请重启 Outman", L"Local service did not respond. Restart Outman."}},
                     {L"NETWORK", {L"连接失败，请核对网络和地址", L"Check network and URL"}},
-                    {L"UNSUPPORTED",
-                     {L"未提供该接口，可手动填入模型", L"Endpoint unavailable. Enter a model manually."}},
+                    {L"UNSUPPORTED", {L"未提供该接口", L"Endpoint unavailable"}},
                     {L"INVALID_REPLY", {L"无法识别返回格式", L"Unexpected response format"}},
                     {L"CROSS_ORIGIN", {L"接口与服务地址必须同源", L"Endpoints must share one origin"}},
                     {L"QUOTA_URL", {L"请填写套餐接口地址", L"Enter a quota URL"}},
@@ -294,9 +294,19 @@ void inspectProvider()
             auto count = models.Items().Size();
             models.IsEnabled(count > 0);
             auto err = result ? get(result, L"modelError") : L"LOCAL_SERVICE"s;
-            wstring summary = err.empty() ? (english ? L"Connected · Models  "s : L"已连接 · 可选模型  "s) +
-                                                std::to_wstring(count)
-                                          : reason(err);
+            wstring summary;
+            if (err == L"FORBIDDEN" || err == L"UNSUPPORTED" || (err.empty() && !count))
+            {
+                summary = err == L"FORBIDDEN" ? (english ? L"Model list request denied (403)." : L"模型列表请求被拒绝（403）。")
+                                              : (english ? L"No model list available." : L"未获取到模型列表。");
+                summary += english ? L" Chat access is untested. Enter a model to save."
+                                   : L"尚未验证对话权限，填写模型名称后仍可保存。";
+                models.PlaceholderText(english ? L"Enter a model name" : L"请直接填写模型名称");
+            }
+            else if (err.empty())
+                summary = (english ? L"Models returned · "s : L"已获取模型 · "s) + std::to_wstring(count);
+            else
+                summary = (english ? L"Model list · "s : L"模型列表 · "s) + reason(err);
             if (result)
                 for (auto key : {L"balance"s, L"quota"s})
                 {
@@ -432,8 +442,6 @@ void connectProviderEditor()
                         std::wstring_view(key).find_first_of(L"\r\n") != wstring::npos)
                         return channelIssue(L"key", L"Secret");
                     control<C::PasswordBox>(L"Secret").Password(key);
-                    if (trimmed(L"Endpoint") == codeproxyEndpoint && !advanced)
-                        inspectProvider();
                 });
             });
         }
@@ -456,7 +464,49 @@ void connectProviderEditor()
         invalidateInspection();
     });
     on(L"CheckProvider", [this] { inspectProvider(); });
+    on(L"UseCodexModel", [this] {
+        if (!channelEditing || channelSaving || !pick(L"ChannelProtocol") || !trimmed(L"Model").empty())
+            return;
+        auto url = trimmed(L"ResponsesUrl");
+        if (url.empty())
+            url = trimmed(L"Endpoint");
+        auto folder = dataDir / L"codex";
+        if (!isolatedProfile)
+        {
+            wchar_t home[32768]{};
+            auto n = GetEnvironmentVariableW(L"CODEX_HOME", home, 32768);
+            if (!n)
+            {
+                n = GetEnvironmentVariableW(L"USERPROFILE", home, 32768);
+                if (!n || n >= 32768)
+                    return;
+                folder = fs::path(home) / L".codex";
+            }
+            else if (n < 32768)
+                folder = fs::path(home);
+            else
+                return;
+        }
+        auto model = codexModel::read(folder, to_string(hstring(url)));
+        if (model.empty())
+        {
+            text(L"LocalModelHint", english ? L"No matching Codex configuration. Enter a model name manually."
+                                            : L"未找到同地址的 Codex 默认配置，请手动填写模型名称。");
+            show(L"LocalModelHint", true);
+            return;
+        }
+        auto field = control<C::TextBox>(L"Model");
+        field.Text(to_hstring(model));
+        field.Focus(X::FocusState::Keyboard);
+        if (channelError == L"model")
+            channelIssue(L"");
+    });
+    control<C::TextBox>(L"Model").TextChanged([this](auto &&, auto &&) {
+        show(L"LocalModelHint", false);
+        show(L"UseCodexModel", pick(L"ChannelProtocol") && trimmed(L"Model").empty());
+    });
     auto changed = [this](auto &&, auto &&) {
+        show(L"LocalModelHint", false);
         invalidateInspection();
         updateProviderFields();
     };
@@ -473,8 +523,9 @@ void connectProviderEditor()
         control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
     });
     control<C::TextBox>(L"Endpoint").TextChanged(changed);
-    control<C::PasswordBox>(L"Secret").PasswordChanged([this](auto &&, auto &&) { invalidateInspection(); });
+    control<C::PasswordBox>(L"Secret").PasswordChanging([this](auto &&, auto &&) { invalidateInspection(); });
     control<C::ComboBox>(L"ChannelProtocol").SelectionChanged([this](auto &&, auto &&) {
+        show(L"LocalModelHint", false);
         invalidateInspection();
         control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
         channelControls();

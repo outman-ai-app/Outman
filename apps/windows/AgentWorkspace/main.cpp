@@ -35,6 +35,7 @@
 #include "ServiceHost.h"
 #include "Terminal.h"
 #include "CredentialStore.h"
+#include "CodexModel.h"
 #include "Tray.h"
 namespace X = winrt::Microsoft::UI::Xaml;
 namespace C = X::Controls;

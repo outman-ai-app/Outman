@@ -6,7 +6,13 @@ const server = createServer((req, res) => {
     res.writeHead(405).end();
     return;
   }
-  if (req.url === "/v1/models")
+  if (req.url === "/restricted/v1/models")
+    res
+      .writeHead(
+        req.headers.authorization?.startsWith("Bearer sample-") ? 403 : 401,
+      )
+      .end();
+  else if (req.url === "/v1/models")
     res.end(
       JSON.stringify({ data: [{ id: "sample-model" }, { id: "sample-2" }] }),
     );

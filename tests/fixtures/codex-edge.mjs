@@ -1,4 +1,6 @@
 import { createInterface } from "node:readline";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 const scenario = process.argv[2];
 const output = (x) => process.stdout.write(JSON.stringify(x) + "\n");
 let approval;
@@ -47,6 +49,20 @@ for await (const line of createInterface({ input: process.stdin })) {
           turn: { id: "old-turn", status: "completed" },
         },
       });
+      output({
+        method: "turn/completed",
+        params: {
+          threadId: "edge-thread",
+          turnId: "edge-turn",
+          turn: { id: "edge-turn", status: "completed" },
+        },
+      });
+    } else if (scenario === "inherited-pipes") {
+      spawn(process.execPath, ["-e", "setTimeout(() => {}, 4000)"], {
+        cwd: tmpdir(),
+        stdio: ["ignore", "inherit", "inherit"],
+        windowsHide: true,
+      }).unref();
       output({
         method: "turn/completed",
         params: {

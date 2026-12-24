@@ -224,7 +224,8 @@
   <data name="ChangeProvider" xml:space="preserve"><value>换一个</value></data>
   <data name="ChannelProtocol" xml:space="preserve"><value>使用的 Agent</value></data>
   <data name="PasteKey" xml:space="preserve"><value>粘贴</value></data>
-  <data name="CheckProvider" xml:space="preserve"><value>测试连接</value></data>
+  <data name="CheckProvider" xml:space="preserve"><value>查询模型</value></data>
+  <data name="UseCodexModel" xml:space="preserve"><value>使用本机 Codex 模型</value></data>
   <data name="DetectedModels" xml:space="preserve"><value>可选模型</value></data>
   <data name="Advanced" xml:space="preserve"><value>高级</value></data>
   <data name="AdvancedHelp" xml:space="preserve"><value>接口地址、认证、请求头与余额查询</value></data>
@@ -246,5 +247,5 @@
   <data name="NoQuota" xml:space="preserve"><value>关闭</value></data>
   <data name="QuotaV1" xml:space="preserve"><value>外部额度 v1 · 只读 GET</value></data>
   <data name="QuotaUrl" xml:space="preserve"><value>套餐额度接口地址</value></data>
-  <data name="QuotaHelp" xml:space="preserve"><value>测试连接只读取模型、余额和套餐信息，不发起推理。</value></data>
+  <data name="QuotaHelp" xml:space="preserve"><value>查询只读取模型、余额和套餐信息，不发起对话。</value></data>
 </root>

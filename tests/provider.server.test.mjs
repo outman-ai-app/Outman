@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -221,6 +223,47 @@ test("T08 metadata errors, protocol URL inference and optional auth", async (t) 
     base + "/api",
   );
 });
+test("T08 model list 403 does not decide Responses access", async (t) => {
+  const key = randomUUID();
+  const calls = [];
+  const base = await local(t, async (req, res) => {
+    calls.push(req.method + " " + req.url);
+    if (req.headers.authorization !== "Bearer " + key)
+      return res.writeHead(401).end();
+    if (req.url === "/v1/models")
+      return res.writeHead(403).end(JSON.stringify({ error: key }));
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (
+      req.url !== "/v1/responses" ||
+      JSON.parse(body).model !== "sample-model"
+    )
+      return res.writeHead(400).end();
+    res.end("ok");
+  });
+  const profile = {
+    base: base + "/v1",
+    protocol: "responses",
+    options: { auth: "auto" },
+  };
+  const result = await inspectProvider(profile, key, "responses");
+  assert.equal(result.modelError, "FORBIDDEN");
+  assert.deepEqual(result.models, []);
+  assert.ok(!JSON.stringify(result).includes(key));
+  assert.deepEqual(calls, ["GET /v1/models"]);
+  const gateway = await runGateway(profile, key, AbortSignal.timeout(5000));
+  try {
+    const response = await fetch(gateway.base + "/responses", {
+      method: "POST",
+      headers: { authorization: "Bearer " + gateway.key },
+      body: JSON.stringify({ model: "sample-model", input: "local test" }),
+    });
+    assert.equal(await response.text(), "ok");
+    assert.deepEqual(calls, ["GET /v1/models", "POST /v1/responses"]);
+  } finally {
+    gateway.close();
+  }
+});
 test("T08 installed Codex accepts a run-local Responses provider at initialize only", async (t) => {
   if (!binary("codex")) return t.skip("Codex not installed");
   const input = {
@@ -231,3 +274,141 @@ test("T08 installed Codex accepts a run-local Responses provider at initialize o
   };
   await codex(input, {}, undefined, undefined, true);
 });
+
+test(
+  "T08 real Codex reaches local Responses after a denied model list",
+  { timeout: 30000 },
+  async (t) => {
+    const exe = binary("codex");
+    if (!exe) return t.skip("Codex not installed");
+    const key = randomUUID(),
+      calls = [];
+    const base = await local(t, async (req, res) => {
+      calls.push([
+        req.method,
+        req.url,
+        req.headers.authorization === "Bearer " + key,
+      ]);
+      if (req.url === "/v1/models") return res.writeHead(403).end();
+      if (
+        req.url !== "/v1/responses" ||
+        req.headers.authorization !== "Bearer " + key
+      )
+        return res.writeHead(401).end();
+      let body = "";
+      for await (const part of req) body += part;
+      const payload = JSON.parse(body);
+      if (payload.model !== "sample-model") return res.writeHead(400).end();
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const item = {
+        id: "msg_local",
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "local-ok", annotations: [] }],
+      };
+      for (const event of [
+        {
+          type: "response.created",
+          response: { id: "resp_local", status: "in_progress", output: [] },
+        },
+        {
+          type: "response.output_item.added",
+          output_index: 0,
+          item: { ...item, content: [] },
+        },
+        {
+          type: "response.output_text.delta",
+          item_id: item.id,
+          output_index: 0,
+          content_index: 0,
+          delta: "local-ok",
+        },
+        { type: "response.output_item.done", output_index: 0, item },
+        {
+          type: "response.completed",
+          response: {
+            id: "resp_local",
+            status: "completed",
+            output: [item],
+            usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
+          },
+        },
+      ])
+        res.write(
+          "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
+        );
+      res.end();
+    });
+    const profile = {
+      base: base + "/v1",
+      protocol: "responses",
+      options: { auth: "auto" },
+    };
+    assert.equal(
+      (await inspectProvider(profile, key, "responses")).modelError,
+      "FORBIDDEN",
+    );
+    const signal = AbortSignal.timeout(18000);
+    const gateway = await runGateway(profile, key, signal);
+    const { env } = await import("../packages/adapters/src/index.ts");
+    const cwd = await mkdtemp(join(tmpdir(), "Outman-CLI-work-"));
+    const home = await mkdtemp(join(tmpdir(), "Outman-CLI-home-"));
+    t.after(async () => {
+      // Windows can hold the work directory briefly after CLI shutdown.
+      await Promise.all(
+        [cwd, home].map((dir) =>
+          rm(dir, {
+            recursive: true,
+            force: true,
+            maxRetries: 12,
+            retryDelay: 100,
+          }),
+        ),
+      );
+    });
+    const old = env.CODEX_HOME;
+    const allowed = env.GIT_ALLOW_PROTOCOL;
+    // Keep optional Git helpers and external tools out of this local API test.
+    env.GIT_ALLOW_PROTOCOL = "file";
+    env.CODEX_HOME = home;
+    let text = "";
+    try {
+      await codex(
+        {
+          cwd,
+          gateway,
+          model: "sample-model",
+          message: "Return local-ok",
+          signal,
+        },
+        {
+          text: (s) => (text += s),
+          session() {},
+          approve: async () => false,
+          usage() {},
+        },
+        exe,
+        [
+          "app-server",
+          "--listen",
+          "stdio://",
+          "-c",
+          "features.plugins=false",
+          "-c",
+          "check_for_update_on_startup=false",
+        ],
+      );
+      assert.equal(text, "local-ok");
+      assert.deepEqual(calls, [
+        ["GET", "/v1/models", true],
+        ["POST", "/v1/responses", true],
+      ]);
+    } finally {
+      if (allowed === undefined) delete env.GIT_ALLOW_PROTOCOL;
+      else env.GIT_ALLOW_PROTOCOL = allowed;
+      if (old === undefined) delete env.CODEX_HOME;
+      else env.CODEX_HOME = old;
+      gateway.close();
+    }
+  },
+);

@@ -115,6 +115,25 @@ function Test-ProviderSetup {
  try{
   for($i=0;$i -lt 50 -and !(Test-Path $target);$i++){Start-Sleep -Milliseconds 100}
   $base='http://127.0.0.1:'+([int](Get-Content $target -Raw))
+  $null=New-Item -ItemType Directory -Path "$dir/codex"
+  @("model_provider = 'Local'","model = 'sample-model'","[model_providers.Local]","wire_api = 'responses'","base_url = '$base/restricted/v1'") | Set-Content "$dir/codex/config.toml" -Encoding utf8NoBOM
+  (Get-Field ImportLink).SetValue("outman://provider?baseURL=$([uri]::EscapeDataString("$base/restricted/v1"))&name=Restricted&protocol=responses")
+  Press-Control ApplyImport
+  Wait-Evidence ([regex]::Escape(([uri]$base).Authority))
+  (Get-Field Secret).SetValue('sample-'+[guid]::NewGuid().ToString('N'))
+  Press-Control CheckProvider
+  Wait-Evidence '模型列表请求被拒绝（403）'
+  if((Find-Control DetectedModels).Current.IsEnabled){throw 'Restricted list selectable'}
+  if($Screenshots){Save-LayoutShot provider-restricted}
+  Press-Control UseCodexModel
+  if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Local Codex model not imported'}
+  Press-Control AddChannel
+  $null=Wait-Control EditChannel
+  Press-Control EditChannel
+  if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Model lost after restricted list'}
+  Press-Control CloseChannel
+  Press-Control ImportProvider
+  Write-Output 'T08 Bearer model list denied, matching local Codex model, save and reopen'
   (Get-Field ImportLink).SetValue("outman://provider?baseURL=$([uri]::EscapeDataString($base))&name=Gateway&protocol=responses")
   Press-Control ApplyImport
   if((Get-Field ChannelName).Current.Value -ne 'Gateway' -or (Get-Field Endpoint).Current.Value -ne $base){throw 'Import mismatch'}
@@ -194,6 +213,12 @@ function Test-ChannelEditor {
  Press-Control Provider_codeproxy
  $null=Wait-Control ConfirmProtocol
  $null=Wait-Control ChannelLogo
+ Press-Control UseCodexModel
+ Wait-Evidence '未找到同地址'
+ if((Get-Field Model).Current.Value){throw 'Local model imported from different provider'}
+ Press-Control CloseChannel
+ Press-Control Provider_codeproxy
+ $null=Wait-Control ConfirmProtocol
  if($Screenshots){
   Save-LayoutShot provider-editor
   Press-Control Advanced
