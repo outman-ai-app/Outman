@@ -540,6 +540,24 @@ test(
     };
     const first = await send(await create("other-model"));
     assert.equal(first.status, "needs_review", JSON.stringify(first.log));
+    // Editing the channel must not move a resumed thread to the new URL.
+    const changed = await local(t, async (req, res) => {
+      seen.push("changed");
+      res.writeHead(403).end(marker);
+    });
+    await api(
+      "providers/sample",
+      {
+        name: "edited",
+        base: changed,
+        model: "replacement",
+        protocol: "responses",
+        options: { auth: "none" },
+        version: 1,
+      },
+      200,
+      "PUT",
+    );
     const second = await send(first, "Repeat your answer");
     assert.equal(second.status, "needs_review", JSON.stringify(second.log));
     assert.ok(second.runs[0].session);
@@ -574,6 +592,6 @@ test(
     assert.equal(error.status, "failed");
     assert.equal(error.runs[0].error, "FORBIDDEN");
     assert.ok(!JSON.stringify(error).includes(marker));
-    assert.deepEqual(seen, ["other-model", "other-model", "unavailable"]);
+    assert.deepEqual(seen, ["other-model", "other-model", "changed"]);
   },
 );

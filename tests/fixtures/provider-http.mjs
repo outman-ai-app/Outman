@@ -6,6 +6,17 @@ const server = createServer((req, res) => {
     res.writeHead(405).end();
     return;
   }
+  if (req.url === "/available/v1/models") {
+    if (!req.headers.authorization?.startsWith("Bearer sample-"))
+      return res.writeHead(401).end();
+    return res.end(
+      JSON.stringify({
+        data: Array.from({ length: 19 }, (_, i) => ({
+          id: "test-model-" + (i + 1),
+        })),
+      }),
+    );
+  }
   if (req.url === "/restricted/v1/models")
     res
       .writeHead(
@@ -30,4 +41,4 @@ const server = createServer((req, res) => {
 server.listen(0, "127.0.0.1", () =>
   writeFileSync(process.argv[2], String(server.address().port)),
 );
-setTimeout(() => server.close(), 120000).unref();
+setTimeout(() => server.close(), 240000).unref();

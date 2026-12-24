@@ -198,12 +198,12 @@
   <data name="CopyCase" xml:space="preserve"><value>Bilingual copy</value></data>
   <data name="ManualReview" xml:space="preserve"><value>Manual review</value></data>
   <data name="CheckHeading" xml:space="preserve"><value>Checks for new tasks</value></data>
-  <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key. Enter it again when editing.</value></data>
+  <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key.</value></data>
   <data name="EditChannel" xml:space="preserve"><value>Edit</value></data>
   <data name="NewChannel" xml:space="preserve"><value>＋ Add provider</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>Cancel</value></data>
   <data name="ChannelName" xml:space="preserve"><value>Channel name</value></data>
-  <data name="Model" xml:space="preserve"><value>Model name</value></data>
+  <data name="Model" xml:space="preserve"><value>Default model (optional)</value></data>
   <data name="Endpoint" xml:space="preserve"><value>Base URL</value></data>
   <data name="SubmitHelp" xml:space="preserve"><value>Enter for a new line, Ctrl+Enter to send</value></data>
   <data name="KeyLabel6" xml:space="preserve"><value>New line</value></data>

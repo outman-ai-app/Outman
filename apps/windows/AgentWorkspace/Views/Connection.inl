@@ -94,6 +94,8 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
         return;
     connecting = ready = false;
     ++connectionGeneration;
+    refreshingModels = false;
+    text(L"ModelFeedback", L"");
     if (!demo && channelEditing)
     {
         invalidateInspection();

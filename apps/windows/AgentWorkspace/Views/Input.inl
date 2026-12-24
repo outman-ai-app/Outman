@@ -11,6 +11,9 @@ void labelInputs()
     A::SetName(agent(), english ? L"Choose agent" : L"选择 Agent");
     A::SetName(control<C::ComboBox>(L"ComposerChannel"), english ? L"Provider" : L"服务商");
     auto model = control<C::ComboBox>(L"ComposerModel");
+    auto refreshLabel = hstring(english ? L"Refresh models using saved credentials" : L"使用已保存的凭据刷新模型列表");
+    A::SetName(button(L"RefreshModels"), refreshLabel);
+    C::ToolTipService::SetToolTip(button(L"RefreshModels"), box_value(refreshLabel));
     A::SetName(model, english ? L"Model for new chat" : L"新会话模型");
     model.PlaceholderText(english ? L"Choose or type a model" : L"选择或输入模型");
     C::ToolTipService::SetToolTip(model, box_value(hstring(english ? L"Choose or enter a model ID. Availability depends on your provider."

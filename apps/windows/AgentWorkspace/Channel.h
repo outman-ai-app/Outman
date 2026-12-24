@@ -40,18 +40,13 @@ inline void broker(std::shared_ptr<ServiceHost> api, HWND owner, bool allowPersi
                         get(t, L"provider") != id ||
                         t.GetNamedNumber(L"providerVersion") != p.GetNamedNumber(L"version"))
                         return false;
-                    for (auto row : api->call(L"providers").GetNamedArray(L"providers"))
-                    {
-                        auto info = row.GetObject();
-                        if (get(info, L"id") == id && get(info, L"base") == endpoint &&
-                            get(info,L"protocol") == (agent == L"codex" ? L"responses" : L"anthropic") &&
-                            info.GetNamedNumber(L"version") == p.GetNamedNumber(L"version"))
-                        {
-                            model = t.HasKey(L"model") ? get(t, L"model") : get(info, L"model");
-                            return true;
-                        }
-                    }
-                    return false;
+                    auto info = api->call(L"tasks/" + taskId + L"/provider").GetNamedObject(L"provider");
+                    if (get(info, L"id") != id || get(info, L"base") != endpoint ||
+                        get(info, L"protocol") != (agent == L"codex" ? L"responses" : L"anthropic") ||
+                        info.GetNamedNumber(L"version") != p.GetNamedNumber(L"version"))
+                        return false;
+                    model = t.HasKey(L"model") ? get(t, L"model") : get(info, L"model");
+                    return true;
                 };
                 wstring key;
                 if (valid() &&

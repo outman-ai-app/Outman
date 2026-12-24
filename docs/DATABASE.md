@@ -10,7 +10,7 @@
 - 默认使用 `verify-full` 校验 PostgreSQL 证书和主机名。私有 CA 可在 `CATALOG_DB_CA_FILE` 填写 PEM 绝对路径。仅对本地回环地址 127.0.0.1 或 ::1 允许 `disable`，远程测试库可通过本机安全隧道连接。
 - `pnpm catalog:check` 仅检查配置格式。账号密码不要放进命令行。
 - `pnpm catalog:init` 连接维护库 postgres，检查同名库的所有者。仅在缺少 outman 时执行 [独立建库 SQL](../database/000_create_database.sql)，此步骤需要 CREATEDB。接下来连接 outman，执行 [独立建表及种子 SQL](../database/001_model_providers.sql)，核对 CodeProxy 后同步本机。建库独立于建表事务，后续失败可以重试。
-- 已有指定业务库可以直接运行 `pnpm catalog:migrate`，需要目标库 public 模式的建表权限以及表的 SELECT、INSERT 权限。初始化只补缺失的 codeproxy，不改动已有记录。日常同步仅需 SELECT，日常维护另需 INSERT、UPDATE。
+- 已有指定业务库可以直接运行 `pnpm catalog:migrate`，需要目标库 public 模式的建表权限以及表的 SELECT、INSERT 权限。首次升级旧表时会执行[官方渠道迁移](../database/002_official_channels.sql)，需要表所有者权限和 UPDATE 权限。迁移扩展分类约束，仅将原始地址、版本 1 且分类仍为 common 的 codeproxy 改为 official 并递增版本。已修改的记录保留原分类。后续初始化只补缺失的 codeproxy。日常同步仅需 SELECT，日常维护另需 INSERT、UPDATE。
 
 ## 后台维护
 
@@ -21,7 +21,7 @@
   "id": "codeproxy",
   "name": "CodeProxy",
   "baseURL": "https://codeproxy.dev/v1",
-  "category": "common",
+  "category": "official",
   "description": "",
   "badge": "",
   "icon": "CP",
@@ -31,12 +31,12 @@
 }
 ```
 
-分类为 partner（合作伙伴）、common（常用）、coding（编程套餐）。服务商按组内 sort 升序排列，同序按 id 排列。icon 为短文本。description 显示在名称下方，badge 显示在右上角。两个字段分别优先采用后台提供的内容。仅当 id 和地址均匹配内置 CodeProxy 时，空字段才采用[官网](https://codeproxy.dev/)介绍的多模型接入和按量付费文案。其他条目默认显示接口域名及一键预填提示。地址必须为 HTTPS，不接受账号、查询参数或片段。目录最多 500 条。
+分类为 official（Outman 官方渠道）、partner（合作伙伴）、common（常用）、coding（编程套餐）。服务商按组内 sort 升序排列，同序按 id 排列。icon 为短文本。description 显示在名称下方，badge 显示在右上角。两个字段分别优先采用后台提供的内容。仅当 id 和地址均匹配内置 CodeProxy 时，空字段才采用[官网](https://codeproxy.dev/)介绍的多模型接入和按量付费文案。其他条目默认显示接口域名及一键预填提示。地址必须为 HTTPS，不接受账号、查询参数或片段。目录最多 500 条。
 
 ## 同步与使用
 
 运行 `pnpm catalog:sync`，将启用记录写入当前 Windows 用户的 `%LOCALAPPDATA%\AgentWorkspace\providers.v1.json`。使用临时文件原子替换，校验失败会保留旧目录。在「设置 → 模型服务商」点击「刷新目录」即可重新读取。其他电脑需单独分发这份公开快照，不要分发数据库配置。本版没有远程自动推送或网页管理台。
 
-本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
+本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。读取旧快照时，满足上述原始条件的 CodeProxy 会显示在官方渠道，不回写快照或数据库。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
 
 目录用于预填公开地址。CodeProxy 默认选中 Codex Responses，Claude Code 需确认 Anthropic Messages 兼容性。个人渠道的高级选项写入本机 providers 文档，额外请求头只保存名称。密钥及请求头值由原生端保管。详见[配置说明](../README.md#添加服务商)。

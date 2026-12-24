@@ -26,7 +26,7 @@
 
 ## 模型服务商目录
 
-`GET /catalog` 返回只读的 `{source, catalogs}`。source 为 database（后台导出的本机公开快照）或 builtin（无快照时的内置目录）。每项包含 id、name、baseURL、category、description、badge、icon、enabled、sort、version。只返回启用项，按 partner、common、coding 分组，再按 sort 和 id 排序。有效空快照不回退。
+`GET /catalog` 返回只读的 `{source, catalogs}`。source 为 database（后台导出的本机公开快照）或 builtin（无快照时的内置目录）。每项包含 id、name、baseURL、category、description、badge、icon、enabled、sort、version。只返回启用项，按 official、partner、common、coding 分组，再按 sort 和 id 排序。有效空快照不回退。
 
 后台增改、停用及同步见 [数据库说明](../../docs/DATABASE.md)。本机接口不接受目录写请求。目录不包含凭据或协议承诺，选择后需单独创建个人渠道。
 
@@ -36,13 +36,13 @@
 
 可选的 `models` 是最多 500 项的模型 ID 建议列表。保存后按原顺序去重。已有渠道允许单独发送 `commandId`、`version`、`models` 刷新建议，保持版本与任务绑定不变。模型 ID 长度为 1 至 100，允许 ASCII 字母、数字及 `._-/:@+`，拒绝以 `-` 或 `sk-` 开头。模型列表不代表密钥权限。
 
-`POST /projects/:id/tasks` 选择 `provider` 时可附带 `model`，省略则采用渠道默认模型。任务保存模型和渠道版本，续聊、修复及用量归属使用同一模型。旧任务缺少模型时沿用原渠道默认值。默认 CLI 认证由 CLI 选择模型。非法组合返回 400 `INVALID_MODEL`。运行失败时可从 `runs[].error` 读取稳定错误码，服务商返回的原始错误内容不写入该字段。
+`POST /projects/:id/tasks` 选择 `provider` 时可附带 `model`，省略则采用渠道默认模型。任务保存模型和渠道版本，续聊、修复及用量归属使用同一模型。旧任务缺少模型时沿用原渠道默认值。默认 CLI 认证由 CLI 选择模型。渠道可在没有默认模型、没有查询列表时保存，`model` 可为空或省略。发起任务时必须有默认模型或显式指定模型。可附带 `providerVersion`，若编辑过渠道且版本不匹配，返回 409 `STALE_VERSION`。非法组合返回 400 `INVALID_MODEL`。运行失败时可从 `runs[].error` 读取稳定错误码，服务商返回的原始错误内容不写入该字段。
 
 可选 options 的地址字段为 anthropic、chat、responses、gemini、balanceUrl、quotaUrl，非空地址须与 base 同源。auth 支持 auto、bearer、apikey、google、none。balance 支持 off、auto、sub2api、newapi。currency 支持 auto、USD、CNY、EUR。quota 支持 off 和 v1，启用时必填 quotaUrl。headerNames 是英文逗号分隔的请求头名称，最多 8 个。拒绝未知字段和保留请求头。请求头值不得通过此 API 传入。
 
 原生客户端通过已有私有管道发送单次查询帧，包含 id、inspect（base、protocol、kind、options）和 key。存在额外请求头时 key 为按顺序包含密钥及请求头值的 JSON 数组字符串。回复按 id 匹配 inspection，分别返回 models、balance、quota 及各项错误码。此查询不写入命令表，不经过 HTTP API。kind 支持 anthropic、chat、responses、gemini，仅用于模型列表。
 
-服务端在版本不匹配时返回 409 `STALE_VERSION`。已有任务引用该渠道时返回 409 `CHANNEL_IN_USE`，避免改变历史任务的配置。客户端可另建渠道，仅更新密钥无需修改渠道版本。
+服务端在版本不匹配时返回 409 `STALE_VERSION`。编辑渠道时若已有任务引用当前版本，服务端在同一事务内保留其原有地址、协议和配置。`GET /tasks/:id/provider` 返回该任务绑定的渠道版本，供原生宿主在授权前后核对，不返回密钥。`GET /providers` 只列出当前版本。仅更新密钥无需修改渠道版本。
 
 ## 会话历史
 

@@ -353,7 +353,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         bool wrap = chooseChannel && width < 760;
         auto route = control<C::Grid>(L"ComposerRoute");
         show(L"ComposerRoute", chooseChannel);
-        show(L"ComposerModel", chooseChannel && pick(L"Channel") > 0);
+        bool chooseModel = chooseChannel && pick(L"Channel") > 0;
+        show(L"ComposerModel", chooseModel);
+        show(L"RefreshModels", chooseModel);
+        button(L"RefreshModels").IsEnabled(ready && !refreshingModels);
+        show(L"ModelFeedback", chooseModel && !control<C::TextBlock>(L"ModelFeedback").Text().empty());
         C::Grid::SetColumn(route, wrap ? 0 : 1);
         C::Grid::SetColumnSpan(route, wrap ? 4 : 1);
         route.Margin({0, 0, 0, wrap ? 6. : 0.});
@@ -1016,6 +1020,19 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }).detach();
     }
     JsonArray channels;
+    void restoreModel(hstring const &value)
+    {
+        auto box = control<C::ComboBox>(L"ComposerModel");
+        auto items = box.Items();
+        for (uint32_t i = 0; i < items.Size(); ++i)
+            if (unbox_value<hstring>(items.GetAt(i)) == value)
+            {
+                box.SelectedIndex(i);
+                return;
+            }
+        box.SelectedIndex(-1);
+        box.Text(value);
+    }
     void loadModels(int index)
     {
         auto model = control<C::ComboBox>(L"ComposerModel");
@@ -1040,13 +1057,15 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         for (auto row : tasks)
         {
             auto task = row.GetObject();
-            if (get(task, L"provider") == get(channel, L"id"))
+            if (get(task, L"provider") == get(channel, L"id") &&
+                task.GetNamedNumber(L"providerVersion", 0) == channel.GetNamedNumber(L"version"))
                 add(get(task, L"model"));
         }
         if (channel.HasKey(L"models"))
             for (auto value : channel.GetNamedArray(L"models"))
                 add(wstring(value.GetString()));
-        model.SelectedIndex(0);
+        if (!get(channel, L"model").empty())
+            model.SelectedIndex(0);
     }
     void loadChannels(JsonArray items)
     {
@@ -1065,12 +1084,16 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         {
             auto p = value.GetObject();
             auto name = get(p, L"name");
-            box.Items().Append(box_value(hstring(get(p, L"name") + L" · " + get(p, L"model"))));
+            auto label = name;
+            if (!get(p, L"model").empty())
+                label += L" · " + get(p, L"model");
+            box.Items().Append(box_value(hstring(label)));
             if (counts[name] > 1)
-                name += L" · " + get(p, L"model");
+                name = label;
             picker.Items().Append(box_value(hstring(name)));
         }
         box.SelectedIndex(0);
+        drawSavedChannels();
         fitComposer();
     }
     void connect(bool resume = false)
@@ -1141,13 +1164,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         for (auto value : channels)
                             if (get(value.GetObject(), L"id") == editingId)
                                 editingProvider = value.GetObject();
+                        checkStoredKey();
                         channelControls();
                     }
                     for (uint32_t i = 0; i < channels.Size(); ++i)
                         if (get(channels.GetAt(i).GetObject(), L"id") == channelId)
                         {
                             control<C::ComboBox>(L"Channel").SelectedIndex(i + 1);
-                            control<C::ComboBox>(L"ComposerModel").Text(previousModel);
+                            restoreModel(previousModel);
                             break;
                         }
                     auto previousName =
@@ -1425,6 +1449,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 picker.Items().SetAt(0, box_value(label));
                 channelsBox.SelectedIndex(index);
                 picker.SelectedIndex(index);
+                drawSavedChannels();
             }
             actionError(lastError);
             showConnection();
@@ -1544,6 +1569,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             auto value = control<C::CheckBox>(name).IsChecked();
             return value && value.Value();
         };
+        double channelVersion = 0;
         wstring channelId, chosenModel, rates = read(L"Rates");
         auto idx = control<C::ComboBox>(L"Channel").SelectedIndex();
         if (idx > 0 && idx <= (int)channels.Size())
@@ -1555,6 +1581,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 return;
             }
             channelId = get(chosen, L"id");
+            channelVersion = chosen.GetNamedNumber(L"version");
             if (name == L"Start")
             {
                 auto model = control<C::ComboBox>(L"ComposerModel");
@@ -1751,6 +1778,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         {
                             field(b, L"provider", channelId);
                             field(b, L"model", chosenModel);
+                            b.SetNamedValue(L"providerVersion", JsonValue::CreateNumberValue(channelVersion));
                         }
                         JsonArray ids;
                         if (testNode)
@@ -2088,6 +2116,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 auto picker = control<C::ComboBox>(L"ComposerChannel");
                 if (index >= 0 && index < (int)picker.Items().Size() && picker.SelectedIndex() != index)
                     picker.SelectedIndex(index);
+                text(L"ModelFeedback", L"");
                 loadModels(index);
                 fitComposer();
                 if (!demo && index>0 && index<=(int)channels.Size())

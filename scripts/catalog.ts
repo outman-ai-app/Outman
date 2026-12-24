@@ -103,20 +103,34 @@ export async function ensureDatabase(query: Query) {
 }
 
 export async function migrate(query: Query) {
-  const sql = readFileSync(
-    new URL("../database/001_model_providers.sql", import.meta.url),
-    "utf8",
-  );
-  // Only the checked-in, single-statement DDL and seed are executed.
-  const statements = sql
-    .replace(/^--.*$/gm, "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (statements.length !== 2) throw Error("SQL");
+  function statements(file: string) {
+    const sql = readFileSync(
+      new URL("../database/" + file, import.meta.url),
+      "utf8",
+    );
+    const parts = sql
+      .replace(/^--.*$/gm, "")
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length !== 2) throw Error("SQL");
+    return parts;
+  }
+  const [create, seed] = statements("001_model_providers.sql");
+  const upgrade = statements("002_official_channels.sql");
   await query("BEGIN");
   try {
-    for (const statement of statements) await query(statement);
+    await query(create);
+    const current = await query(
+      "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='outman_model_providers'::regclass AND conname='outman_model_providers_category_check'",
+    );
+    if (
+      !String(
+        (current.rows[0] as { definition?: string })?.definition,
+      ).includes("'official'")
+    )
+      for (const statement of upgrade) await query(statement);
+    await query(seed);
     const result = await query(
       "SELECT id FROM outman_model_providers WHERE id = $1",
       ["codeproxy"],

@@ -54,6 +54,20 @@ int main(int argc, char **argv)
         return 0;
     }
     winrt::init_apartment();
+    if (argc == 2 && std::string(argv[1]) == "--test-credential")
+    {
+        // A unique disposable test target. Never enumerate or read user credentials.
+        const auto name = L"Outman.NativeTests/" + randomHex();
+        const auto sample = randomHex();
+        if (!CredentialStore::save(name, sample))
+            return 85;
+        bool matches = CredentialStore::state(name, true) == CredentialStore::State::Saved &&
+                       CredentialStore::read(name, true) == sample &&
+                       CredentialStore::state(name, false) == CredentialStore::State::Missing;
+        if (!CredDeleteW(name.c_str(), CRED_TYPE_GENERIC, 0))
+            return 86;
+        return matches && CredentialStore::state(name, true) == CredentialStore::State::Missing ? 0 : 87;
+    }
     auto localModel = [](std::string wire, std::string base) {
         std::istringstream config(
             "model = \"sample-model\" # default\nmodel_provider = 'Sample'\n"
@@ -97,13 +111,16 @@ int main(int argc, char **argv)
         field(p, L"base", L"https://example.invalid");
     }
     auto target = CredentialStore::target(record);
-    if (CredentialStore::target(request) != target ||
+    if (CredentialStore::state(target, false) != CredentialStore::State::Missing ||
+        CredentialStore::target(request) != target ||
         CredentialStore::save(target, L"test-one", false) || CredentialStore::read(target, false) != L"test-one" ||
+        CredentialStore::state(target, false) != CredentialStore::State::Session ||
         !CredentialStore::read(target + L"/different", false).empty() ||
         CredentialStore::save(target, L"test-two", false) || CredentialStore::read(target, false) != L"test-two")
         return 61;
     CredentialStore::forgetSessionKey(target);
-    if (!CredentialStore::read(target, false).empty())
+    if (CredentialStore::state(target, false) != CredentialStore::State::Missing ||
+        !CredentialStore::read(target, false).empty())
         return 62;
     if (changes::reportPath(L"? 项目/新 文档.md") != L"项目/新 文档.md" ||
         changes::reportPath(L"R100\ta.txt\tb.txt") != L"b.txt" ||

@@ -49,6 +49,20 @@ inline void forgetSessionKey(wstring const &name)
     std::lock_guard guard(sessionLock);
     sessionKeys.erase(name);
 }
+enum class State { Missing, Session, Saved };
+inline State state(wstring const &name, bool allowPersistent)
+{
+    std::lock_guard guard(sessionLock);
+    if (sessionKeys.contains(name))
+        return State::Session;
+    PCREDENTIALW c = nullptr;
+    if (!allowPersistent || !CredReadW(name.c_str(), CRED_TYPE_GENERIC, 0, &c))
+        return State::Missing;
+    bool present = c->CredentialBlobSize > 0;
+    SecureZeroMemory(c->CredentialBlob, c->CredentialBlobSize);
+    CredFree(c);
+    return present ? State::Saved : State::Missing;
+}
 inline wstring read(wstring name, bool allowPersistent = true)
 {
     std::lock_guard guard(sessionLock);

@@ -1,5 +1,12 @@
 # Windows Alpha 进度
 
+## 2026-12-24 · M3 渠道编辑、模型同步与官方渠道
+
+- [Outman 官方渠道](screenshots/layout-providers-dark.png)独立排在合作伙伴之前。CodeProxy 默认归入官方渠道。后台支持四类目录，空分组隐藏。已在本机只读核对旧快照，远端数据库未改动。
+- 在[已添加的服务商](screenshots/layout-saved-providers.png)逐条编辑。允许跳过模型查询和默认模型直接保存。[编辑页](screenshots/layout-saved-credential.png)显示凭据状态，连接配置不变时可留空沿用。历史任务保留原渠道版本。SQLite v3 升级至 v4 时自动备份，旧版无法打开新库。
+- 新建会话首次展开无缓存的[模型列表](screenshots/layout-synced-models.png)自动查询，可刷新或手填。已保存渠道的查询结果可直接同步。隔离测试使用 19 个模拟模型，未发起真实模型请求。详见[审计记录](AUDIT.md)。
+- Windows Alpha 前端清单 100%。T01–T22 保持 13 通过、7 部分通过、2 未验证。下一步支持会话失败后保留输入、换模型重开并核对每轮用量。
+
 ## 2026-12-24 · M3 / M4 新会话选择模型和续聊
 
 - [新建会话](screenshots/layout-composer-channel.png)将服务商与[可编辑的模型列表](screenshots/layout-composer-models.png)分开显示。[窄窗口](screenshots/layout-composer-channel-narrow.png)将两项放在项目上方。列表按渠道合并默认模型、同地址的 Codex 默认配置、历史任务和已保存的查询结果。可手填其他模型 ID，无需复制密钥或修改渠道。这里的候选项不保证实际访问权限。

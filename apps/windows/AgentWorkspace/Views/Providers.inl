@@ -152,7 +152,7 @@ void drawProviders()
     auto cards = stack(L"CatalogCards").Children();
     cards.Clear();
     catalogColumns = providerColumns();
-    for (wstring group : {L"partner", L"common", L"coding"})
+    for (wstring group : {L"official", L"partner", L"common", L"coding"})
     {
         int columns = group == L"partner" && catalogColumns == 3 ? 2 : catalogColumns;
         int count = 0;
@@ -182,7 +182,8 @@ void drawProviders()
             ++index;
         }
 
-        auto title = note(group == L"partner"  ? (english ? L"Partners" : L"合作伙伴")
+        auto title = note(group == L"official" ? (english ? L"Outman official channels" : L"Outman 官方渠道")
+                          : group == L"partner"  ? (english ? L"Partners" : L"合作伙伴")
                           : group == L"common" ? (english ? L"Common" : L"常用")
                                                : (english ? L"Coding plans" : L"编程套餐"),
                           15);

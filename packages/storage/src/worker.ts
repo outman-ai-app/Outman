@@ -48,6 +48,17 @@ type Provider = {
   protocol: string;
 };
 const providers = () => store.list<Provider>("providers");
+function taskProvider(t: Task): Provider | undefined {
+  if (!t.provider || !t.providerVersion) return;
+  const current = providers().find((p) => p.id === t.provider);
+  if (current?.version === t.providerVersion) return current;
+  const archived = store.one(
+    "SELECT doc FROM provider_versions WHERE provider_id=? AND version=?",
+    t.provider,
+    t.providerVersion,
+  );
+  return archived ? JSON.parse(String(archived.doc)) : undefined;
+}
 import { catalog } from "./catalog.ts";
 import {
   empty,
@@ -128,10 +139,7 @@ function cost(
       units,
       agent: t.agent,
       provider: t.provider ?? "default",
-      model:
-        t.model ??
-        providers().find((x) => x.id === t.provider)?.model ??
-        "default",
+      model: t.model ?? taskProvider(t)?.model ?? "default",
       price: run.price,
       repair: run.repair,
       cli: demo ? (run.repair ? 50000 : 800000) : undefined,
@@ -323,7 +331,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
           session: t.runs.findLast((r) => r.session)?.session,
           signal,
         };
-        const provider = providers().find((x) => x.id === t.provider);
+        const provider = taskProvider(t);
         if (t.provider)
           ensure(
             provider && provider.version === t.providerVersion,
@@ -572,6 +580,11 @@ async function route(path: string, method: string, b: Body) {
     if (kind === "tasks" && id) {
       const t = task(id);
       if (!action) return { task: t, lastEventSeq: store.last() };
+      if (action === "provider") {
+        const provider = taskProvider(t);
+        ensure(provider, "PROVIDER_NOT_FOUND");
+        return { provider };
+      }
       if (action === "conversation") {
         const before = Number(b.before ?? Number.MAX_SAFE_INTEGER);
         ensure(Number.isSafeInteger(before) && before > 0, "BAD_CURSOR");
@@ -733,16 +746,14 @@ async function route(path: string, method: string, b: Body) {
         ].includes(k),
       ),
     );
-    ensure(validModel(b.model), "INVALID_MODEL");
+    const model = b.model === undefined ? "" : b.model;
+    ensure(model === "" || validModel(model), "INVALID_MODEL");
     ensure((previous?.version ?? 0) === b.version, "STALE_VERSION");
-    // Tasks pin their channel version. Keep their settings available for follow-ups.
-    if (previous)
-      ensure(!tasks().some((t) => t.provider === id), "CHANNEL_IN_USE");
     const p = {
       id,
       version: (previous?.version ?? 0) + 1,
       name: str(b.name, 100),
-      model: b.model,
+      model,
       ...suggestions,
       protocol: b.protocol,
       base: endpoint(str(b.base, 500)),
@@ -751,6 +762,21 @@ async function route(path: string, method: string, b: Body) {
         : {}),
     };
     return commit(() => {
+      // A channel edit must never redirect an existing task to a new endpoint.
+      if (
+        previous &&
+        tasks().some(
+          (t) => t.provider === id && t.providerVersion === previous.version,
+        )
+      ) {
+        const { models: _suggestions, ...route } = previous;
+        store.run(
+          "INSERT INTO provider_versions(provider_id,version,doc) VALUES(?,?,?)",
+          id,
+          previous.version,
+          JSON.stringify(route),
+        );
+      }
       store.save("providers", p);
       return { provider: p };
     });
@@ -797,9 +823,12 @@ async function route(path: string, method: string, b: Body) {
         "CHANNEL_UNAVAILABLE",
       );
     ensure(
-      b.model === undefined || (provider && validModel(b.model)),
-      "INVALID_MODEL",
+      b.providerVersion === undefined ||
+        (provider && b.providerVersion === provider.version),
+      "STALE_VERSION",
     );
+    const model = b.model === undefined ? provider?.model : b.model;
+    ensure(provider ? validModel(model) : model === undefined, "INVALID_MODEL");
     const tree = await createTree(
       dir,
       p,
@@ -810,7 +839,7 @@ async function route(path: string, method: string, b: Body) {
       ...tree,
       provider: provider?.id,
       providerVersion: provider?.version,
-      model: validModel(b.model) ? b.model : provider?.model,
+      model: validModel(model) ? model : undefined,
       id: taskId,
       projectId: id,
       limits: demo && mode === "billing" ? { task: 1000000 } : {},
@@ -1020,7 +1049,6 @@ parentPort!.on("message", ({ path, body, method, id }) => {
                   "STALE_VERSION",
                   "TASK_BUSY",
                   "COMMAND_CONFLICT",
-                  "CHANNEL_IN_USE",
                   "REPORT_STALE",
                   "BUDGET_BLOCKED",
                 ].includes(code)

@@ -70,13 +70,23 @@ test("PostgreSQL migration, admin edits and native service catalog refresh", asy
   await migrate(query);
   const [cp] = await readCards(query);
   assert.equal(cp.baseURL, "https://codeproxy.dev/v1");
-  assert.equal(cp.category, "common");
+  assert.equal(cp.category, "official");
   const dir = temp(t);
   const service = await start(t, dir, false);
   assert.deepEqual(await service.api("catalog"), {
     source: "builtin",
     catalogs: [cp],
   });
+  writeFileSync(
+    join(dir, "providers.v1.json"),
+    JSON.stringify([{ ...cp, category: "common" }]),
+  );
+  assert.equal((await service.api("catalog")).catalogs[0].category, "official");
+  writeFileSync(
+    join(dir, "providers.v1.json"),
+    JSON.stringify([{ ...cp, version: 2, category: "common" }]),
+  );
+  assert.equal((await service.api("catalog")).catalogs[0].category, "common");
   await save(query, { ...cp, category: "coding", badge: "Plan", sort: 1 });
   await assert.rejects(save(query, cp), /STALE_VERSION/);
   await migrate(query);
@@ -86,6 +96,7 @@ test("PostgreSQL migration, admin edits and native service catalog refresh", asy
     version: 0,
     baseURL: "https://example.invalid/v1",
     name: "测试",
+    category: "common",
     id: "another",
   };
   for (const change of [
@@ -101,13 +112,14 @@ test("PostgreSQL migration, admin edits and native service catalog refresh", asy
   }
   await save(query, item);
   await save(query, { ...item, id: "first", category: "partner" });
+  await save(query, { ...item, id: "official", category: "official" });
   await save(query, { ...item, id: "before", sort: 0 });
   await save(query, { ...item, id: "hidden", enabled: false });
-  assert.equal(publish(dir, await readCards(query)), 4);
+  assert.equal(publish(dir, await readCards(query)), 5);
   const result = await service.api("catalog");
   assert.deepEqual(
     result.catalogs.map((c) => c.id),
-    ["first", "before", "another", "codeproxy"],
+    ["official", "first", "before", "another", "codeproxy"],
   );
   assert.equal(result.catalogs.at(-1).badge, "Plan");
   assert.equal(result.source, "database");
@@ -133,4 +145,26 @@ test("PostgreSQL migration, admin edits and native service catalog refresh", asy
   writeFileSync(join(dir, "providers.v1.json"), "{bad");
   await restarted.api("catalog", undefined, 400);
   assert.equal((await restarted.api("health")).ready, true);
+});
+
+test("legacy PostgreSQL seed upgrades once and keeps later category changes", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const query = async (sql, args = []) => {
+    const result = await db.query(sql, args);
+    return { rows: result.rows, count: result.affectedRows };
+  };
+  await db.exec(
+    readFileSync("database/001_model_providers.sql", "utf8")
+      .replace("'official',", "")
+      .replace("'official'", "'common'"),
+  );
+  assert.equal((await readCards(query))[0].category, "common");
+  await migrate(query);
+  const [upgraded] = await readCards(query);
+  assert.equal(upgraded.category, "official");
+  assert.equal(upgraded.version, 2);
+  await save(query, { ...upgraded, category: "partner" });
+  await migrate(query);
+  assert.equal((await readCards(query))[0].category, "partner");
 });

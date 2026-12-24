@@ -62,6 +62,18 @@ void invalidateInspection()
     models.Items().Clear();
     models.IsEnabled(false);
     button(L"CheckProvider").IsEnabled(ready && !channelSaving);
+    button(L"AddChannel").IsEnabled(ready && channelEditing && !channelSaving && protocolConfirmed());
+    if (channelEditing && editingProvider && editingProvider.HasKey(L"models") &&
+        matchesModelProtocol(pick(L"InspectProtocol")) && savedRoute(readOptions(false)) && blankCredentials())
+    {
+        for (auto item : editingProvider.GetNamedArray(L"models"))
+            models.Items().Append(box_value(item.GetString()));
+        if (models.Items().Size())
+        {
+            models.IsEnabled(true);
+            models.PlaceholderText((english ? L"Saved · "s : L"已保存 · "s) + std::to_wstring(models.Items().Size()));
+        }
+    }
 }
 void clearHeaderSecrets()
 {
@@ -98,7 +110,7 @@ void addHeaderRow(wstring name = {})
     row.Children().Append(label);
     row.Children().Append(value);
     row.Children().Append(remove);
-    label.TextChanging([this](auto &&, auto &&) { invalidateInspection(); });
+    label.TextChanging([this](auto &&, auto &&) { invalidateInspection(); updateKeyHint(); });
     value.PasswordChanging([this](auto &&, auto &&) { invalidateInspection(); });
     remove.Click([this, weak = make_weak(row)](auto &&, auto &&) {
         auto rows = stack(L"HeaderRows").Children();
@@ -107,11 +119,52 @@ void addHeaderRow(wstring name = {})
             rows.RemoveAt(i);
         button(L"AddHeader").IsEnabled(true);
         invalidateInspection();
+        updateKeyHint();
     });
     list.Append(row);
     button(L"AddHeader").IsEnabled(list.Size() < 8);
     if (name.empty())
         label.Focus(X::FocusState::Keyboard);
+}
+void updateKeyHint()
+{
+    using State = CredentialStore::State;
+    bool noKey = pick(L"AuthMode") == 4;
+    bool stored = savedKey != State::Missing && savedRoute(readOptions(false));
+    bool temporary = savedKey == State::Session;
+    auto box = control<C::PasswordBox>(L"Secret");
+    box.PlaceholderText(noKey ? (english ? L"No key required" : L"无需密钥")
+        : !stored ? (english ? L"Paste the provider API key" : L"粘贴服务商的 API Key")
+        : temporary ? (english ? L"••••••••   This session" : L"••••••••   本次运行有效")
+                    : (english ? L"••••••••   Saved" : L"••••••••   已保存"));
+    auto rows = stack(L"HeaderRows").Children();
+    for (auto child : rows)
+        child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().PlaceholderText(
+            stored ? (english ? L"••••••••   On file" : L"••••••••   已配置") : (english ? L"Value" : L"请求头值"));
+    wstring hint;
+    if (noKey && !rows.Size())
+        hint = english ? L"No API key is sent." : L"当前接口不发送 API Key。";
+    else if (stored)
+    {
+        hint = temporary ? (english ? L"Available until Outman closes." : L"凭据仅本次运行有效。")
+                         : (english ? L"Saved in Windows Credential Manager." : L"已保存在 Windows 凭据管理器。");
+        if (rows.Size())
+            hint += english ? L" Leave all credentials blank to reuse, or replace them together."
+                            : L"全部留空沿用原凭据，替换时请一并填写密钥和请求头值。";
+        else
+            hint += english ? L" Leave blank to keep it, or enter a replacement."
+                            : L"留空可直接查询或保存，输入新密钥即可替换。";
+    }
+    else if (editingProvider && savedKey != State::Missing)
+        hint = english ? L"Connection settings changed. Enter credentials again."
+                       : L"连接设置已变更，请重新填写凭据。";
+    else if (editingProvider)
+        hint = english ? L"No saved credentials found. Enter them to query or save."
+                       : L"未找到已保存的凭据，请填写后再查询或保存。";
+    else
+        hint = english ? L"Keys and header values are stored in Windows Credential Manager."
+                       : L"密钥和请求头值由 Windows 凭据管理器保存。";
+    text(L"KeyPrivacy", hint);
 }
 void updateProviderFields()
 {
@@ -155,23 +208,12 @@ void updateProviderFields()
                 .PlaceholderText(rootUrl.empty() ? (english ? L"Automatic" : L"留空自动推导")
                                                  : rootUrl + suffix);
         }
-    control<C::PasswordBox>(L"Secret").PlaceholderText(
-        pick(L"AuthMode") == 4 ? (english ? L"No key required" : L"无需密钥")
-                               : (english ? L"Paste the provider API key" : L"粘贴服务商的 API Key"));
     show(L"AdvancedPanel", advanced);
     control<C::PasswordBox>(L"Secret").IsEnabled(!channelSaving && pick(L"AuthMode") != 4);
     button(L"PasteKey").IsEnabled(pick(L"AuthMode") != 4);
     if (pick(L"AuthMode") == 4)
         control<C::PasswordBox>(L"Secret").Password(L"");
-    text(L"KeyPrivacy",
-         pick(L"AuthMode") == 4
-             ? (english ? L"No API key is sent." : L"当前接口不发送 API Key。")
-             : (cp && !advanced
-                    ? (english ? L"Listing models is optional. Keys are stored in Windows Credential Manager."
-                               : L"可直接填写模型，无需查询列表。密钥由 Windows 凭据管理器保存。")
-                    : (english ? L"Keys and header values stay in Windows Credential Manager. Re-enter when "
-                                 L"editing."
-                               : L"密钥和请求头值由 Windows 凭据管理器保存，编辑时请重新填写。")));
+    updateKeyHint();
     control<C::FontIcon>(L"ExpandGlyph").Glyph(advanced ? L"\xE70D" : L"\xE76C");
 }
 void loadOptions()
@@ -205,7 +247,7 @@ void loadOptions()
     invalidateInspection();
     updateProviderFields();
 }
-JsonObject readOptions()
+JsonObject readOptions(bool validate = true)
 {
     JsonObject result;
     for (auto &opt : providerOptions)
@@ -216,10 +258,10 @@ JsonObject readOptions()
     {
         auto row = child.as<C::Grid>().Children();
         wstring name(row.GetAt(0).as<C::TextBox>().Text());
-        if (name.empty() || name.find(L',') != name.npos ||
-            row.GetAt(1).as<C::PasswordBox>().Password().empty())
+        if (name.empty() || name.find(L',') != name.npos)
         {
-            channelIssue(L"INVALID_HEADER");
+            if (validate)
+                channelIssue(L"INVALID_HEADER");
             return nullptr;
         }
         if (!names.empty())
@@ -229,21 +271,217 @@ JsonObject readOptions()
     field(result, L"headerNames", names);
     return result;
 }
-wstring providerSecret()
+bool matchesModelProtocol(int kind)
 {
-    auto password = control<C::PasswordBox>(L"Secret").Password();
-    wstring key = pick(L"AuthMode") == 4 ? L"" : wstring(password);
-    if (pick(L"AuthMode") != 4 && key.find_first_not_of(L" \t\r\n") == wstring::npos)
-        return {};
+    return !kind || kind == (pick(L"ChannelProtocol") ? 3 : 1);
+}
+bool savedRoute(JsonObject const &options)
+{
+    return editingProvider && options && editingId == get(editingProvider, L"id") &&
+           trimmed(L"Endpoint") == get(editingProvider, L"base") &&
+           protocolName() == get(editingProvider, L"protocol") && sameOptions(options);
+}
+bool blankCredentials()
+{
+    if (!control<C::PasswordBox>(L"Secret").Password().empty())
+        return false;
+    for (auto child : stack(L"HeaderRows").Children())
+        if (!child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().Password().empty())
+            return false;
+    return true;
+}
+// Keep stored secrets out of XAML. A blank form can reuse the original bundle
+// only for the exact saved route, authentication mode and header layout.
+std::shared_ptr<CredentialStore::SessionKey> providerSecret(JsonObject const &options, bool &reuse)
+{
+    auto result = std::make_shared<CredentialStore::SessionKey>();
+    reuse = savedRoute(options) && blankCredentials();
+    if (reuse && (pick(L"AuthMode") != 4 || !get(options, L"headerNames").empty()))
+    {
+        result->value = CredentialStore::read(CredentialStore::target(editingProvider), !isolatedProfile);
+        if (!result->value.empty())
+            return result;
+        savedKey = CredentialStore::State::Missing;
+        updateProviderFields();
+    }
     auto rows = stack(L"HeaderRows").Children();
-    if (!rows.Size())
-        return key;
-    JsonArray parts;
-    parts.Append(JsonValue::CreateStringValue(key));
     for (auto child : rows)
-        parts.Append(JsonValue::CreateStringValue(
-            child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().Password()));
-    return wstring(parts.Stringify());
+        if (child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().Password().empty())
+        {
+            channelIssue(L"INVALID_HEADER");
+            return nullptr;
+        }
+    if (pick(L"AuthMode") != 4)
+    {
+        result->value = control<C::PasswordBox>(L"Secret").Password();
+        if (result->value.find_first_not_of(L" \t\r\n") == wstring::npos)
+        {
+            channelIssue(L"key", L"Secret");
+            return nullptr;
+        }
+    }
+    if (rows.Size())
+    {
+        JsonArray parts;
+        parts.Append(JsonValue::CreateStringValue(result->value));
+        for (auto child : rows)
+            parts.Append(JsonValue::CreateStringValue(
+                child.as<C::Grid>().Children().GetAt(1).as<C::PasswordBox>().Password()));
+        result->clear();
+        result->value = parts.Stringify();
+    }
+    return result;
+}
+wstring inspectionError(wstring const &code, bool noKey)
+{
+    if (code == L"INVALID_KEY" && noKey)
+        return english ? L"Provider reached. This endpoint requires authentication."
+                       : L"已连接到服务商，此接口需要身份验证。";
+    static const std::map<wstring, std::pair<wstring, wstring>> reasons{
+        {L"INVALID_KEY", {L"认证失败（401），请核对密钥和认证方式", L"Authentication failed (401). Check the key and auth method."}},
+        {L"FORBIDDEN", {L"此接口拒绝访问（403）", L"Access denied for this endpoint (403)"}},
+        {L"INSUFFICIENT_FUNDS", {L"余额不足", L"Insufficient balance"}},
+        {L"RATE_LIMIT", {L"请求过于频繁或配额已用尽", L"Rate or quota limit"}},
+        {L"TIMEOUT", {L"连接服务商超时，请检查网络和系统代理", L"Provider timed out. Check your network and system proxy."}},
+        {L"LOCAL_SERVICE", {L"本地服务未响应，请重启 Outman", L"Local service did not respond. Restart Outman."}},
+        {L"NETWORK", {L"连接失败，请核对网络和地址", L"Check network and URL"}},
+        {L"UNSUPPORTED", {L"未提供该接口", L"Endpoint unavailable"}},
+        {L"INVALID_REPLY", {L"无法识别返回格式", L"Unexpected response format"}},
+        {L"CROSS_ORIGIN", {L"接口与服务地址必须同源", L"Endpoints must share one origin"}},
+        {L"QUOTA_URL", {L"请填写套餐接口地址", L"Enter a quota URL"}},
+        {L"INVALID_ENDPOINT", {L"请核对接口地址", L"Check endpoint URLs"}},
+        {L"INVALID_HEADER", {L"请核对请求头名称和值", L"Check extra headers"}}};
+    auto it = reasons.find(code);
+    if (it == reasons.end())
+        return english ? L"Provider request failed" : L"服务商请求失败";
+    return english ? it->second.second : it->second.first;
+}
+bool refreshingModels = false;
+std::set<wstring> attemptedLists;
+wstring modelListId(JsonObject const &provider)
+{
+    return get(provider, L"id") + L"/" + std::to_wstring((int)provider.GetNamedNumber(L"version"));
+}
+JsonObject syncModels(std::shared_ptr<ServiceHost> const &api, JsonObject const &provider, JsonObject const &result)
+{
+    if (!provider || !result || !result.HasKey(L"models") || !result.GetNamedArray(L"models").Size() ||
+        !get(result, L"modelError").empty())
+        return nullptr;
+    try
+    {
+        JsonObject body;
+        version(body, provider.GetNamedNumber(L"version"));
+        body.SetNamedValue(L"models", result.GetNamedArray(L"models"));
+        return api->call(L"providers/" + get(provider, L"id"), body).GetNamedObject(L"provider");
+    }
+    catch (hresult_error const &) { return nullptr; }
+}
+void applyModelList(JsonObject const &updated)
+{
+    if (!updated)
+        return;
+    auto id = modelListId(updated);
+    for (uint32_t i = 0; i < channels.Size(); ++i)
+    {
+        if (modelListId(channels.GetAt(i).GetObject()) != id)
+            continue;
+        channels.SetAt(i, updated);
+        if (editingProvider && modelListId(editingProvider) == id)
+            editingProvider = updated;
+        if (pick(L"Channel") == int(i + 1))
+        {
+            text(L"ModelFeedback", L"");
+            show(L"ModelFeedback", false);
+            auto box = control<C::ComboBox>(L"ComposerModel");
+            auto previous = box.Text();
+            if (box.IsDropDownOpen())
+            {
+                // Avoid closing the open popup while the first lookup completes.
+                std::set<wstring> seen;
+                for (auto item : box.Items())
+                    seen.insert(wstring(unbox_value<hstring>(item)));
+                for (auto model : updated.GetNamedArray(L"models"))
+                    if (seen.insert(wstring(model.GetString())).second)
+                        box.Items().Append(box_value(model.GetString()));
+            }
+            else
+            {
+                loadModels(i + 1);
+                restoreModel(previous);
+            }
+        }
+        drawSavedChannels();
+        return;
+    }
+}
+void modelFeedback(wstring const &message)
+{
+    text(L"ModelFeedback", message);
+    fitComposer();
+}
+void refreshModelList(bool automatic)
+{
+    int index = pick(L"Channel");
+    if (!ready || demo || selected || refreshingModels || channelSaving || channelEditing ||
+        index <= 0 || index > (int)channels.Size())
+        return;
+    auto provider = channels.GetAt(index - 1).GetObject();
+    auto id = modelListId(provider);
+    if (automatic && (attemptedLists.contains(id) ||
+        (provider.HasKey(L"models") && provider.GetNamedArray(L"models").Size())))
+        return;
+    attemptedLists.insert(id);
+    JsonObject profile, frame;
+    auto options = provider.HasKey(L"options") ? JsonObject::Parse(provider.GetNamedObject(L"options").Stringify())
+                                              : JsonObject();
+    // Model discovery never opts the user into additional usage or balance calls.
+    field(options, L"balance", L"off");
+    field(options, L"quota", L"off");
+    bool noKey = get(options, L"auth") == L"none";
+    if (!noKey || !get(options, L"headerNames").empty())
+    {
+        CredentialStore::SessionKey secret;
+        secret.value = CredentialStore::read(CredentialStore::target(provider), !isolatedProfile);
+        if (secret.value.empty())
+            return modelFeedback(english ? L"Add credentials in Settings → Providers."
+                                         : L"未找到凭据，请在设置 → 模型服务商中编辑该渠道。");
+        field(frame, L"key", secret.value);
+    }
+    else
+        field(frame, L"key", L"");
+    field(profile, L"base", get(provider, L"base"));
+    field(profile, L"protocol", get(provider, L"protocol"));
+    field(profile, L"kind", get(provider, L"protocol"));
+    profile.SetNamedValue(L"options", options);
+    frame.SetNamedValue(L"inspect", profile);
+    refreshingModels = true;
+    modelFeedback(english ? L"Loading models…" : L"正在获取模型列表…");
+    auto api = service;
+    auto generation = connectionGeneration;
+    auto q = queue;
+    std::thread([=, this] {
+        init_apartment();
+        auto result = api->inspect(frame);
+        auto updated = syncModels(api, provider, result);
+        q.TryEnqueue([=, this] {
+            if (api != service || generation != connectionGeneration)
+                return;
+            refreshingModels = false;
+            fitComposer();
+            applyModelList(updated);
+            if (pick(L"Channel") != index || index > (int)channels.Size() ||
+                modelListId(channels.GetAt(index - 1).GetObject()) != id)
+                return;
+            if (updated)
+                return modelFeedback((english ? L"Models updated · "s : L"已更新模型 · "s) +
+                                     std::to_wstring(updated.GetNamedArray(L"models").Size()));
+            auto error = result ? get(result, L"modelError") : L"LOCAL_SERVICE"s;
+            modelFeedback(!error.empty() ? inspectionError(error, noKey)
+                : result.GetNamedArray(L"models", JsonArray()).Size()
+                    ? (english ? L"Could not save the model list. Refresh to retry." : L"模型列表保存失败，请重新刷新。")
+                    : (english ? L"No models returned. Enter an ID manually." : L"未返回模型，可手动输入模型 ID。"));
+        });
+    }).detach();
 }
 void inspectProvider()
 {
@@ -253,9 +491,10 @@ void inspectProvider()
     auto config = readOptions();
     if (!config)
         return;
-    auto secret = providerSecret();
-    if (secret.empty() && pick(L"AuthMode") != 4)
-        return channelIssue(L"key", L"Secret");
+    bool reuse = false;
+    auto secret = providerSecret(config, reuse);
+    if (!secret)
+        return;
     if (trimmed(L"Endpoint").empty())
         return channelIssue(L"INVALID_ENDPOINT", L"Endpoint");
     static const wchar_t *kinds[] = {L"", L"anthropic", L"chat", L"responses", L"gemini"};
@@ -266,66 +505,63 @@ void inspectProvider()
     field(profile, L"kind", k ? kinds[k] : protocolName());
     profile.SetNamedValue(L"options", config);
     frame.SetNamedValue(L"inspect", profile);
-    field(frame, L"key", secret);
-    SecureZeroMemory(secret.data(), secret.size() * sizeof(wchar_t));
+    field(frame, L"key", secret->value);
     invalidateInspection();
     checkingProvider = true;
+    button(L"AddChannel").IsEnabled(false);
     button(L"CheckProvider").IsEnabled(false);
     text(L"InspectResult", english ? L"Reading provider metadata…" : L"正在读取模型和用量信息…");
     show(L"InspectResult", true);
     control<C::TextBlock>(L"InspectResult").StartBringIntoView();
     auto rev = inspectionRevision;
+    bool matching = matchesModelProtocol(k);
+    JsonObject destination = reuse && matching ? editingProvider : nullptr;
     auto api = service;
     auto q = queue;
     std::thread([=, this] {
         init_apartment();
         auto result = api->inspect(frame);
+        auto updated = syncModels(api, destination, result);
         q.TryEnqueue([=, this] {
-            if (api != service || rev != inspectionRevision || !channelEditing)
+            if (api != service || !ready)
+                return;
+            applyModelList(updated);
+            if (rev != inspectionRevision || !channelEditing)
                 return;
             checkingProvider = false;
+            button(L"AddChannel").IsEnabled(ready && !channelSaving && protocolConfirmed());
             button(L"CheckProvider").IsEnabled(ready && !channelSaving);
-            auto reason = [this](wstring code) -> wstring {
-                if (code == L"INVALID_KEY" && pick(L"AuthMode") == 4)
-                    return english ? L"Provider reached. This endpoint requires authentication."
-                                   : L"已连接到服务商，此接口需要身份验证。";
-                static const std::map<wstring, std::pair<wstring, wstring>> reasons{
-                    {L"INVALID_KEY", {L"认证失败（401），请核对密钥和认证方式", L"Authentication failed (401). Check the key and auth method."}},
-                    {L"FORBIDDEN", {L"此接口拒绝访问（403）", L"Access denied for this endpoint (403)"}},
-                    {L"INSUFFICIENT_FUNDS", {L"余额不足", L"Insufficient balance"}},
-                    {L"RATE_LIMIT", {L"请求过于频繁或配额已用尽", L"Rate or quota limit"}},
-                    {L"TIMEOUT", {L"连接服务商超时，请检查网络和系统代理", L"Provider timed out. Check your network and system proxy."}},
-                    {L"LOCAL_SERVICE", {L"本地服务未响应，请重启 Outman", L"Local service did not respond. Restart Outman."}},
-                    {L"NETWORK", {L"连接失败，请核对网络和地址", L"Check network and URL"}},
-                    {L"UNSUPPORTED", {L"未提供该接口", L"Endpoint unavailable"}},
-                    {L"INVALID_REPLY", {L"无法识别返回格式", L"Unexpected response format"}},
-                    {L"CROSS_ORIGIN", {L"接口与服务地址必须同源", L"Endpoints must share one origin"}},
-                    {L"QUOTA_URL", {L"请填写套餐接口地址", L"Enter a quota URL"}},
-                    {L"INVALID_ENDPOINT", {L"请核对接口地址", L"Check endpoint URLs"}},
-                    {L"INVALID_HEADER", {L"请核对请求头名称和值", L"Check extra headers"}}};
-                auto it = reasons.find(code);
-                if (it == reasons.end())
-                    return english ? L"Provider request failed" : L"服务商请求失败";
-                return english ? it->second.second : it->second.first;
-            };
+            auto reason = [this](wstring const &code) { return inspectionError(code, pick(L"AuthMode") == 4); };
             auto models = control<C::ComboBox>(L"DetectedModels");
-            if (result)
+            if (result && result.HasKey(L"models") && result.GetNamedArray(L"models").Size())
+                models.Items().Clear();
+            if (result && result.HasKey(L"models"))
                 for (auto v : result.GetNamedArray(L"models"))
                     models.Items().Append(box_value(v.GetString()));
-            auto count = models.Items().Size();
-            models.IsEnabled(count > 0);
+            auto count = result ? result.GetNamedArray(L"models", JsonArray()).Size() : 0;
+            models.IsEnabled(models.Items().Size() > 0);
             auto err = result ? get(result, L"modelError") : L"LOCAL_SERVICE"s;
             wstring summary;
             if (err == L"FORBIDDEN" || err == L"UNSUPPORTED" || (err.empty() && !count))
             {
                 summary = err == L"FORBIDDEN" ? (english ? L"Model list request denied (403)." : L"模型列表请求被拒绝（403）。")
                                               : (english ? L"No model list available." : L"未获取到模型列表。");
-                summary += english ? L" Chat access is untested. Enter a model to save."
-                                   : L"尚未验证对话权限，填写模型名称后仍可保存。";
-                models.PlaceholderText(english ? L"Enter a model name" : L"请直接填写模型名称");
+                summary += english ? L" You can still save this provider."
+                                   : L"尚未验证对话权限，仍可保存渠道。";
+                if (!models.Items().Size())
+                    models.PlaceholderText(english ? L"Enter a model name" : L"请直接填写模型名称");
             }
             else if (err.empty())
+            {
                 summary = (english ? L"Models returned · "s : L"已获取模型 · "s) + std::to_wstring(count);
+                models.PlaceholderText((english ? L"Choose · "s : L"选择模型 · "s) + std::to_wstring(count));
+                if (updated)
+                    summary += english ? L" · Synced to new chats" : L" · 已同步至新会话";
+                else if (!matching)
+                    summary += english ? L" · Different protocol, preview only" : L" · 与渠道协议不同，仅供预览";
+                else
+                    summary += english ? L" · Save to use in new chats" : L" · 保存渠道后可在新会话选择";
+            }
             else
                 summary = (english ? L"Model list · "s : L"模型列表 · "s) + reason(err);
             if (result)
@@ -483,8 +719,11 @@ void connectProviderEditor()
     on(L"AddHeader", [this] {
         addHeaderRow();
         invalidateInspection();
+        updateKeyHint();
     });
     on(L"CheckProvider", [this] { inspectProvider(); });
+    on(L"RefreshModels", [this] { refreshModelList(false); });
+    control<C::ComboBox>(L"ComposerModel").DropDownOpened([this](auto &&, auto &&) { refreshModelList(true); });
     on(L"UseCodexModel", [this] {
         if (!channelEditing || channelSaving || !pick(L"ChannelProtocol") || !trimmed(L"Model").empty())
             return;
@@ -517,7 +756,7 @@ void connectProviderEditor()
     for (auto &opt : providerOptions)
     {
         if (opt.values.empty())
-            control<C::TextBox>(opt.controlId).TextChanged(changed);
+            control<C::TextBox>(opt.controlId).TextChanging(changed);
         else
             control<C::ComboBox>(opt.controlId).SelectionChanged(changed);
     }
@@ -526,7 +765,7 @@ void connectProviderEditor()
         clearHeaderSecrets();
         control<C::CheckBox>(L"ConfirmProtocol").IsChecked(false);
     });
-    control<C::TextBox>(L"Endpoint").TextChanged(changed);
+    control<C::TextBox>(L"Endpoint").TextChanging(changed);
     control<C::PasswordBox>(L"Secret").PasswordChanging([this](auto &&, auto &&) { invalidateInspection(); });
     control<C::ComboBox>(L"ChannelProtocol").SelectionChanged([this](auto &&, auto &&) {
         show(L"LocalModelHint", false);

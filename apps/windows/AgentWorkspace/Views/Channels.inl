@@ -3,7 +3,70 @@
 bool channelSaving = false, channelEditing = false, channelTemporary = false;
 wstring editingId, channelError, presetName;
 JsonObject editingProvider{nullptr};
+CredentialStore::State savedKey = CredentialStore::State::Missing;
+void checkStoredKey()
+{
+    savedKey = editingProvider ? CredentialStore::state(CredentialStore::target(editingProvider), !isolatedProfile)
+                               : CredentialStore::State::Missing;
+}
 
+void drawSavedChannels()
+{
+    auto rows = stack(L"SavedChannels").Children();
+    rows.Clear();
+    show(L"SavedChannels", !demo && channels.Size() > 0);
+    if (demo || !channels.Size())
+        return;
+    auto title = note(english ? L"Saved providers" : L"已添加的服务商", 15);
+    rows.Append(title);
+    for (auto item : channels)
+    {
+        auto p = item.GetObject();
+        auto id = get(p, L"id");
+        auto name = get(p, L"name");
+        auto count = p.HasKey(L"models") ? p.GetNamedArray(L"models").Size() : 0;
+        auto info = get(p, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
+        if (!get(p, L"model").empty())
+            info += L"  ·  " + get(p, L"model");
+        info += count ? L"  ·  " + std::to_wstring(count) + (english ? L" models" : L" 个模型")
+                      : (english ? L"  ·  No model list yet" : L"  ·  暂无模型列表");
+        C::Grid row;
+        row.ColumnSpacing(12);
+        row.ColumnDefinitions().Append(C::ColumnDefinition());
+        C::ColumnDefinition last;
+        last.Width({1, X::GridUnitType::Auto});
+        row.ColumnDefinitions().Append(last);
+        C::StackPanel labels;
+        labels.Spacing(3);
+        labels.Children().Append(note(name, 14));
+        labels.Children().Append(note(info, 12, true));
+        row.Children().Append(labels);
+        C::Button edit;
+        edit.Style(button(L"NewChannel").Style());
+        edit.Content(box_value(hstring(english ? L"Edit" : L"编辑")));
+        X::Automation::AutomationProperties::SetName(edit, (english ? L"Edit "s : L"编辑 "s) + name);
+        X::Automation::AutomationProperties::SetAutomationId(edit, L"EditSaved_" + id);
+        C::ToolTipService::SetToolTip(edit, box_value(hstring(get(p, L"base"))));
+        edit.Click([this, id](auto &&, auto &&) {
+            if (!ready || channelSaving || channelEditing)
+                return;
+            for (uint32_t i = 0; i < channels.Size(); ++i)
+                if (get(channels.GetAt(i).GetObject(), L"id") == id)
+                {
+                    channelForm(true, true, int(i + 1));
+                    return;
+                }
+        });
+        C::Grid::SetColumn(edit, 1);
+        row.Children().Append(edit);
+        C::Border card;
+        card.CornerRadius({10,10,10,10});
+        card.Padding({15,10,12,10});
+        card.Background(control<C::Border>(L"ChannelChoice").Background());
+        card.Child(row);
+        rows.Append(card);
+    }
+}
 void revealChannel()
 {
     if (!channelEditing || page != L"Options" || pref != L"Pref4")
@@ -30,11 +93,8 @@ void channelIssue(wstring code, hstring focus = {})
          {L"请填写 HTTPS 地址，不含账号、参数或片段。本机测试可用 http://127.0.0.1。",
           L"Use HTTPS without credentials, query or fragment. Local tests can use http://127.0.0.1."}},
         {L"interrupted",
-         {L"连接中断，已保留表单。重新连接后请再次输入密钥。",
-          L"Your draft is intact. Reconnect and re-enter the key."}},
-        {L"CHANNEL_IN_USE",
-         {L"已有任务使用该渠道。如需更改配置，请添加新渠道。",
-          L"Existing tasks use this channel. Add a new channel to change its settings."}},
+         {L"连接中断，已保留表单。未保存的密钥和请求头值已清空。",
+          L"Draft kept. Unsaved keys and header values were cleared."}},
         {L"STALE_VERSION",
          {L"该渠道已更改。请取消编辑并重新打开渠道。",
           L"This channel changed. Cancel and reopen the editor."}}};
@@ -59,7 +119,7 @@ void channelControls()
     combo.IsEnabled(ready);
     stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
     show(L"CatalogSection", !demo);
-    show(L"ChannelChoice", true);
+    show(L"ChannelChoice", channels.Size() > 0);
     show(L"NewChannel", !channelEditing);
     show(L"EditChannel", !channelEditing && combo.SelectedIndex() > 0);
     button(L"EditChannel").IsEnabled(ready);
@@ -72,7 +132,7 @@ void channelControls()
     text(L"EditorHeading", editingProvider ? (english ? L"Edit provider" : L"编辑服务商")
                                            : (english ? L"Add provider" : L"添加服务商"));
     updateProviderFields();
-    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && ready && protocolConfirmed());
+    button(L"AddChannel").IsEnabled(channelEditing && !channelSaving && !checkingProvider && ready && protocolConfirmed());
     text(L"ChannelTitle", editingProvider ? (english ? L"Edit channel" : L"编辑渠道")
                                           : (english ? L"Custom endpoint" : L"本机反代或自定义地址"));
     show(L"ConfirmProtocol", !presetName.empty());
@@ -107,12 +167,13 @@ void channelBusy(bool saving)
                                   : X::Automation::AutomationProperties::GetName(save)));
     channelControls();
 }
-void channelForm(bool open, bool edit = false)
+void channelForm(bool open, bool edit = false, int requested = 0)
 {
-    auto index = control<C::ComboBox>(L"Channel").SelectedIndex();
+    auto index = requested ? requested : control<C::ComboBox>(L"Channel").SelectedIndex();
     if (edit && (index <= 0 || index > (int)channels.Size()))
         return;
     editingProvider = edit ? channels.GetAt(index - 1).GetObject() : nullptr;
+    checkStoredKey();
     editingId = edit ? get(editingProvider, L"id") : open ? randomHex() : L""s;
     presetName.clear();
     show(L"ImportPanel", false);
@@ -141,16 +202,18 @@ void channelForm(bool open, bool edit = false)
     else
         button(L"NewChannel").Focus(X::FocusState::Programmatic);
 }
-void acceptChannel(JsonObject provider)
+void acceptChannel(JsonObject provider, std::shared_ptr<CredentialStore::SessionKey> const &secret, bool reuse)
 {
     auto previousTarget = editingProvider ? CredentialStore::target(editingProvider) : L""s;
     auto box = control<C::PasswordBox>(L"Secret");
     invalidateInspection();
     auto target = CredentialStore::target(provider);
-    auto secret = providerSecret();
-    channelTemporary = !secret.empty() && !CredentialStore::save(target, std::move(secret), !isolatedProfile);
-    if (!previousTarget.empty() && previousTarget != target)
-        CredentialStore::forgetSessionKey(previousTarget);
+    attemptedLists.erase(modelListId(provider));
+    if (reuse && previousTarget == target)
+        channelTemporary = savedKey == CredentialStore::State::Session;
+    else
+        channelTemporary = !secret->value.empty() && !CredentialStore::save(target, std::move(secret->value), !isolatedProfile);
+    // Earlier versions may still be used by existing tasks. Session keys expire at exit.
     box.Password(L"");
     uint32_t i = 0;
     while (i < channels.Size() && get(channels.GetAt(i).GetObject(), L"id") != editingId)
@@ -181,12 +244,12 @@ bool sameOptions(JsonObject options)
 }
 void saveChannel()
 {
-    if (!ready || demo || channelSaving || !channelEditing || !protocolConfirmed())
+    if (!ready || demo || checkingProvider || channelSaving || !channelEditing || !protocolConfirmed())
         return;
     auto name = trimmed(L"ChannelName"), model = trimmed(L"Model"), endpoint = trimmed(L"Endpoint");
     if (name.empty())
         return channelIssue(L"name", L"ChannelName");
-    if (!codexModel::valid(to_string(hstring(model))))
+    if (!model.empty() && !codexModel::valid(to_string(hstring(model))))
         return channelIssue(L"model", L"Model");
     if (endpoint.empty() || endpoint.find_first_of(L" \t\r\n?#\\") != endpoint.npos)
         return channelIssue(L"INVALID_ENDPOINT", L"Endpoint");
@@ -204,14 +267,18 @@ void saveChannel()
     auto options = readOptions();
     if (!options)
         return;
-    if (pick(L"AuthMode") != 4 && providerSecret().empty())
-        return channelIssue(L"key", L"Secret");
+    bool reuse = false;
+    auto secret = providerSecret(options, reuse);
+    if (!secret)
+        return;
     auto protocol = protocolName();
     JsonArray suggestions;
     auto kind = pick(L"InspectProtocol");
-    if (!kind || kind == (protocol == L"responses" ? 3 : 1))
+    if (matchesModelProtocol(kind))
         for (auto value : control<C::ComboBox>(L"DetectedModels").Items())
             suggestions.Append(JsonValue::CreateStringValue(unbox_value<hstring>(value)));
+    if (reuse && !suggestions.Size() && editingProvider.HasKey(L"models"))
+        suggestions = editingProvider.GetNamedArray(L"models");
     invalidateInspection();
 
     channelIssue(L"");
@@ -219,8 +286,9 @@ void saveChannel()
     bool unchanged = editingProvider && name == get(editingProvider, L"name") && model == get(editingProvider, L"model") &&
         endpoint == get(editingProvider, L"base") && get(editingProvider, L"protocol") == protocol &&
         sameOptions(options);
-    if (unchanged && !suggestions.Size())
-        return acceptChannel(editingProvider);
+    bool replaceList = suggestions.Size() || (unchanged && !reuse && editingProvider.HasKey(L"models"));
+    if (unchanged && !replaceList)
+        return acceptChannel(editingProvider, secret, reuse);
     channelBusy(true);
     auto api = service;
     auto generation = connectionGeneration;
@@ -235,7 +303,7 @@ void saveChannel()
         {
             JsonObject body;
             version(body, revision);
-            if (suggestions.Size())
+            if (replaceList)
                 body.SetNamedValue(L"models", suggestions);
             if (!unchanged)
             {
@@ -256,7 +324,7 @@ void saveChannel()
                 return;
             channelBusy(false);
             if (saved)
-                acceptChannel(saved);
+                acceptChannel(saved, secret, reuse);
             else
                 channelIssue(error.empty() ? L"failed" : error,
                              error == L"INVALID_ENDPOINT" ? L"Endpoint" : L"ChannelName");

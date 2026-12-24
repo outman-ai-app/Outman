@@ -205,13 +205,7 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
   const other = (await make({ model: "team/other:v2" })).task;
   assert.equal(other.model, "team/other:v2");
   assert.equal(other.providerVersion, task.providerVersion);
-  const conflict = await next.api(
-    path,
-    { ...draft, version: edited.version },
-    409,
-    "PUT",
-  );
-  assert.equal(conflict.code, "CHANNEL_IN_USE");
+  assert.equal((await make({ providerVersion: 1 }, 409)).code, "STALE_VERSION");
   assert.deepEqual((await next.api("providers")).providers, [edited]);
   await next.api(
     path,
@@ -225,11 +219,42 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
     200,
     "PUT",
   );
+  const cached = (await next.api("providers")).providers[0];
+  assert.deepEqual(cached.models, ["a", "b"]);
+  const updated = (
+    await next.api(
+      path,
+      {
+        ...draft,
+        name: "Updated",
+        base: "http://127.0.0.1:8222",
+        model: "",
+        version: edited.version,
+      },
+      200,
+      "PUT",
+    )
+  ).provider;
+  assert.equal(updated.version, 3);
+  assert.equal(updated.model, "");
+  assert.equal((await make({}, 400)).code, "INVALID_MODEL");
+  const fresh = (await make({ model: "choose-later" })).task;
+  assert.equal(fresh.providerVersion, 3);
+  assert.equal(
+    (await next.api("tasks/" + fresh.id + "/provider")).provider.base,
+    updated.base,
+  );
   await next.stop();
   const again = await start(t, dir, false);
-  assert.deepEqual((await again.api("providers")).providers, [
-    { ...edited, models: ["a", "b"] },
-  ]);
+  assert.deepEqual((await again.api("providers")).providers, [updated]);
+  assert.deepEqual(
+    (await again.api("tasks/" + task.id + "/provider")).provider,
+    edited,
+  );
+  assert.deepEqual(
+    (await again.api("tasks/" + other.id + "/provider")).provider,
+    edited,
+  );
   assert.equal(
     (await again.api("tasks/" + other.id)).task.model,
     "team/other:v2",

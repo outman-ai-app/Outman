@@ -9,6 +9,10 @@ const migrations = [
     new URL("./migrations/001_model_catalog.sql", import.meta.url),
     "utf8",
   ),
+  readFileSync(
+    new URL("./migrations/002_provider_versions.sql", import.meta.url),
+    "utf8",
+  ),
 ];
 export class Store {
   db: DatabaseSync;

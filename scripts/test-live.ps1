@@ -140,7 +140,11 @@ function Test-ProviderSetup {
   }
   Assert-ChannelSelection ComposerChannel 'Restricted'
   function Assert-Model($expected){
-   $value=(Get-Field ComposerModel).Current.Value
+   for($attempt=0;$attempt -lt 15;$attempt++){
+    $value=(Get-Field ComposerModel).Current.Value
+    if($value -eq $expected){return}
+    Start-Sleep -Milliseconds 100
+   }
    if($value -ne $expected){throw "Expected model '$expected', got '$value'"}
   }
   Assert-Model 'sample-default'
@@ -226,6 +230,56 @@ function Test-ProviderSetup {
   Press-Control CheckProvider
   Wait-Evidence '请求头缺少名称'
   Press-Control CloseChannel
+  Press-Control ImportProvider
+  (Get-Field ImportLink).SetValue("outman://provider?baseURL=$([uri]::EscapeDataString("$base/available/v1"))&name=Available&protocol=responses")
+  Press-Control ApplyImport
+  $script:discoveryKey='sample-'+[guid]::NewGuid().ToString('N')
+  (Get-Field Secret).SetValue($discoveryKey)
+  if((Get-Field Model).Current.Value){throw 'Unexpected model on imported channel'}
+  Press-Control AddChannel
+  $null=Wait-Control EditChannel
+  Press-Control Done
+  Assert-ChannelSelection ComposerChannel 'Available'
+  Assert-Model ''
+  $selector=(Wait-Control ComposerModel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $selector.Expand()
+  Wait-Evidence '已更新模型 · 19'
+  if($selector.Current.ExpandCollapseState -ne 'Collapsed'){$selector.Collapse()}
+  Select-ProviderOption ComposerModel 'test-model-2'
+  Assert-Model 'test-model-2'
+  Press-Control RefreshModels
+  Start-Sleep -Milliseconds 300
+  $null=Wait-Control RefreshModels
+  Wait-Evidence '已更新模型 · 19'
+  Assert-Model 'test-model-2'
+  if($Screenshots){
+   $selector.Expand()
+   Save-LayoutShot synced-models (Wait-Control 'test-model-1' -ByName)
+   $selector.Collapse()
+  }
+  Press-Control Options; Press-Control Pref4
+  Wait-Evidence '19 个模型'
+  if($Screenshots){Save-LayoutShot saved-providers}
+  (Wait-Control '编辑 Available' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Wait-Evidence '凭据仅本次运行有效'
+  if(!(Wait-Control DetectedModels).Current.IsEnabled){throw 'Saved model list was lost'}
+  Press-Control CheckProvider
+  Wait-Evidence '19 · 已同步至新会话'
+  if($Screenshots){Save-LayoutShot saved-credential}
+  (Get-Field ChannelName).SetValue('Updated')
+  Select-ProviderOption DetectedModels 'test-model-3'
+  Press-Control AddChannel
+  $null=Wait-Control EditChannel
+  (Wait-Control '编辑 Updated' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  if((Get-Field Model).Current.Value -ne 'test-model-3'){throw 'Edit was lost'}
+  Wait-Evidence '凭据仅本次运行有效'
+  Press-Control CheckProvider
+  Wait-Evidence '19 · 已同步至新会话'
+  (Get-Field Endpoint).SetValue("$base/restricted/v1")
+  Press-Control CheckProvider
+  Wait-Evidence '请填写 API 密钥'
+  Press-Control CloseChannel
+  Write-Output 'T08 save without query/default, first model lookup, reuse credentials, edit saved route, block reuse for changed URL'
   Write-Output 'T08 searchable providers, safe link import, keyless loopback, usage, quota, model selection and saved options'
  }finally{if(!$fixture.HasExited){$fixture.Kill();$null=$fixture.WaitForExit(3000)}}
 }
@@ -244,6 +298,7 @@ function Test-ChannelEditor {
  }
  Press-Control Pref4
  $null=Wait-Control 'CodeProxy · https://codeproxy.dev/v1' -ByName
+ $null=Wait-Control 'Outman 官方渠道' -ByName
  if((Find-Control CLI) -or (Find-Control CodexLogin)){throw 'Agent controls on Providers page'}
  if((Wait-Control Provider_codeproxy).Current.HelpText -notmatch '统一接入 GPT 和 Claude 模型.*支持按量付费'){throw 'Missing provider summary or advantage'}
  if($Screenshots){
@@ -303,14 +358,16 @@ function Test-ChannelEditor {
  (Wait-Control ConfirmProtocol).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
  $null=Wait-Control AddChannel
  Press-Control CancelChannel
- $cards=foreach($group in 'partner','common','coding'){
+ $cards=foreach($group in 'official','partner','common','coding'){
   foreach($n in 1..3){
    @{id="$group-$n";name="$group $n";baseURL="https://example.invalid/$n";icon='AI';description='示例';badge='测试';category=$group;enabled=$true;sort=$n;version=1}
   }
  }
  $cards|ConvertTo-Json|Set-Content -Encoding utf8NoBOM "$dir/providers.v1.json"
  Press-Control ReloadProviders
- foreach($key in 'partner-1','common-1','coding-1'){$null=Wait-Control "Provider_$key"}
+ foreach($key in 'official-1','partner-1','common-1','coding-1'){$null=Wait-Control "Provider_$key"}
+ $null=Wait-Control 'Outman 官方渠道' -ByName
+ $null=Wait-Control '合作伙伴' -ByName
  if((Wait-Control Provider_partner-1).Current.HelpText -notmatch '示例.*测试'){throw 'Missing backend description or badge'}
  if($Screenshots){Save-LayoutShot provider-groups}
  if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
@@ -327,6 +384,7 @@ function Test-ChannelEditor {
  if($left.IntersectsWith($right)){throw 'Channel fields overlap'}
  Press-Control AddChannel; Wait-Evidence '请填写渠道名称'
  (Get-Field ChannelName).SetValue('本地开发')
+ (Get-Field Model).SetValue('bad model')
  Press-Control AddChannel; Wait-Evidence '请填写有效的模型 ID'
  (Get-Field Model).SetValue('example-model')
  (Get-Field Endpoint).SetValue('http://example.com')
@@ -346,12 +404,11 @@ function Test-ChannelEditor {
  (Get-Field Model).SetValue('edited-model')
  (Get-Field Secret).SetValue($marker)
  Stop-TestService
- Wait-Evidence '重新连接后请再次输入密钥'
+ Wait-Evidence '未保存的密钥和请求头值已清空'
  if((Find-Control AddChannel).Current.IsEnabled){throw 'Can save offline'}
  Press-Control Reconnect; $null=Wait-Control AddChannel
  if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel draft lost on reconnect'}
- Press-Control AddChannel; Wait-Evidence '请填写 API 密钥'
- (Get-Field Secret).SetValue($marker)
+ Wait-Evidence '凭据仅本次运行有效'
  Press-Control AddChannel;Wait-Evidence '密钥仅在本次运行中可用'
  Press-Control EditChannel
  if((Get-Field Model).Current.Value -ne 'edited-model'){throw 'Channel edit did not stick'}
@@ -369,6 +426,10 @@ function Test-ChannelEditor {
   $null=Wait-Control CodexAuthStatus
  }
  Press-Control Pref4
+ (Wait-Control '编辑 Updated' -ByName).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ Wait-Evidence '未找到已保存的凭据'
+ $null=Wait-Control DetectedModels
+ Press-Control CloseChannel
  $selector=(Wait-Control Channel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
  $selector.Expand()
  $entry=Wait-Control '本地开发 · edited-model' -ByName
@@ -391,6 +452,7 @@ function Test-ChannelEditor {
  if(!(Test-Path -LiteralPath "$dir/workspace.sqlite" -PathType Leaf)){throw 'Channel database missing'}
  foreach($file in Get-ChildItem -LiteralPath $dir -File){
   $bytes=[IO.File]::ReadAllBytes($file.FullName)
+  if([Text.Encoding]::UTF8.GetString($bytes).Contains($discoveryKey) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($discoveryKey)){throw 'Discovery key was persisted'}
   if([Text.Encoding]::UTF8.GetString($bytes).Contains($privateValue) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($privateValue)){throw 'Private header value was persisted'}
   if([Text.Encoding]::UTF8.GetString($bytes).Contains($marker) -or [Text.Encoding]::Unicode.GetString($bytes).Contains($marker)){
    throw "Sample key in $($file.Name)"

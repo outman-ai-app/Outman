@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { endpoint } from "../../adapters/src/claude.ts";
 import type { Store } from "./index.ts";
 
-const groups = ["partner", "common", "coding"];
+const groups = ["official", "partner", "common", "coding"];
 const fields = [
   "id",
   "name",
@@ -68,7 +68,18 @@ export function provider(raw: unknown) {
 export type ProviderCard = ReturnType<typeof provider>;
 export function publicCards(rows: unknown) {
   if (!Array.isArray(rows) || rows.length > 500) throw Error("INVALID_CATALOG");
-  const cards = rows.map(provider);
+  // Older desktop snapshots contain the original unedited CodeProxy seed.
+  // Do not override any subsequent category choice made by an administrator.
+  const cards = rows
+    .map(provider)
+    .map((card) =>
+      card.id === "codeproxy" &&
+      card.baseURL === "https://codeproxy.dev/v1" &&
+      card.category === "common" &&
+      card.version === 1
+        ? { ...card, category: "official" }
+        : card,
+    );
   if (new Set(cards.map((c) => c.id)).size !== cards.length)
     throw Error("INVALID_CATALOG");
   return cards
