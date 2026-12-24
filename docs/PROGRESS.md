@@ -5,7 +5,8 @@
 - 设置的模型与渠道页支持合作伙伴、常用、编程套餐三组响应式卡片。只显示已启用的非空分组。首次使用时 CodeProxy 位于常用，地址为 https://codeproxy.dev/v1。选择后先核对地址和协议，未进行模型调用。
 - [数据库说明](DATABASE.md) 记录后台维护、版本冲突和本机同步。建库、建表和初始数据分别见 database/000_create_database.sql、database/001_model_providers.sql。本机 Nitro 通过 GET /api/v1/catalog 提供只读目录。后台导出启用记录后可手动刷新，数据库配置不会分发。
 - 类型检查、生产服务构建、契约、原生测试、渠道交互、Release 打包和解压版完整 UI 审计通过。首次高并发服务端测试有 8 项超时，使用 node --test --test-concurrency=2 tests/*.server.test.mjs 复测 24/24 通过，未放宽断言。覆盖隔离 PostgreSQL 引擎执行、失败回滚、重复迁移、启停与排序、同步及重启。
-- 远端测试库暂未写入，服务器认证返回 28P01。下一步是核对连接后初始化 outman 并回读 CodeProxy。T01–T22 仍为 13 通过、7 部分通过、2 未验证。
+- 远端测试库已通过 SCRAM 认证。核对已有 outman 库的归属后，新建 public.outman_model_providers 表（10 列）并写入 CodeProxy。重新连接回读确认条目已启用，分类为 common，版本为 1。同步本机后，在隔离目录用生产 Nitro 的 GET /api/v1/catalog 验证了快照来源及唯一启用条目的名称、分类和地址。
+- 测试库端口不支持 TLS，本次按授权临时使用非加密连接，未修改默认加密配置。后续常规同步需启用 TLS 或使用安全隧道。未发起真实模型请求。T01–T22 仍为 13 通过、7 部分通过、2 未验证。
 
 ## 2026-12-23 · M1 本机多项目与 Git 基准
 
