@@ -129,7 +129,12 @@ function Test-ProviderSetup {
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Local Codex model not imported'}
   Press-Control AddChannel
   $null=Wait-Control EditChannel
+  $null=Wait-Control TestChat
+  if((Find-Control TestChat).Current.Name -notmatch '可能计费'){throw 'Chat test must warn about charges'}
+  if(Find-Control TestChatResult){throw 'Saving a provider must not send a chat request'}
+  if($Screenshots){Save-LayoutShot provider-chat-test}
   Press-Control EditChannel
+  if(Find-Control TestChat){throw 'Chat test exposed during edit'}
   if((Get-Field Model).Current.Value -ne 'sample-model'){throw 'Model lost after restricted list'}
   Press-Control CloseChannel
   Press-Control ImportProvider

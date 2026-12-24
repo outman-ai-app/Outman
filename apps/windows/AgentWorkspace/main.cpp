@@ -53,6 +53,7 @@ static wstring get(JsonObject const &o, hstring key)
     return wstring(o.GetNamedString(key, L""));
 }
 #include "Channel.h"
+#include "ResponseTest.h"
 #include "Transcript.h"
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <sstream>
@@ -1984,6 +1985,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             connectPane();
             control<C::ComboBox>(L"Channel").SelectionChanged([this](auto &&, auto &&) {
                 show(L"ChannelFeedback", false);
+                show(L"TestChatResult", false);
                 auto index = control<C::ComboBox>(L"Channel").SelectedIndex();
                 if (!demo && index>0 && index<=(int)channels.Size())
                 {

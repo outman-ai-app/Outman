@@ -1655,7 +1655,11 @@
                     <Button x:Name="EditChannel" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource QuietButton}" Visibility="Collapsed"/>
                   </Grid>
                 </Border>
-                <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+                  <StackPanel x:Name="TestChatPanel" Visibility="Collapsed" Spacing="6">
+                    <Button x:Name="TestChat" Style="{StaticResource PanelButton}"/>
+                    <TextBlock x:Name="TestChatResult" TextWrapping="Wrap" Foreground="{ThemeResource Sub}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+                  </StackPanel>
+                  <TextBlock x:Name="ChannelFeedback" TextWrapping="Wrap" Foreground="{ThemeResource Good}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
               </StackPanel>
             </Border>
             </StackPanel>

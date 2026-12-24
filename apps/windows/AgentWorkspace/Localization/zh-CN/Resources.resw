@@ -200,6 +200,7 @@
   <data name="CheckHeading" xml:space="preserve"><value>新任务的检查命令</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>密钥由 Windows 凭据管理器保存。编辑时请重新输入。</value></data>
   <data name="EditChannel" xml:space="preserve"><value>编辑</value></data>
+  <data name="TestChat" xml:space="preserve"><value>测试对话 · 可能计费</value></data>
   <data name="NewChannel" xml:space="preserve"><value>＋ 添加服务商</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>取消</value></data>
   <data name="ChannelName" xml:space="preserve"><value>渠道名称</value></data>

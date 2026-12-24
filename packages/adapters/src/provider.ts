@@ -278,6 +278,98 @@ export async function inspectProvider(
   };
 }
 
+// A single user-confirmed generation, independent of discovery and task runs.
+// Never return upstream text, raw errors or headers to the private control pipe.
+export async function testResponse(
+  p: Profile & { model: string },
+  secret: string,
+) {
+  const { url } = resolveRoute(p);
+  demand(p.protocol === "responses" && /^[\w./:@+-]{1,100}$/.test(p.model));
+  const headers = credentials(p, secret);
+  const signal = AbortSignal.timeout(45000);
+  const reply = (code: string) => ({ code });
+  let sent = false;
+  try {
+    const r = await fetch(url + "/responses", {
+      method: "POST",
+      redirect: "manual",
+      signal,
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: p.model,
+        store: false,
+        stream: true,
+        instructions: "Reply with exactly OK.",
+        input: [
+          {
+            role: "user",
+            content: [{ type: "input_text", text: "Reply with exactly OK." }],
+          },
+        ],
+      }),
+    });
+    sent = true;
+    if (!r.ok || !r.body) {
+      await r.body?.cancel();
+      return reply(status(r.status));
+    }
+    const decoder = new TextDecoder();
+    const stream = r.headers.get("content-type")?.includes("text/event-stream");
+    let size = 0,
+      buf = "",
+      delta = "",
+      done = "";
+    function complete(data: any) {
+      if (!data || data.error || (data.status && data.status !== "completed"))
+        return reply("INCOMPLETE");
+      const text =
+        data.output
+          ?.filter((v: any) => v.type === "message" && v.role === "assistant")
+          .flatMap((v: any) => v.content)
+          .filter((v: any) => v.type === "output_text")
+          .map((v: any) => v.text)
+          .join("") ||
+        data.output_text ||
+        done ||
+        delta;
+      return reply(text?.trim() === "OK" ? "OK" : "UNEXPECTED_REPLY");
+    }
+    function event(line: string) {
+      if (!line.startsWith("data:")) return;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") return;
+      const v = JSON.parse(data);
+      if (v.type === "response.output_text.delta") delta += v.delta;
+      if (v.type === "response.output_text.done") done += v.text;
+      if (v.type === "response.completed") return complete(v.response);
+      if (["error", "response.failed", "response.incomplete"].includes(v.type))
+        return reply("INCOMPLETE");
+    }
+    for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > 1024 * 1024) return reply("INVALID_REPLY");
+      buf += decoder.decode(chunk, { stream: true });
+      if (stream) {
+        const lines = buf.split("\n");
+        buf = lines.pop()!;
+        for (const line of lines) {
+          const result = event(line);
+          if (result) return result;
+        }
+      }
+    }
+    buf += decoder.decode();
+    return stream
+      ? (event(buf) ?? reply("INCOMPLETE"))
+      : complete(JSON.parse(buf));
+  } catch {
+    return reply(
+      signal.aborted ? "TIMEOUT" : sent ? "INVALID_REPLY" : "NETWORK",
+    );
+  }
+}
+
 // Keep provider secrets out of CLI subprocesses. Each run has one authenticated
 // loopback listener with a fixed upstream and a narrow set of request paths.
 export async function runGateway(
