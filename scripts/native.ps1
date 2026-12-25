@@ -1,8 +1,8 @@
-param([string]$Configuration='Debug',[switch]$Tests)
+param([string]$Configuration='Debug',[switch]$Tests,[ValidatePattern('^[A-Za-z0-9_-]+$')][string]$OutputName=$Configuration)
 $ErrorActionPreference='Stop'; $root=Split-Path $PSScriptRoot; Set-Location $root
 $tools="$root\.tools";$vc=(Get-Item "$tools\vs\Contents\VC\Tools\MSVC\14.*").FullName;$kit="$tools\microsoft.windows.sdk.cpp\c\Include\10.0.26100.0";$lib="$tools\microsoft.windows.sdk.cpp.x64\c";$app="$tools\microsoft.windowsappsdk"
 $env:INCLUDE="$tools\gen;$vc\include;$kit\ucrt;$kit\shared;$kit\um;$kit\winrt;$app\include";$env:LIB="$vc\lib\x64;$tools\store\Contents\VC\Tools\MSVC\14.44.35207\lib\x64;$lib\um\x64;$lib\ucrt\x64;$app\lib\win10-x64"
-$out="$root\apps\windows\x64\$Configuration";New-Item -ItemType Directory -Path $out -Force|Out-Null
+$out="$root\apps\windows\x64\$OutputName";New-Item -ItemType Directory -Path $out -Force|Out-Null
 $name=if($Tests){'NativeTests'}else{'AgentWorkspace'}
 $binary=if($Tests){$name}else{'outman'}
 $sub=if($Tests){'console'}else{'windows'}

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { temp } from "./fixtures/service.mjs";
+import { delta, empty, normalize } from "../packages/core/src/cost.ts";
 import {
   codex,
   binary,
@@ -172,12 +173,18 @@ test("T04 Codex stdio handshake, split UTF8, resume, decline, approve, usage, ca
     assert.equal(session, "thread-test");
   }
   const c = new AbortController();
+  const late = [],
+    output = [],
+    ledger = empty();
   let at;
   await assert.rejects(
     codex(
       { cwd, signal: c.signal, message: "test" },
       {
         ...hooks,
+        text: (value) => output.push(value),
+        usage: (key, raw) =>
+          late.push(delta(ledger, key, normalize(raw, true)).input),
         approve: () => {
           at = Date.now();
           c.abort();
@@ -190,6 +197,8 @@ test("T04 Codex stdio handshake, split UTF8, resume, decline, approve, usage, ca
     /INTERRUPTED/,
   );
   assert.ok(Date.now() - at >= 100);
+  assert.deepEqual(late, [100, 50, 0, 0]);
+  assert.deepEqual(output, ["你好"]);
 });
 test(
   "T04 installed Codex initialize only, no thread or model",

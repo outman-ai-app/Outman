@@ -41,7 +41,8 @@ public static class DemoLayout {
  public static bool Ctrl(IntPtr h,uint process,uint vk) {return Chord(h,process,vk,false);}
  public static bool ShiftEnter(IntPtr h,uint process) {return Chord(h,process,13,true);}
  public static bool ShiftTab(IntPtr h,uint process) {return Chord(h,process,9,true);}
- static bool Chord(IntPtr h,uint process,uint vk,bool shift) {
+ public static bool StopShortcut(IntPtr h,uint process) {return Chord(h,process,117,true,true);}
+ static bool Chord(IntPtr h,uint process,uint vk,bool shift,bool ctrlShift=false) {
   uint pid;
   uint thread=GetWindowThreadProcessId(h,out pid), caller=GetCurrentThreadId();
   if(thread==0 || pid!=process || !AttachThreadInput(caller,thread,true))return false;
@@ -52,7 +53,7 @@ public static class DemoLayout {
    if(!GetKeyboardState(original))return false;
    byte[] keys=(byte[])original.Clone();
    if(shift)keys[16]=keys[160]=128;
-   else keys[17]=keys[162]=128;
+   if(!shift||ctrlShift)keys[17]=keys[162]=128;
    if(!SetKeyboardState(keys))return false;
    try {
     int data=((int)MapVirtualKey(vk,0)<<16)|1;
@@ -116,7 +117,7 @@ function Assert-DemoFocus([string]$id){
  throw "Expected focus $id, actual $($focus.Current.AutomationId) $($focus.Current.Name) enabled $($item.Current.IsEnabled) at $($MyInvocation.ScriptLineNumber)"
 }
 function Press-DemoCtrl([int]$vk){
- if($vk -notin 13,66,75,78,83,188){throw 'Unexpected shortcut'}
+ if($vk -notin 13,66,67,75,78,83,188){throw 'Unexpected shortcut'}
  for($i=0;$i -lt 20;$i++){
   if($proc.HasExited){throw "Window exited before Ctrl+$vk"}
   if([DemoLayout]::Ctrl($proc.MainWindowHandle,$proc.Id,$vk)){break}

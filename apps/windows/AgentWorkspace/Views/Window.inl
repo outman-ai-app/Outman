@@ -25,6 +25,7 @@ void loadPreferences()
         preferredPane = std::min(workspaceLayout::maxPane, dimension(L"paneWidth", 0, workspaceLayout::minPane));
         restoreMaximized = json.GetNamedBoolean(L"maximized", false);
         english = json.GetNamedString(L"language", L"zh-CN") == L"en-US";
+        includeUsageLogs = !demo && json.GetNamedBoolean(L"usageLogs",false);
         wrapCode = json.GetNamedBoolean(L"wrapCode", true);
         pageMotion = json.GetNamedBoolean(L"pageMotion", true);
         nav = json.GetNamedBoolean(L"sidebar", true);
@@ -54,6 +55,7 @@ void savePreferences() noexcept
         }
         JsonObject json;
         json.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
+        json.SetNamedValue(L"usageLogs",JsonValue::CreateBooleanValue(includeUsageLogs));
         if (!demo && ready)
         {
             field(json, L"projectId", activeProjectId());

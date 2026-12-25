@@ -11,6 +11,7 @@
 #include "../AgentWorkspace/Diff.h"
 #include "../AgentWorkspace/Limits.h"
 #include "../AgentWorkspace/Schedule.h"
+#include "../AgentWorkspace/Usage.h"
 #include "../AgentWorkspace/WorkspaceLayout.h"
 static_assert(workspaceLayout::details(740, 640) == 320);
 static_assert(workspaceLayout::details(1200, 0) == 348);
@@ -35,6 +36,64 @@ static BOOL WINAPI captureInterrupt(DWORD code)
 }
 int main(int argc, char **argv)
 {
+    {
+        using namespace usageView;
+        Dashboard d(500,500,500,720);
+        d.add({500,11,0,L"m",{80,10,5,5},true,100,false});
+        d.add({500,11,3,L"m",{10,0,0,0},true,-1,false});
+        d.add({500,9,0,L"m",{},false,-1,false});
+        d.add({499,11,3,L"m",{12,0,0,0},true,1,false});
+        d.add({499,13,0,L"m",{15,0,0,0},true,1,false});
+        d.add({135,13,0,L"m",{25,0,0,0},true,1,false});
+        if (d.total.rows!=3 || d.total.tokens!=110 || d.total.missing!=1 || d.total.priced!=1 || d.total.cost!=100 ||
+            d.prior.tokens!=12 || d.history[13]!=15 || d.split[0]!=90 || d.bins()[11]!=110 || d.recent.tokens!=137) return 150;
+        Dashboard grouped(500,500,500,720);
+        grouped.add({500,11,0,L"m",{90,10,5,5},true,100,false,2,1});
+        grouped.add({500,9,0,L"m",{},false,-1,false,1,0});
+        if (grouped.total.rows!=d.total.rows || grouped.total.tokens!=d.total.tokens ||
+            grouped.total.missing!=d.total.missing || grouped.total.priced!=d.total.priced ||
+            grouped.total.cost!=d.total.cost || grouped.trend.back().rows!=3 || grouped.groups[L"m"].rows!=2) return 153;
+        Activity a(d.activity,3);
+        if (a.days!=2 || a.longest!=2 || a.streak!=2 || a.total!=137 || compact(210000000,false)!=L"2.1亿")return 151;
+        Dashboard range(500,411,500,720);
+        for(int i=410;i<=500;i++)range.add({i,0,0,L"m",{1,0,0,0},true,-1,false});
+        for(auto n:range.bins())if(n!=3)return 152;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--interactive-probe")
+    {
+        if (!fs::exists("billing.mjs") || fs::exists("copy.scope")) return 30;
+        if (GetEnvironmentVariableW(L"AW_TEST_SECRET", nullptr, 0)) return 36;
+        auto block = GetEnvironmentStringsW();
+        if (!block) return 37;
+        bool leaked = false;
+        for (auto p = block; *p; p += wcslen(p) + 1)
+            if (auto value = wcschr(p, L'='); value &&
+                wcsspn(value + 1, L"0123456789abcdefABCDEF") >= 64) leaked = true;
+        FreeEnvironmentStringsW(block);
+        if (leaked) return 38;
+        interrupted = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!SetConsoleCtrlHandler(captureInterrupt, TRUE)) return 31;
+        auto reportSize = [] {
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            if (!GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) return false;
+            std::cout << "PTY=" << info.srWindow.Right - info.srWindow.Left + 1 << "x"
+                      << info.srWindow.Bottom - info.srWindow.Top + 1 << std::endl;
+            return true;
+        };
+        if (!reportSize()) return 32;
+        for (int i = 0; i < 2; ++i)
+        {
+            wchar_t line[128]{};
+            DWORD n = 0;
+            if (!ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), line, 127, &n, nullptr)) return 33;
+            std::cout << "收到=" << to_string(std::wstring_view(line,n)) << std::flush;
+            if (!reportSize()) return 34;
+        }
+        if (WaitForSingleObject(interrupted, 20000) != WAIT_OBJECT_0) return 35;
+        std::cout << "INT_CONFIRMED" << std::endl;
+        CloseHandle(interrupted);
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--probe")
     {
         CONSOLE_SCREEN_BUFFER_INFO info{};
@@ -214,10 +273,24 @@ int main(int argc, char **argv)
                                 [&] { return output.find(text) != std::string::npos; });
     };
     SetEnvironmentVariableW(L"AW_TEST_SECRET", L"test-only");
+    terminalText::Decoder decoder;
+    terminalText::Log ansiLog;
+    for (auto bytes : {"a\x1b[3", "1m\xe4\xb8", "\xad\x1b[48;5;200mB", "\x1b[0mC\x1b]52;c;secret",
+                       "\x1b\\\x1b]8;;https://invalid.test\aD\x1b[2J", "\x1b[38;2;5;6;7mE"})
+        ansiLog.append(decoder.read(bytes));
+    if (ansiLog.text != L"a中BCDE" || ansiLog.ranges.size() != 3 || ansiLog.ranges[0].start != 1 ||
+        ansiLog.ranges[0].end != 2 || ansiLog.ranges[0].style.foreground != 1 || ansiLog.ranges[1].style.background != 200 ||
+        terminalText::rgb(ansiLog.ranges[2].style.foreground, false) != 0x050607) return 62;
+    ansiLog.append(decoder.read(std::string(63999, 'x')));
+    if (!ansiLog.clipped || ansiLog.text.size() != 64000 || ansiLog.ranges.size() != 1 ||
+        ansiLog.ranges.front().start != 0 || ansiLog.ranges.front().end != 64000) return 63;
+    if (terminalText::validInput(L"echo \x1b[2J") || terminalText::validInput(L"a\3") ||
+        !terminalText::validInput(L"测试\r\nok") || terminalText::lines(L"a\r\nb\nc") != L"a\rb\rc") return 64;
+    std::cout << "Terminal ANSI ranges, split UTF-8, controls, tail and multi-line input OK\n";
     Terminal term;
     term.start(fs::temp_directory_path().wstring(), [&](auto value) {
         std::lock_guard guard(mutex);
-        output += value;
+        output += to_string(hstring(value.text));
         changed.notify_all();
     });
     term.send("chcp 65001 >nul\recho READY_OK\r");
@@ -233,5 +306,13 @@ int main(int argc, char **argv)
     term.send("\x03");
     if (!seen("CTRL_RECEIVED"))
         return 5;
+    Terminal ps;
+    ps.start(fs::temp_directory_path().wstring(), [&](terminalText::Log chunk) {
+        std::lock_guard guard(mutex);
+        output += to_string(hstring(chunk.text));
+        changed.notify_all();
+    }, true);
+    ps.send("if (!$env:AW_TEST_SECRET) { Write-Host ('SHELL_'+(6*7)) -ForegroundColor Green }\r");
+    if (!seen("SHELL_42")) return 65;
     std::cout << "T07 ConPTY text, cwd, dimensions, Ctrl+C and environment OK\n";
 }

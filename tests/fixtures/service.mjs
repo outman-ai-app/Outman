@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -23,11 +23,16 @@ export function temp(t) {
   return dir;
 }
 export async function start(t, dir, demo = true, port = 0, env = process.env) {
-  const child = spawn(
-    process.execPath,
-    [resolve("apps/server/.output/boot.mjs")],
-    { cwd: dir, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
-  );
+  const boot =
+    process.env.OUTMAN_TEST_PACKAGED === "1"
+      ? join(dirname(process.execPath), "boot.mjs")
+      : resolve("apps/server/.output/boot.mjs");
+  const child = spawn(process.execPath, [boot], {
+    cwd: dir,
+    env,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   const exit = once(child, "exit");
   child.stderr.on("data", (data) => console.error(data.toString()));
   const lines = createInterface({ input: child.stdout });

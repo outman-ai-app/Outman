@@ -1,5 +1,17 @@
-param([string]$Configuration='Debug',[string]$Executable,[switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$TrayOnly,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots)
+param(
+ [string]$Configuration='Debug',[string]$Executable,
+ [switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$ReviewOnly,[switch]$UsageOnly,[switch]$WaiverOnly,[switch]$StopChecksOnly,[switch]$TooltipOnly,[switch]$WorktreeOnly,[switch]$OpenWorktreeFolder,
+ [switch]$ParallelOnly,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,
+ [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,
+ [switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$ChecksOnly,[switch]$InboxOnly,[switch]$CrossInboxOnly,[switch]$PreparationOnly,[switch]$FiltersOnly,
+ [switch]$TrayOnly,[switch]$TrayMouse,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots,
+ [switch]$DisplayOnly,[switch]$ReaderOnly,[switch]$DragTitle,[ValidateRange(1,960)][int]$ExpectedDpi,
+ [ValidateRange(0,300)][int]$DisplayPause,[ValidateRange(0,1440)][int]$SoakMinutes
+)
 $ErrorActionPreference='Stop'
+if(($DragTitle -or $ExpectedDpi -or $DisplayPause -or $SoakMinutes) -and !$DisplayOnly){throw 'Display options require -DisplayOnly'}
+if($OpenWorktreeFolder -and !$WorktreeOnly){throw 'Folder test requires -WorktreeOnly'}
+if($TrayMouse -and !$TrayOnly){throw 'Use -TrayMouse with -TrayOnly'}
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
 . "$PSScriptRoot/test-input.ps1"
@@ -16,6 +28,9 @@ function Open-TestWindow([string]$status='就绪',[switch]$Local,[switch]$Compac
   $argsForTest=@{Environment=@{LOCALAPPDATA=$smokeProfile;USERPROFILE=$smokeProfile;HOME=$smokeProfile;CODEX_HOME=(Join-Path $smokeProfile ".codex")};WorkingDirectory=$smokeProfile}
   if(!$AllowPaidCodeProxy){$argsForTest.ArgumentList=$arguments}
   $script:proc=Start-Process -FilePath $Executable @argsForTest -PassThru -WindowStyle Hidden
+ }elseif($UsageOnly){
+  $envForTest=@{CODEX_HOME=(Join-Path $dir 'codex-home');CLAUDE_CONFIG_DIR=(Join-Path $dir 'claude-home');USERPROFILE=$dir;HOME=$dir}
+  $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -Environment $envForTest -PassThru -WindowStyle Hidden
  }else{
   $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -PassThru -WindowStyle Hidden
  }
@@ -126,13 +141,54 @@ if($CredentialSmoke){
  Test-CredentialFlow
  return
 }
-if($ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -or $StreamOnly -or $ListsOnly -or $ProjectsOnly -or $TrayOnly -or $LayoutOnly){
+$interactive=$UsageOnly -or $WaiverOnly -or $StopChecksOnly -or $CrossInboxOnly -or $InboxOnly -or $PreparationOnly -or $WorktreeOnly -or $ParallelOnly -or $TooltipOnly -or $ReviewOnly -or $ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or
+ $TrayOnly -or $LayoutOnly -or $ReaderOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
+if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
+  if($WorktreeOnly){
+   . "$PSScriptRoot/test-worktree.ps1"
+   Test-WorktreeActions
+  }elseif($TooltipOnly){
+   . "$PSScriptRoot/test-layout.ps1"
+   . "$PSScriptRoot/test-tooltip.ps1"
+   Test-WindowTooltip
+  }elseif($UsageOnly){
+   . "$PSScriptRoot/test-usage.ps1"
+   Test-UsageDashboard
+  }elseif($WaiverOnly -or $StopChecksOnly){
+   . "$PSScriptRoot/test-waiver.ps1"
+   Test-ReviewEvidence -Slow:$StopChecksOnly
+  }elseif($ReviewOnly){
+   . "$PSScriptRoot/test-review.ps1"
+   Test-ReviewTimeline
+  }elseif($ParallelOnly){. "$PSScriptRoot/test-parallel.ps1";Test-ParallelTasks}elseif($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
    Test-FailedTurn
   }elseif($ProjectsOnly){
    Test-LocalProjects
+  }elseif($CrossInboxOnly){
+   . "$PSScriptRoot/test-inbox.ps1"
+   Test-CrossInbox
+  }elseif($InboxOnly){
+   . "$PSScriptRoot/test-inbox.ps1"
+   Test-Inbox
+  }elseif($PreparationOnly){
+   . "$PSScriptRoot/test-preparation.ps1"
+   Test-ProjectPreparation
+  }elseif($ChecksOnly){
+   . "$PSScriptRoot/test-checks.ps1"
+   Test-ProjectChecks
+  }elseif($FiltersOnly){
+   . "$PSScriptRoot/test-filters.ps1"
+   Test-WorkspaceFilters
+  }elseif($ReaderOnly){
+   . "$PSScriptRoot/test-layout.ps1"
+   . "$PSScriptRoot/test-reader.ps1"
+   Test-ReaderFlow
+  }elseif($DisplayOnly){
+   . "$PSScriptRoot/test-layout.ps1"
+   . "$PSScriptRoot/test-display.ps1"
+   Test-DemoDisplay
   }elseif($LayoutOnly){
    . "$PSScriptRoot/test-layout.ps1"
    Test-WorkspaceLayout
@@ -141,7 +197,7 @@ if($ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ChannelsOnly -o
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if(($ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $TrayOnly -or $LayoutOnly -or $ChannelsOnly) -and $proc -and !$proc.HasExited){
+  if($interactive -and $proc -and !$proc.HasExited){
    # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
@@ -281,7 +337,16 @@ try{
  Write-Output 'T14 T17 earlier failed check opens after repair without expanding successful output'
  (Get-Field Goal).SetValue("返回会话保留草稿`n第二行`n第三行`n第四行`n第五行")
  # Reading an earlier report now preserves the scroll position. The budget notice is at the tail.
- if(Find-Control Latest){Press-Control Latest}
+ # UIA SetValue returns before WinUI finishes resizing the multiline composer.
+ # Wait for either the tail or its navigation button after layout.
+ Assert-Goal '(?s)返回会话保留草稿.*第五行'
+ for($frame=0;$frame -lt 60;$frame++){
+  $position=(Get-ScrollView Flow).Current.VerticalScrollPercent
+  if($position -gt 98){break}
+  if(Find-Control Latest){Press-Control Latest;break}
+  Start-Sleep -Milliseconds 100
+ }
+ Write-Output "After opening first report, before jumping to latest: $position%"
  Assert-Scroll Flow $true
  Assert-WithinWindow ReviewLimit
  Press-Control ReviewLimit;Wait-Evidence 'USD 1\.000000';Wait-Evidence 'USD 0\.850000';Wait-Evidence '85%'

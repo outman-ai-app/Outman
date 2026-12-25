@@ -1,9 +1,28 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { mkdirSync, existsSync, writeFileSync, mkdtempSync } from "node:fs";
+import {
+  mkdirSync,
+  existsSync,
+  writeFileSync,
+  mkdtempSync,
+  lstatSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID as uuid } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import {
+  inspectTree,
+  managedPath,
+  removeTree,
+} from "../../core/src/worktree.ts";
+import {
+  beginPreparation,
+  endPreparation,
+  prepare,
+} from "../../core/src/prepare.ts";
+import { usageRecords, usageSummary } from "../../core/src/usage-view.ts";
+import { combined, localLogs } from "./usage-source.ts";
+import { inbox } from "../../core/src/inbox.ts";
 import { Store, now } from "./index.ts";
 import { execute, clean } from "../../adapters/src/index.ts";
 import {
@@ -27,6 +46,9 @@ import {
   busy,
   check,
   definitions,
+  projectChecks,
+  criteria,
+  type Spec,
 } from "../../core/src/index.ts";
 import {
   codex,
@@ -76,12 +98,21 @@ import {
   type Limits,
   type Price,
 } from "../../core/src/cost.ts";
-import { canRepair, repairMessage, markdown } from "../../core/src/review.ts";
+import {
+  repairBlock,
+  reviewItems,
+  repairMessage,
+  markdown,
+} from "../../core/src/review.ts";
 const demo = workerData.demo === true;
 mkdirSync(workerData.dir, { recursive: true });
 const dir = canonical(workerData.dir);
 const store = new Store(join(dir, "workspace.sqlite"));
 type Project = Awaited<ReturnType<typeof project>> & {
+  preparation?: Spec[];
+  checks?: Spec[];
+  criteria?: string[];
+  defaults?: string[];
   id: string;
   version: number;
   demo: boolean;
@@ -158,10 +189,7 @@ function cost(
     (t.notices ??= []).push(...status.alerts);
     store.event(t, runId, "budget.alert", status);
   }
-  if (status.blocked && t.runs.at(-1)?.id === runId && active.has(t.id)) {
-    t.status = "stopping";
-    queueMicrotask(() => active.get(t.id)?.abort("budget"));
-  }
+  return status.blocked;
 }
 type CliSettings = { id: string; file: string; version: number };
 const cliSettings = () =>
@@ -176,11 +204,45 @@ for (const cli of cliSettings()) {
   }
 }
 const active = new Map<string, AbortController>();
+// Evaluate the same committed ledger for every affected run. Abort only after
+// commit: abort handlers can synchronously expire approvals in a transaction.
+function enforceBudgets() {
+  const c = config();
+  const stops: AbortController[] = [];
+  store.transaction(() => {
+    for (const t of tasks()) {
+      if (!["queued", "running", "waiting_approval"].includes(t.status))
+        continue;
+      if (!balance(t, c).blocked) continue;
+      if (t.status === "queued") {
+        t.status = "budget_blocked";
+        Object.assign(t.runs.at(-1)!, { end: now(), status: t.status });
+        save(t, "budget.blocked");
+      } else {
+        const controller = active.get(t.id);
+        if (!controller || controller.signal.aborted) continue;
+        t.status = "stopping";
+        save(t, "budget.stopping");
+        stops.push(controller);
+      }
+    }
+  });
+  for (const controller of stops) controller.abort("budget");
+}
 const task = (id: string) => {
   const t = tasks().find((t) => t.id === id);
   ensure(t, "TASK_NOT_FOUND");
   return t;
 };
+const cleaning = new Set<string>();
+function treeProject(t: Task) {
+  ensure(t.mode !== "chat", "PROJECT_REQUIRED");
+  ensure(!t.cleanedAt, "WORKTREE_CLEANED");
+  ensure(!cleaning.has(t.id), "TASK_BUSY");
+  const p = projects().find((p) => p.id === t.projectId);
+  ensure(p, "PROJECT_NOT_FOUND");
+  return p;
+}
 function save(t: Task, type: string, payload: unknown = {}) {
   t.version++;
   store.save("tasks", t);
@@ -194,9 +256,17 @@ function change(t: Task, status: Status, type: string, payload: unknown = {}) {
   t.status = status;
   store.transaction(() => save(t, type, payload));
 }
+function recoverChecks(t: Task) {
+  if (!t.pendingReport) return;
+  t.reports.push(t.pendingReport);
+  delete t.pendingReport;
+}
 for (const t of tasks())
   if (busy(t.status)) {
+    recoverChecks(t);
     for (const a of t.approvals ?? []) a.decision ??= "expired";
+    if (t.preparation?.status === "running")
+      endPreparation(t.preparation, "interrupted");
     const r = t.runs.at(-1);
     if (r && !r.end) {
       r.status = "interrupted";
@@ -204,6 +274,52 @@ for (const t of tasks())
     }
     change(t, "interrupted", "run.interrupted");
   }
+// Git cannot participate in SQLite transactions. Recover completed removals
+// only when both directories are gone. Never retry a destructive operation.
+type CleanupIntent = {
+  id: string;
+  taskId: string;
+  version: number;
+  command: string;
+  digest: string;
+  at: string;
+};
+function finishCleanup(t: Task, intent: CleanupIntent) {
+  t.cleanedAt = intent.at;
+  save(t, "worktree.cleaned");
+  store.run("DELETE FROM settings WHERE id=?", intent.id);
+  return { id: t.id, version: t.version, cleanedAt: t.cleanedAt };
+}
+function absent(path: string) {
+  try {
+    return !lstatSync(path, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+}
+for (const intent of store
+  .list<CleanupIntent>("settings")
+  .filter((s) => s.id.startsWith("cleanup/"))) {
+  const t = tasks().find((t) => t.id === intent.taskId);
+  store.transaction(() => {
+    if (
+      t &&
+      t.archived &&
+      !t.cleanedAt &&
+      t.version === intent.version &&
+      absent(t.worktree) &&
+      absent(join(t.common, "worktrees", t.id))
+    ) {
+      const result = finishCleanup(t, intent);
+      store.run(
+        "INSERT INTO commands VALUES(?,?,?)",
+        intent.command,
+        intent.digest,
+        JSON.stringify(result),
+      );
+    } else store.run("DELETE FROM settings WHERE id=?", intent.id);
+  });
+}
 const demoRoot = join(dir, "示例 项目");
 async function makeDemo() {
   ensure(demo, "DEMO_ONLY");
@@ -229,7 +345,7 @@ async function makeDemo() {
 }
 function log(id: string, runId: string, text: string) {
   const t = task(id);
-  if (t.runs.at(-1)?.id !== runId) return;
+  if (t.runs.at(-1)?.id !== runId || t.runs.at(-1)?.end) return;
   const message = clean(text).slice(0, 8000);
   t.log.push(message);
   t.log = t.log.slice(-100);
@@ -292,10 +408,13 @@ function hooks(
   takeBill?: (input: number, output: number) => number | undefined,
 ): AgentHooks {
   return {
-    text: (s) => log(id, runId, s),
+    text: (s) => {
+      if (!signal.aborted) log(id, runId, s);
+    },
     activity: (phase, name, text, itemId, detail) => {
       const t = task(id);
-      if (t.runs.at(-1)?.id !== runId || signal.aborted) return;
+      if (t.runs.at(-1)?.id !== runId || t.runs.at(-1)?.end || signal.aborted)
+        return;
       store.event(t, runId, "run.activity", {
         phase,
         name: clean(name).slice(0, 96),
@@ -309,7 +428,7 @@ function hooks(
     session: (session) => {
       const t = task(id),
         r = t.runs.at(-1)!;
-      ensure(r.id === runId);
+      if (r.id !== runId || r.end || signal.aborted) return;
       r.session = session;
       change(t, t.status, "session.started", { session });
     },
@@ -322,13 +441,73 @@ function hooks(
         ),
       );
       (r.usage ??= []).push({ key, raw });
-      store.transaction(() => {
-        cost(t, runId, key, raw, takeBill);
+      const blocked = store.transaction(() => {
+        const exceeded = cost(t, runId, key, raw, takeBill);
         store.save("tasks", t);
         store.event(t, runId, "usage.raw", { key, raw });
+        return exceeded;
       });
+      if (blocked) enforceBudgets();
     },
   };
+}
+function approvedPreparation(t: Task, value: unknown) {
+  const p = treeProject(t);
+  const approval = value as Body;
+  ensure(
+    !demo &&
+      approval &&
+      approval.confirmed === true &&
+      Object.keys(approval).every((k) =>
+        ["confirmed", "projectVersion", "ids"].includes(k),
+      ),
+    "CONFIRM_PREPARATION",
+  );
+  ensure(p.version === approval.projectVersion, "STALE_VERSION");
+  ensure(
+    p.preparation?.length &&
+      JSON.stringify(approval.ids) ===
+        JSON.stringify(p.preparation.map((s) => s.id)),
+    "CONFIRM_PREPARATION",
+  );
+  return p.preparation;
+}
+async function performPreparation(t: Task, signal: AbortSignal) {
+  const plan = t.preparation!;
+  const p = treeProject(t);
+  await prepare(dir, p, t, plan, signal, () => {
+    const current = task(t.id);
+    if (current.preparation?.id !== plan.id || signal.aborted) return;
+    plan.revision++;
+    current.preparation = plan;
+    store.transaction(() => {
+      store.save("tasks", current);
+      store.event(current, plan.runId ?? null, "preparation.progress", {
+        id: plan.id,
+        revision: plan.revision,
+      });
+    });
+  });
+  const current = task(t.id);
+  ensure(current.preparation?.id === plan.id, "STALE_VERSION");
+  current.preparation = plan;
+  if (!plan.runId)
+    current.status =
+      plan.status === "passed"
+        ? "draft"
+        : plan.status === "cancelled"
+          ? "cancelled"
+          : "failed";
+  store.transaction(() => {
+    current.version++;
+    store.save("tasks", current);
+    store.event(current, plan.runId ?? null, "preparation.finished", {
+      id: plan.id,
+      status: plan.status,
+      version: current.version,
+    });
+  });
+  return current;
 }
 async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
   let t = task(id);
@@ -350,6 +529,13 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     scratch = undefined;
   }
   try {
+    if (t.preparation?.status === "running") {
+      const standalone = !t.preparation.runId;
+      t = await performPreparation(t, signal);
+      if (standalone) return;
+      signal.throwIfAborted();
+      ensure(t.preparation?.status === "passed", "PREPARATION_FAILED");
+    }
     if (chat) {
       ensure(
         !demo && !checksOnly && t.provider && t.model,
@@ -357,7 +543,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
       );
       scratch = mkdtempSync(join(dir, "chat-"));
     } else await verify(t);
-    signal.throwIfAborted();
+    if (!checksOnly) signal.throwIfAborted();
     if (!checksOnly && run) {
       let gateway: Awaited<ReturnType<typeof runGateway>> | undefined;
       const h = hooks(id, run.id, signal, (input, output) =>
@@ -395,7 +581,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
               provider,
               provider.options?.auth === "none" && !provider.options.headerNames
                 ? ""
-                : await requestKey(t, provider),
+                : await requestKey(t, provider, signal),
               signal,
               chat
                 ? {
@@ -476,10 +662,18 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     // Do not execute project checks or schedule automatic edits for an inspection turn.
     const inspectOnly =
       !checksOnly && run?.options?.permissionMode === "read-only";
-    const report = await check(t, dir, signal, inspectOnly);
+    const report = await check(t, dir, signal, inspectOnly, (pending) => {
+      // Persist recovery data without invalidating the Stop button between commands.
+      const current = task(id);
+      current.pendingReport = pending;
+      store.transaction(() => store.save("tasks", current));
+    });
     t = task(id);
+    delete t.pendingReport;
     t.reports.push(report);
-    if (!inspectOnly && !signal.aborted && canRepair(t, balance(t).blocked)) {
+    const blocked = repairBlock(t, balance(t).blocked);
+    if (blocked && blocked !== "disabled") report.repairStop = blocked;
+    if (!inspectOnly && !signal.aborted && !blocked) {
       const id = uuid();
       t.runs.push({
         id,
@@ -508,13 +702,15 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
   } catch (e) {
     if (chat) await cleanup();
     t = task(id);
+    recoverChecks(t);
+    if (t.preparation?.status === "running")
+      endPreparation(t.preparation, signal.aborted ? "cancelled" : "failed");
     const status =
       signal.reason === "budget"
         ? "budget_blocked"
         : signal.aborted
           ? "cancelled"
           : "failed";
-    if (signal.reason === "timeout") (t.notices ??= []).push("TIMEOUT");
     const current = t.runs.at(-1);
     if (current && !current.end) {
       if (status === "failed" || signal.reason === "timeout")
@@ -542,21 +738,41 @@ function launch(t: Task, checksOnly = false) {
   const controller = new AbortController();
   active.set(t.id, controller);
   const timer = t.limits?.seconds
-    ? setTimeout(() => controller.abort("timeout"), t.limits.seconds * 1000)
+    ? setTimeout(() => {
+        if (active.get(t.id) !== controller || controller.signal.aborted)
+          return;
+        const current = task(t.id);
+        (current.notices ??= []).push("TIMEOUT");
+        change(current, "stopping", "run.timeout");
+        controller.abort("timeout");
+      }, t.limits.seconds * 1000)
     : undefined;
   void work(t.id, controller.signal, checksOnly).finally(() =>
     clearTimeout(timer),
   );
 }
+function scheduler(): { id: string; version: number; concurrency: number } {
+  const row = store.one("SELECT doc FROM settings WHERE id='scheduler'");
+  return row
+    ? JSON.parse(String(row.doc))
+    : { id: "scheduler", version: 0, concurrency: 2 };
+}
 function pump() {
+  const { concurrency } = scheduler();
   for (const t of tasks()) {
-    if (active.size >= 2) break;
+    if (active.size >= concurrency) break;
     if (t.status === "queued") {
       if (balance(t).blocked) {
+        Object.assign(t.runs.at(-1)!, { end: now(), status: "budget_blocked" });
         change(t, "budget_blocked", "budget.blocked");
         continue;
       }
-      t.runs.at(-1)!.status = "running";
+      const run = t.runs.at(-1)!;
+      run.status = "running";
+      if (run.setup) {
+        t.preparation = beginPreparation(run.setup, run.id);
+        delete run.setup;
+      }
       change(t, "running", "run.started");
       launch(t);
     }
@@ -638,7 +854,13 @@ async function route(path: string, method: string, b: Body) {
   ensure(extra === undefined, "NOT_FOUND");
   if (method === "GET") {
     if (path === "health")
-      return { protocol: 1, ready: true, demo, git: gitAvailable };
+      return {
+        protocol: 1,
+        ready: true,
+        demo,
+        git: gitAvailable,
+        scheduler: scheduler(),
+      };
     if (path === "events") return { events: store.events(Number(b.after)) };
     if (path === "agents")
       return {
@@ -648,7 +870,27 @@ async function route(path: string, method: string, b: Body) {
           : await Promise.all(["codex", "claude"].map((id) => probe(id, dir))),
       };
     if (path === "usage") {
-      const rows = config().ledger.entries.filter(
+      const scan =
+        !demo && b.logs === "1" ? await localLogs(b.rescan === "1") : undefined;
+      const costs = config();
+      const merged = scan
+        ? combined(
+            scan.snapshot,
+            costs.ledger.entries,
+            tasks(),
+            projects(),
+            b.view !== "summary",
+          )
+        : undefined;
+      const logs = merged
+        ? { logs: { ...merged.logs, scanning: scan?.scanning } }
+        : {};
+      const entries = merged?.entries ?? costs.ledger.entries;
+      if (b.view === "summary") return { ...logs, ...usageSummary(entries) };
+      const target = b.taskId
+        ? tasks().find((t) => t.id === b.taskId)
+        : undefined;
+      const rows = entries.filter(
         (e) =>
           ["agent", "projectId", "taskId", "provider", "model", "runId"].every(
             (k) => !b[k] || e[k as keyof typeof e] === b[k],
@@ -656,14 +898,55 @@ async function route(path: string, method: string, b: Body) {
           (!b.from || e.at >= String(b.from)) &&
           (!b.to || e.at < String(b.to)),
       );
-      return { rows, ...totals(rows), soft: true, billing: "not_connected" };
+      if (b.view === "records" || b.view === "export")
+        return { ...logs, ...usageRecords(rows, b) };
+      return {
+        rows,
+        ...logs,
+        ...totals(rows),
+        soft: true,
+        billing: "not_connected",
+        ...(target
+          ? {
+              sharedLimits: {
+                day: costs.days[target.projectId],
+                month: costs.month,
+              },
+            }
+          : {}),
+      };
     }
     if (path === "providers") return { providers: providers() };
     if (path === "catalog") return catalog(dir, store);
-    if (kind === "tasks" && action === "terminal") {
-      const t = task(id);
-      ensure(t.mode !== "chat", "PROJECT_REQUIRED");
-      return { worktree: await verify(t), active: busy(t.status) };
+    if (
+      kind === "tasks" &&
+      ["terminal", "worktree", "cleanup"].includes(action)
+    ) {
+      const t = task(id),
+        p = treeProject(t);
+      if (action === "cleanup") {
+        const risks: string[] = [];
+        if (!t.archived) risks.push("ARCHIVE_REQUIRED");
+        if (busy(t.status) || active.has(id)) risks.push("TASK_BUSY");
+        const info = {
+          worktree: t.worktree,
+          version: t.version,
+          taskBranch: t.branch,
+          risks,
+        };
+        if (risks.length) return info;
+        try {
+          const state = await inspectTree(dir, p, t);
+          if (task(id).version !== t.version || cleaning.has(id))
+            risks.push("STALE_VERSION");
+          return { ...info, ...state, risks: [...risks, ...state.risks] };
+        } catch (e) {
+          return { ...info, risks: [errorCode(e)] };
+        }
+      }
+      const worktree = await managedPath(dir, p, t);
+      treeProject(task(id));
+      return { worktree, active: busy(t.status) };
     }
     if (path === "projects") return { projects: projects() };
     if (kind === "projects" && id && action === "refs") {
@@ -673,18 +956,20 @@ async function route(path: string, method: string, b: Body) {
       return { project: { ...saved, ...info }, branches };
     }
     if (path === "tasks") {
-      const list = tasks();
+      const list = tasks(),
+        costs = config();
       const selected =
         b.conversation === "first"
           ? list[0]
           : list.find((t) => t.id === b.conversation);
       return {
         tasks: list,
+        inbox: inbox(list, costs, now()),
         lastEventSeq: store.last(),
         ...(selected
           ? {
               runUsage: summarizeRuns(
-                config().ledger.entries.filter(
+                costs.ledger.entries.filter(
                   (row) => row.taskId === selected.id,
                 ),
               ),
@@ -696,20 +981,16 @@ async function route(path: string, method: string, b: Body) {
           : {}),
       };
     }
-    if (path === "inbox")
+    if (path === "inbox") {
+      const list = tasks();
+      const summary = inbox(list, config(), now());
+      const byId = new Map(list.map((t) => [t.id, t]));
       return {
-        items: tasks().filter(
-          (t) =>
-            [
-              "check_failed",
-              "interrupted",
-              "needs_review",
-              "waiting_approval",
-              "failed",
-              "budget_blocked",
-            ].includes(t.status) || t.notices?.length,
-        ),
+        ...summary,
+        items: summary.cards.map((c) => byId.get(c.id)),
+        lastEventSeq: store.last(),
       };
+    }
     if (kind === "tasks" && id) {
       const t = task(id);
       if (!action) return { task: t, lastEventSeq: store.last() };
@@ -725,14 +1006,18 @@ async function route(path: string, method: string, b: Body) {
       }
       if (["diff", "report", "export"].includes(action))
         ensure(t.mode !== "chat", "PROJECT_REQUIRED");
-      if (action === "diff") return snapshot(t, t.specs);
+      if (action === "diff") {
+        treeProject(t);
+        return snapshot(t, t.specs);
+      }
       if (action === "report" || action === "export") {
         const r = t.reports.at(-1);
         ensure(r, "REPORT_NOT_FOUND");
-        if (!busy(t.status) && !r.stale) {
+        if (!busy(t.status) && !r.stale && !t.cleanedAt && !cleaning.has(id)) {
           const current = await snapshot(t, t.specs);
           if (
             current.snapshotId !== r.snapshotId &&
+            !cleaning.has(id) &&
             task(id).version === t.version
           ) {
             r.stale = true;
@@ -795,18 +1080,29 @@ async function route(path: string, method: string, b: Body) {
         limits[k] = v;
         continue;
       }
-      ensure(demo || t.price, "PRICE_REQUIRED");
+      ensure(
+        demo ||
+          (t.price &&
+            (["input", "read", "write", "output"] as const).every((key) =>
+              valid(t.price!.rates[key]),
+            )),
+        "PRICE_REQUIRED",
+      );
       if (k === "day") c.days[t.projectId] = v;
       else if (k === "month") c.month = v;
       else limits.task = v;
     }
     t.limits = limits;
-    t.notices = [];
-    return commit(() => {
+    // Updating a time limit must not acknowledge a separate budget alert.
+    if (b.seconds !== undefined)
+      t.notices = t.notices?.filter((n) => n !== "TIMEOUT");
+    commit(() => {
       store.save("settings", c);
       save(t, "budget.updated");
       return { task: t };
     });
+    enforceBudgets();
+    return { task: t };
   }
   if (kind === "agents" && method === "PUT") {
     ensure(
@@ -917,12 +1213,33 @@ async function route(path: string, method: string, b: Body) {
     });
   }
   ensure(method === "POST", "NOT_FOUND");
+  if (path === "scheduler") {
+    const current = scheduler();
+    ensure(b.version === current.version, "STALE_VERSION");
+    ensure(
+      valid(b.concurrency) && b.concurrency >= 1 && b.concurrency <= 8,
+      "INVALID_CONCURRENCY",
+    );
+    const updated = {
+      ...current,
+      version: current.version + 1,
+      concurrency: b.concurrency,
+    };
+    const result = commit(() => {
+      store.save("settings", updated);
+      return { scheduler: updated };
+    });
+    // Lower limits affect future starts. Never stop active work on a settings edit.
+    pump();
+    return result;
+  }
   if (path === "projects") {
     ensure(b.trusted === true && b.version === 0, "TRUST_REQUIRED");
     const root = demo ? await makeDemo() : str(b.root);
     const info = await project(root);
     const existing = projects().find((p) => p.root === info.root);
     const p = {
+      ...(existing?.common === info.common ? existing : {}),
       ...info,
       id: existing?.id ?? uuid(),
       version: (existing?.version || 0) + 1,
@@ -931,6 +1248,40 @@ async function route(path: string, method: string, b: Body) {
     return commit(() => {
       store.save("projects", p);
       return { project: p };
+    });
+  }
+  if (kind === "projects" && action === "preparation") {
+    const p = projects().find((x) => x.id === id);
+    ensure(!demo && p, "PROJECT_NOT_FOUND");
+    ensure(p.version === b.version, "STALE_VERSION");
+    ensure(b.confirmed === true, "CONFIRM_PREPARATION");
+    const updated = {
+      ...p,
+      version: p.version + 1,
+      preparation: projectChecks(b.steps),
+    };
+    return commit(() => {
+      store.save("projects", updated);
+      return { project: updated };
+    });
+  }
+  if (kind === "projects" && action === "checks") {
+    const p = projects().find((x) => x.id === id);
+    ensure(!demo && p, "PROJECT_NOT_FOUND");
+    ensure(p.version === b.version, "STALE_VERSION");
+    ensure(b.confirmed === true, "CONFIRM_CHECKS");
+    const checks = projectChecks(b.checks);
+    const defaults = definitions(b.defaults).map((spec) => spec.id);
+    const updated = {
+      ...p,
+      version: p.version + 1,
+      checks,
+      defaults,
+      criteria: criteria(b.criteria),
+    };
+    return commit(() => {
+      store.save("projects", updated);
+      return { project: updated };
     });
   }
   const chat = path === "chats";
@@ -968,7 +1319,9 @@ async function route(path: string, method: string, b: Body) {
       ensure(b.confirmed === true, "CONFIRM_CHECKS");
     const specs = definitions(
       demo ? (mode === "copy" ? [] : ["node-test"]) : (b.checkIds ?? []),
+      p?.checks,
     );
+    const manual = criteria(b.criteria ?? []);
     const agent = demo ? "fixture" : str(b.agent, 50);
     ensure(demo || ["codex", "claude"].includes(agent), "AGENT_UNAVAILABLE");
     const provider = b.provider
@@ -1007,6 +1360,7 @@ async function route(path: string, method: string, b: Body) {
       version: 0,
       runs: [],
       specs,
+      criteria: manual,
       reports: [],
       archived: false,
       log: [],
@@ -1047,7 +1401,10 @@ async function route(path: string, method: string, b: Body) {
   if (kind === "runs" && action === "interrupt") {
     const t = task(str(b.taskId));
     ensure(
-      t.version === b.version && t.runs.at(-1)?.id === id && busy(t.status),
+      t.version === b.version &&
+        t.runs.at(-1)?.id === id &&
+        busy(t.status) &&
+        t.status !== "preparing",
       "STALE_VERSION",
     );
     const queued = t.status === "queued";
@@ -1063,7 +1420,85 @@ async function route(path: string, method: string, b: Body) {
   ensure(kind === "tasks" && id, "NOT_FOUND");
   const t = task(id);
   ensure(t.version === b.version, "STALE_VERSION");
+  if (action === "cancel-checks") {
+    const controller = active.get(id);
+    ensure(
+      method === "POST" && t.status === "verifying" && controller,
+      "STALE_VERSION",
+    );
+    t.status = "stopping";
+    const result = commit(() => {
+      save(t, "check.stopping");
+      return { id, version: t.version };
+    });
+    controller.abort();
+    return result;
+  }
+  if (action === "cancel-preparation") {
+    const controller = active.get(id);
+    ensure(
+      t.status === "preparing" &&
+        controller &&
+        t.preparation?.id === b.preparationId,
+      "STALE_VERSION",
+    );
+    t.status = "stopping";
+    const result = commit(() => {
+      save(t, "preparation.stopping");
+      return { id, version: t.version };
+    });
+    controller.abort();
+    return result;
+  }
   ensure(!busy(t.status), "TASK_BUSY");
+  if (action === "cleanup") {
+    const p = treeProject(t);
+    ensure(
+      method === "POST" &&
+        b.confirmed === true &&
+        typeof b.stamp === "string" &&
+        /^[a-f0-9]{64}$/.test(b.stamp) &&
+        Object.keys(b).every((k) =>
+          ["version", "confirmed", "stamp", "commandId"].includes(k),
+        ),
+      "CONFIRM_CLEANUP",
+    );
+    ensure(t.archived, "ARCHIVE_REQUIRED");
+    ensure(!active.has(id), "TASK_BUSY");
+    cleaning.add(id);
+    const intent: CleanupIntent = {
+      id: "cleanup/" + id,
+      taskId: id,
+      version: t.version,
+      command,
+      digest,
+      at: now(),
+    };
+    try {
+      await removeTree(dir, p, t, b.stamp, () => {
+        ensure(
+          task(id).version === t.version && !active.has(id),
+          "STALE_VERSION",
+        );
+        store.save("settings", intent);
+      });
+      return commit(() => finishCleanup(t, intent));
+    } catch (error) {
+      if (!absent(t.worktree))
+        store.run("DELETE FROM settings WHERE id=?", intent.id);
+      throw error;
+    } finally {
+      cleaning.delete(id);
+    }
+  }
+  if (
+    t.cleanedAt &&
+    (action !== "settings" ||
+      Object.keys(b).some(
+        (k) => !["title", "commandId", "version", "archived"].includes(k),
+      ))
+  )
+    throw Error("WORKTREE_CLEANED");
   if (action === "delete") {
     ensure(
       method === "POST" && t.mode === "chat" && b.confirmed === true,
@@ -1081,6 +1516,7 @@ async function route(path: string, method: string, b: Body) {
         !b.repair &&
         b.autoRepair === undefined &&
         b.checkIds === undefined &&
+        b.criteria === undefined &&
         !b.confirmFullAccess,
       "PROJECT_REQUIRED",
     );
@@ -1089,7 +1525,13 @@ async function route(path: string, method: string, b: Body) {
     const r = t.reports.at(-1);
     ensure(
       r &&
-        t.status === "needs_review" &&
+        (t.status === "needs_review" ||
+          (t.status === "check_failed" &&
+            r.result === "failed" &&
+            !r.review &&
+            b.decision === "accepted" &&
+            b.waiver !== undefined)) &&
+        !["interrupted", "cancelled"].includes(r.result) &&
         r.snapshotId === b.snapshotId &&
         r.id === b.reportId &&
         !r.stale,
@@ -1103,9 +1545,10 @@ async function route(path: string, method: string, b: Body) {
       throw Error("REPORT_STALE");
     }
     ensure(b.decision === "accepted" || b.decision === "rejected");
+    Object.assign(r, reviewItems(r, b));
     r.review = b.decision + " · " + now() + " · " + clean(str(b.reason, 500));
     t.status = b.decision === "accepted" ? "accepted" : "check_failed";
-    t.notices = [];
+    if (b.decision === "accepted") t.notices = [];
     return commit(() => {
       save(t, "review.saved");
       return { task: t };
@@ -1114,20 +1557,58 @@ async function route(path: string, method: string, b: Body) {
   if (action === "settings") {
     if (b.title) t.title = str(b.title, 80);
     if (typeof b.archived === "boolean") t.archived = b.archived;
-    if (b.checkIds) {
+    if (b.checkIds !== undefined || b.criteria !== undefined) {
       ensure(b.confirmed === true);
-      t.specs = definitions(b.checkIds);
-      for (const r of t.reports) r.stale = true;
-      if (t.reports.length) t.status = "check_failed";
+      const previous = JSON.stringify([t.specs, t.criteria ?? []]);
+      if (b.checkIds !== undefined) {
+        const p = projects().find((x) => x.id === t.projectId);
+        ensure(p, "PROJECT_NOT_FOUND");
+        if (
+          b.projectVersion !== undefined ||
+          (Array.isArray(b.checkIds) &&
+            b.checkIds.some(
+              (id) => typeof id === "string" && id.startsWith("custom-"),
+            ))
+        )
+          ensure(b.projectVersion === p.version, "STALE_VERSION");
+        t.specs = definitions(b.checkIds, p.checks);
+      }
+      if (b.criteria !== undefined) t.criteria = criteria(b.criteria);
+      if (previous !== JSON.stringify([t.specs, t.criteria ?? []])) {
+        for (const r of t.reports) r.stale = true;
+        if (t.reports.length) t.status = "check_failed";
+      }
     }
     if (b.autoRepair !== undefined) {
-      ensure(valid(b.autoRepair) && b.autoRepair <= 2);
+      ensure(valid(b.autoRepair) && b.autoRepair <= 10, "INVALID_REPAIR_LIMIT");
       t.autoRepair = b.autoRepair;
+      if (b.autoRepair) t.repairLimit = b.autoRepair;
     }
     return commit(() => {
       save(t, "task.updated");
       return { task: t };
     });
+  }
+  if (action === "prepare") {
+    ensure(!t.archived, "ARCHIVED");
+    ensure(
+      Object.keys(b).every((k) =>
+        ["version", "commandId", "preparation"].includes(k),
+      ),
+      "CONFIRM_PREPARATION",
+    );
+    const specs = approvedPreparation(t, b.preparation);
+    ensure(active.size < scheduler().concurrency, "CHECK_CAPACITY");
+    t.notices = t.notices?.filter((n) => n !== "TIMEOUT");
+    t.preparation = beginPreparation(specs);
+    for (const r of t.reports) r.stale = true;
+    t.status = "preparing";
+    const result = commit(() => {
+      save(t, "preparation.started", { preparationId: t.preparation!.id });
+      return { id, version: t.version, preparationId: t.preparation!.id };
+    });
+    launch(t);
+    return result;
   }
   if (action === "runs") {
     ensure(!t.archived, "ARCHIVED");
@@ -1139,6 +1620,19 @@ async function route(path: string, method: string, b: Body) {
         "RETRY_LIMIT",
       );
     const options = runOptions(b, t, repair);
+    const setup =
+      b.preparation === undefined
+        ? undefined
+        : approvedPreparation(t, b.preparation);
+    if (setup)
+      ensure(
+        !repair &&
+          !t.runs.length &&
+          !t.reports.length &&
+          !t.preparation &&
+          options?.permissionMode !== "read-only",
+        "CONFIRM_PREPARATION",
+      );
     if (t.mode === "chat" && options)
       ensure(
         options.permissionMode === "read-only" &&
@@ -1147,6 +1641,7 @@ async function route(path: string, method: string, b: Body) {
       );
     const runId = uuid();
     t.runs.push({
+      setup,
       options,
       price: t.price,
       id: runId,
@@ -1157,6 +1652,7 @@ async function route(path: string, method: string, b: Body) {
       repair,
     });
     t.status = "queued";
+    t.notices = t.notices?.filter((n) => n !== "TIMEOUT");
     const result = commit(() => {
       ensure(!balance(t).blocked, "BUDGET_BLOCKED");
       save(t, "run.queued");
@@ -1175,6 +1671,8 @@ async function route(path: string, method: string, b: Body) {
             JSON.stringify(t.specs.map((s) => s.id))),
       "UNKNOWN_CHECK",
     );
+    ensure(active.size < scheduler().concurrency, "CHECK_CAPACITY");
+    t.notices = t.notices?.filter((n) => n !== "TIMEOUT");
     t.status = "verifying";
     const result = commit(() => {
       save(t, "check.started");
@@ -1186,15 +1684,16 @@ async function route(path: string, method: string, b: Body) {
   throw Error("NOT_FOUND");
 }
 const secrets = new Map<string, (key: string) => void>();
-async function requestKey(t: Task, p: Provider) {
+async function requestKey(t: Task, p: Provider, signal: AbortSignal) {
+  signal.throwIfAborted();
   const id = uuid();
   const key = await new Promise<string>((resolve) => {
-    const timer = setTimeout(() => {
-      secrets.delete(id);
-      resolve("");
-    }, 30000);
+    const cancel = () => secrets.get(id)?.("");
+    const timer = setTimeout(cancel, 30000);
+    signal.addEventListener("abort", cancel, { once: true });
     secrets.set(id, (s) => {
       clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
       secrets.delete(id);
       resolve(s);
     });

@@ -10,7 +10,12 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 - 消息发送后，[点阵动画](docs/screenshots/chat-wait.gif)旁会显示已用秒数和当前状态。关闭页面动效或 Windows 动画后仍可查看计时。
 - 打开 Git 项目时，在[确认窗口](docs/screenshots/layout-trust-project.png)核对项目名称和完整路径。仅对可信代码选择“信任并打开”。添加第二个仓库后，可在侧栏切换项目。最近任务按项目显示，总览与收件箱保留跨项目视图。重启后恢复上次选中的项目和会话。
+- [收件箱](docs/screenshots/layout-inbox.png)汇总所有项目。点「进行中」「待验收」或待办分类查看对应任务。一个任务同时出现检查失败和预算提醒时，两种分类都能找到它，侧栏只计一次。已有结果的任务可以从「总览」找回。[窄窗口](docs/screenshots/layout-inbox-narrow.png)会将统计分两行显示。
+- 点待审批事项可查看原请求，点检查失败或准备失败可查看相应日志。选择「查看并交给原 Agent 修复」会定位到任务中的修复按钮，再点修复才会启动 Agent。点击预算金额可调整对应任务的上限。处理完一项后，其他仍需处理的事项会保留。
+- 「今日费用」按本机日期汇总，点击可查看当天所有项目的用量。金额仅合计有价格的记录，含估算或存在未定价记录时会标注。演示金额只供体验。
 - 在设置的「项目」页选择本地分支或输入提交号，留空时使用 HEAD。新任务从已提交的版本创建独立 Worktree 和分支，主目录未提交的内容不会带入任务。刷新会重新读取分支和工作区状态。
+- 要在运行 Agent 前安装依赖或初始化项目，打开「设置 → 项目 → 项目准备命令」。每个步骤填写程序、参数（每行一个）和超时秒数，最多 8 步。例如，已提交 `scripts/setup.mjs` 的项目可以填程序 `node`，参数 `scripts/setup.mjs`。调用本机 npm 时，程序填 `node`，首行参数填可信的 `npm-cli.js` 完整路径，下一行写 `ci`。无需给带空格的路径加引号。请勿填写凭据。
+- 保存不执行。新建可写任务时可以选择「准备并开始」「跳过并开始」或取消。只读和计划模式不随首轮运行执行准备。命令失败时不会启动 Agent。已有任务可在「… → 准备工作目录」单独执行，运行中可停止。展开「命令与输出」查看最近一次的日志，点「重新准备」会从头执行，之后由你决定何时发送消息。单独准备会使原验收结果过期，请重新检查。脚本可以访问网络和任务目录以外的文件，请只运行可信命令。
 - 新会话草稿、基准选择和检查选项按项目在当前窗口内分别保留。退出会丢弃未发送的文字和这些临时选项。
 - 启动离线演示任务，观察真实子进程输出、审批、失败检查、原 Agent 返工、Diff、费用和人工验收报告。
 - 在[项目模式](docs/screenshots/layout-home.png)中选择项目和 Agent，用上箭头按钮或 Shift+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
@@ -27,18 +32,38 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
 - 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
 - Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。思考档位优先使用本机 Codex 目录。旧版目录没有 gpt-6.3-astra 时，使用新版目录核对过的[七个档位](docs/screenshots/layout-chat-effort.png)。[未知模型](docs/screenshots/layout-run-unknown.png)保留自动档，仍可手填发送。快速模式需要模型和渠道支持，可能额外收费，切换模型时会自动关闭。
-- [每轮消息](docs/screenshots/layout-run-recovery.png)下方列出输入、输出、缓存读写和费用。失败后可点“换模型并保留输入”，核对[新草稿](docs/screenshots/layout-run-retry.png)的渠道、模型和权限再发送。仅复制最后一条失败输入，原会话及工作目录保留。
+- 对话消息下方不再逐条显示 Token 和费用。输入、输出、缓存读写和已知费用集中在[用量页](docs/screenshots/layout-usage-overview.png)。[失败后](docs/screenshots/layout-run-recovery.png)可点“换模型并保留输入”，核对[新草稿](docs/screenshots/layout-run-retry.png)的渠道、模型和权限再发送。仅复制最后一条失败输入，原会话及工作目录保留。
 - 通用设置可保存代码换行和页面动效偏好。会话内点击代码块标题即可折叠，再点展开。任务运行时可用 Ctrl+Shift+F6 停止。
 - 从会话的预算提示进入[当前任务](docs/screenshots/task-settings.png)，查看已知费用和软预算使用比例。预算输入整数微美元，填写时同步显示美元金额。单次时限可设为 1 至 86400 秒。留空保留原设置。缺少定价时可先设置时限，部分用量未定价时会显示提醒。
-- 在会话顶部选择“…”或右键点击任务，打开重命名、任务设置、检查记录、变更和归档菜单。归档后可在总览的“归档”中恢复。
+- 在会话顶部选择“…”或右键点击项目任务，选择“打开工作目录”即可用资源管理器查看任务文件。归档只整理列表，工作目录和分支都会保留。在总览的“归档”里可恢复任务。
+- 要把成果带回原项目，先在任务目录核对差异并提交需要的文件，再用 Git 审阅任务分支和基准分支，在原项目中手动合入。Outman 不会自动提交、合并、推送或删除分支。
+- 只在确认不再需要任务目录时，归档后选择“清理工作目录…”。出现提示后，核对路径和两个分支。未提交、未跟踪、被忽略的文件，未合并的提交，或程序占用等风险都会阻止清理。请先保留需要的内容，结束该任务的终端并暂停其他写入。确认清理无法撤销。之后“恢复历史记录”只恢复列表中的只读记录，仍可查看对话和导出验收报告。
 - 使用 Ctrl+B 切换侧栏，Alt+← 和 Alt+→ 后退或前进。Esc 可收起窄窗侧栏、详情栏或退出设置。页面动效遵循 Windows 动画设置。
 - Ctrl+N 新建会话，Ctrl+, 打开设置并聚焦当前选项卡。按 Tab 进入设置项。通用设置底部列出[键盘快捷键](docs/screenshots/layout-shortcuts.png)。
+- 验收记录按时间排列。点击需求标题定位到对应回复。长需求和意见先显示两行，点击「查看完整需求」或「查看完整意见」即可滚动阅读并复制。超过两条的人工验收条件可展开查看。参见[深色界面](docs/screenshots/layout-review-dark.png)、[浅色界面](docs/screenshots/layout-review-light.png)、[窄窗口](docs/screenshots/layout-review-narrow.png)和[全文阅读](docs/screenshots/layout-review-full.png)。
 - 双栏下可以拖动[详情栏分隔条](docs/screenshots/layout-review.png)，也可聚焦分隔条后按 ← 或 → 调整宽度，Home 恢复默认值。重新打开窗口会保留宽度偏好。
 - 按 Ctrl+K 搜索，使用 ↑ 和 ↓ 选择任务，Enter 打开，Esc 清空搜索。会话输入框内 Enter 换行，Shift+Enter 发送。终端输入框内 Enter 执行命令。输入法组合期间暂停工作台快捷键。
 - [终端](docs/screenshots/terminal-reading.png)保留最近约 64,000 个 UTF-16 代码单元。向上滚动可暂停跟随，点击“最新输出”回到末尾。
+- 当前开发版终端默认使用 cmd。在终端内可切换到系统 Windows PowerShell，切换前会提示结束当前任务的终端进程并清空输出，草稿保留。多行粘贴时先预览，再按 Enter 确认执行。控制字符会被拒绝。ANSI 颜色使用原生文字标记，高对比度模式沿用系统配色。
+- 并排查看时点击另一栏的任务标题即可切换，详情和终端跟随当前任务。会话和命令输入草稿分别保留。终端输入框无选区时按 Ctrl+C 可中断前台命令，有选区时复制所选文字。
 - [连接中断](docs/screenshots/offline.png)时，顶部可手动重新连接。仅实时更新暂停时，重连会复用仍在运行的本机服务。未发送的消息保留在当前窗口内。重连后请先确认任务状态，客户端不会自动重发消息或代为审批。
 - 通过 Codex app-server 适配器处理握手、流式消息、审批、续聊、用量、取消和恢复。Claude Code 适配器和 Anthropic Messages 本地兼容端点已提供，真实 Claude CLI 仍需本机安装。
 - SQLite 数据、事件和账本由服务端单写入。客户端只通过带 Bearer 的 /api/v1 访问服务。
+
+## 设置项目检查和验收
+
+1. 选择可信 Git 项目，进入「设置 → 项目」，点击「编辑项目检查和验收条件」。程序填 `node`、`git` 或本机 .exe 完整路径。参数每行一个，含空格的参数无需加引号。例如用 `node` 执行 `scripts/check.mjs`，参数第一行填 `scripts/check.mjs`，第二行填 `--strict`。请勿填写凭据，项目脚本会以当前用户权限执行。
+2. 每条命令独立设置 1–3600 秒超时。人工条件每行一条。保存只修改本项目的新任务默认值。已有任务请点「为当前任务选择检查和条件」，核对后应用。变更会使旧报告过期，需重新检查。
+3. 在「验收」逐条核对人工条件。可退回修改，也可在确实接受风险时选[人工豁免](docs/screenshots/layout-waiver.png)。为每个例外勾选「豁免」，填写本批项目的共同理由，再点「豁免并通过」。原检查失败记录和未验证标记会保留在时间线和 Markdown 中。重新检查需重新确认。
+   - 已配置检查但本轮只读时会列出跳过的命令，和「未配置自动检查」分开显示。取消或中断后保留已完成的检查，未取得结果的命令单独列出。此时请重新检查，不能直接验收。
+   - 没有运行 Agent 时也可以单独检查和停止。首次独立检查不会自动启动 Agent 修复。自动返工遇到权限拒绝、达到限制、相同快照再次失败等情况会停止，原因可在验收记录中查看。
+4. 在通用设置中调整并发任务数（1–8，默认 2）。提高上限可能立即启动队列任务。在「当前任务」设置自动返工（0 为关闭，最多 10 次），可设置项目日预算和本机账户月预算。共享软预算会影响其他相关任务，金额输入整数微美元。
+5. 在总览按项目、Agent 和状态筛选列表或看板。用量页支持按项目、任务、Agent、模型、服务商渠道及是否返工组合筛选。CSV 仅导出符合当前时间、会话范围和筛选条件的记录。
+   - 想看其他工具产生的用量，在本机模式打开「用量」，将[用量来源](docs/screenshots/layout-usage-source.png)从「仅 Outman」切到「日志 + Outman」。应用记住选择，打开用量页时读取本机 Codex 和 Claude Code 的日志。切回「仅 Outman」即可停止后续扫描。
+   - 进入用量页时只请求汇总。停留期间每分钟刷新一次，离开后停止定时刷新。统计卡右上角显示最近刷新时间，点击旁边的刷新按钮可立即更新。刷新保留筛选条件，不会主动展开记录。
+   - [查看用量记录](docs/screenshots/layout-usage-activity.png)位于图表下方，点击后按需查询，每次最多 40 条。收起或离开页面后释放已加载明细。直接导出 CSV 可获取当前筛选的全部记录，无需先展开。
+   - 合并结果按电脑本地日期展示，支持自选日期、趋势、模型 / 项目 / 智能体 / Token 类型明细和[活动日历](docs/screenshots/layout-usage-activity.png)。记录数与请求次数可能不同。历史缺失、其他设备及云端独有的用量无法从本地日志恢复。
+   - 已记账的会话优先使用 Outman 账本。外部记录不计入预算，未定价不按零元处理。套餐卡仅显示本次启动后手动查询的结果。截图使用隔离样例数据。
 
 ## 环境和启动
 
@@ -94,6 +119,14 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
     pnpm test:ui -- -LayoutOnly -Chords
     pnpm test:ui -- -ProjectsOnly
     pnpm test:ui -- -TrayOnly
+    pnpm test:ui -- -ReaderOnly
+    pnpm test:ui -- -ChecksOnly
+    pnpm test:ui -- -FiltersOnly
+    pnpm test:ui -- -DisplayOnly
+
+`-ReaderOnly` 检查读屏控件名称、快捷键提示与键盘审批流程，实际讲述人朗读需另行验证。`-DisplayOnly` 从测试窗口读取 DPI，在当前系统缩放下验证宽窄布局、最大化还原和草稿。可加 `-ExpectedDpi 120` 要求 125% 缩放，100%、150%、175%、200% 分别使用 96、144、168、192。脚本不更改系统显示设置。`-DisplayPause 12` 让宽窄布局各停留 12 秒供截屏，`-SoakMinutes 10` 额外观察进程、内存、句柄和草稿 10 分钟。
+
+仅在可独占鼠标的交互桌面使用 `-DisplayOnly -DragTitle` 或 `-TrayOnly -TrayMouse`。前者实测标题栏拖动，后者点击通知区图标。要测试解压包，可加 `-Executable` 指向其中的 outman.exe。
 
 如需复测审批倒计时，可额外运行以下命令。它会在隔离演示目录中运行整套界面测试，另等待一次真实的 120 秒超时。
 
@@ -103,10 +136,12 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 package:windows 生成未签名免安装 ZIP。当前包路径为 dist/outman-windows-x64.zip，入口为 dist/windows-x64/outman.exe。
 
+2026-12-25 的独立候选包在 `dist/p0-parallel/outman-windows-x64.zip`。完整解压后打开 `outman.exe`，或运行 `.\outman.exe --demo` 体验离线双任务。可用 `pwsh -File scripts/audit-windows.ps1 -Variant p0-parallel -ApprovalTimeout` 复核该候选。验证双终端还需本地编译的 Release NativeTests，详见 [审计记录](docs/AUDIT.md)。
+
 ## 安全边界和已知限制
 
 服务只监听 127.0.0.1，拒绝无 Bearer、错误 Host、网页 Origin 和重定向。桌面服务与终端子进程使用受限环境变量、匿名管道和 Job Object。工作区没有操作系统级网络或文件沙箱，用户批准的检查脚本仍可执行任意项目代码。
 
-Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。Claude Code 2.1.358 已通过本机模拟服务的对话、用量和重启续聊测试，尚未验证真实模型写入和读回。干净 Windows 用户环境、其他 DPI、Narrator 和真实输入法仍待验证。终端已验证中文、工作目录、调整尺寸和测试中的 Ctrl+C 路径，完整 ANSI 颜色和所有交互终端行为仍属后续工作。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
+Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。Claude Code 2.1.358 已通过本机模拟服务的对话、用量和重启续聊测试，尚未验证真实模型写入和读回。p0-parallel 解压版在独立 Windows 11 x64 普通账户下通过离线首启、Git 任务恢复和微软拼音候选及换行验证。开发机已通过真实通知区图标自动化点击验证。其他 DPI、Narrator 和长时间运行待测。开发版终端已验证中文、工作目录、调整尺寸、Ctrl+C、切换 Shell、彩色输出和多行执行确认。剪贴板多行粘贴尚待独立实测。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
 
 这是免安装包。关闭应用后删除发布目录即可卸载。正式数据需要单独删除 %LOCALAPPDATA%\\AgentWorkspace，删除前请导出需要保留的报告。应用不会自动删除用户项目、Worktree 或项目中的代码。

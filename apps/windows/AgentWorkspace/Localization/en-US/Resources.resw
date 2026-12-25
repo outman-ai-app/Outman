@@ -145,7 +145,14 @@
   <data name="ApplyTemplate" xml:space="preserve"><value>Use in new session</value></data>
   <data name="Favorite" xml:space="preserve"><value>Save</value></data>
   <data name="CloseTemplate" xml:space="preserve"><value>Close</value></data>
-  <data name="UsageTitle" xml:space="preserve"><value>Usage</value></data>
+  <data name="ByAgent" xml:space="preserve"><value>Agent</value></data>
+  <data name="ByType" xml:space="preserve"><value>Type</value></data>
+  <data name="UsageDates" xml:space="preserve"><value>Custom dates</value></data>
+  <data name="UsageMore" xml:space="preserve"><value>Show more records</value></data>
+  <data name="QuotaTitle" xml:space="preserve"><value>Plan quota</value></data>
+  <data name="ActivityTitle" xml:space="preserve"><value>Activity · 365 days</value></data>
+  <data name="HoursTitle" xml:space="preserve"><value>Hourly pattern · 30 days</value></data>
+  <data name="UsageTitle" xml:space="preserve"><value>Usage overview</value></data>
   <data name="ExportUsage" xml:space="preserve"><value>Export CSV</value></data>
   <data name="Day" xml:space="preserve"><value>Today</value></data>
   <data name="Week" xml:space="preserve"><value>7 days</value></data>
@@ -155,13 +162,13 @@
   <data name="AnyTime" xml:space="preserve"><value>All</value></data>
   <data name="AllSessions" xml:space="preserve"><value>All sessions</value></data>
   <data name="ThisSession" xml:space="preserve"><value>This session</value></data>
-  <data name="RunsTitle" xml:space="preserve"><value>Runs</value></data>
-  <data name="CostTitle" xml:space="preserve"><value>Known cost (USD)</value></data>
+  <data name="RunsTitle" xml:space="preserve"><value>Records</value></data>
+  <data name="CostTitle" xml:space="preserve"><value>Cost · USD</value></data>
   <data name="CacheTitle" xml:space="preserve"><value>Cache reads</value></data>
   <data name="BreakdownTitle" xml:space="preserve"><value>Breakdown</value></data>
   <data name="ByModel" xml:space="preserve"><value>Model</value></data>
   <data name="ByProject" xml:space="preserve"><value>Project</value></data>
-  <data name="UsageRowsTitle" xml:space="preserve"><value>Run details</value></data>
+  <data name="UsageRowsTitle" xml:space="preserve"><value>Usage records</value></data>
   <data name="BaseRef" xml:space="preserve"><value>Base branch</value></data>
   <data name="ChannelNameHint" xml:space="preserve"><value>e.g. Development</value></data>
   <data name="ModelHint" xml:space="preserve"><value>e.g. claude-sonnet-4-6</value></data>
@@ -169,6 +176,8 @@
   <data name="Seconds" xml:space="preserve"><value>Run time limit (seconds)</value></data>
   <data name="SecondsHint" xml:space="preserve"><value>Leave blank to keep the current value</value></data>
   <data name="Cap" xml:space="preserve"><value>Task soft budget (microdollars)</value></data>
+  <data name="DayCap" xml:space="preserve"><value>Project daily cap (microdollars)</value></data>
+  <data name="MonthCap" xml:space="preserve"><value>Account monthly cap (microdollars)</value></data>
   <data name="CapHint" xml:space="preserve"><value>1,000,000 microdollars = USD 1</value></data>
   <data name="Rates" xml:space="preserve"><value>Rates (microdollars per million tokens)</value></data>
   <data name="RatesHint" xml:space="preserve"><value>Input, cache read, cache write, output</value></data>
@@ -197,6 +206,8 @@
   <data name="CopyCase" xml:space="preserve"><value>Bilingual copy</value></data>
   <data name="ManualReview" xml:space="preserve"><value>Manual review</value></data>
   <data name="CheckHeading" xml:space="preserve"><value>Checks for new tasks</value></data>
+  <data name="EditChecks" xml:space="preserve"><value>Edit project checks and criteria</value></data>
+  <data name="ApplyChecks" xml:space="preserve"><value>Choose checks for this task</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>Windows Credential Manager stores the key.</value></data>
   <data name="NewChannel" xml:space="preserve"><value>＋ Add provider</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>Cancel</value></data>

@@ -135,7 +135,7 @@ wstring chatHint()
 }
 bool canSubmit()
 {
-    if (submittingMessage || !ready || (!isChat() && (!project || !gitReady)))
+    if (historyOnly() || submittingMessage || !ready || (!isChat() && (!project || !gitReady)))
         return false;
     if (demo)
         return true;
@@ -531,7 +531,20 @@ void connectInput()
                                                 : searchIndex - 1);
         list().ScrollIntoView(list().Items().GetAt(searchIndex));
     });
-    control<C::TextBox>(L"Line").KeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
+    control<C::TextBox>(L"Line").Paste([this](auto &&, C::TextControlPasteEventArgs const &args) {
+        args.Handled(true);
+        pasteShell();
+    });
+    control<C::TextBox>(L"Line").PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
+        if (args.Key() == Key::C && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
+            GetKeyState(VK_SHIFT) >= 0 && !inputBusy() && tab == L"Console" &&
+            !control<C::TextBox>(L"Line").SelectionLength())
+        {
+            args.Handled(true);
+            if (!args.KeyStatus().WasKeyDown)
+                action(L"Break");
+            return;
+        }
         if (args.Key() != Key::Enter || inputBusy() || tab != L"Console")
             return;
         args.Handled(true);
@@ -547,11 +560,7 @@ void setupLogView()
     logUpdates.Tick([this](auto &&, auto &&) {
         if (tab != L"Console" || !selected)
             return;
-        auto key = sessionId();
-        if (clippedLogs.contains(key))
-            text(L"PaneNote",
-                 english ? L"Showing the latest 64,000 characters." : L"仅保留最近的 64,000 个字符。");
-        text(L"Details", output[key]);
+        paintShell(sessionId());
         scrollLog();
     });
     auto log = control<C::ScrollViewer>(L"LogView");
@@ -570,7 +579,34 @@ void setupLogView()
         show(L"LogLatest", !followLog);
     });
     control<C::TextBlock>(L"Details").SizeChanged([this](auto &&, auto &&) { scrollLog(); });
-    log.SizeChanged([this](auto &&, auto &&) { scrollLog(); });
+    log.SizeChanged([this](auto &&, auto &&) { resizeShell(); scrollLog(); });
+}
+void resizeShell()
+{
+    if (!selected || tab != L"Console" || !pane || page != L"Workspace")
+        return;
+    auto shell = terminals.find(sessionId());
+    auto view = control<C::ScrollViewer>(L"LogView");
+    if (shell == terminals.end() || view.ActualWidth() < 100 || view.ActualHeight() < 100)
+        return;
+    auto details = control<C::TextBlock>(L"Details");
+    C::TextBlock ruler;
+    ruler.FontFamily(details.FontFamily());
+    ruler.FontSize(details.FontSize());
+    ruler.Text(L"0000000000");
+    ruler.Measure({1000, 1000});
+    double cell = std::max(1., ruler.DesiredSize().Width / 10.);
+    auto cols = (short)std::clamp((view.ActualWidth() - 40.) / cell, 10., 1000.);
+    auto rows = (short)std::clamp((view.ActualHeight() - 80.) / details.LineHeight(), 2., 500.);
+    try
+    {
+        shell->second->resize(cols, rows);
+        X::Automation::AutomationProperties::SetItemStatus(view, to_hstring(cols) + L"x" + to_hstring(rows));
+    }
+    catch (hresult_error const &)
+    {
+        text(L"Status", english ? L"Could not resize terminal" : L"终端尺寸调整失败");
+    }
 }
 winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer logUpdates{nullptr};
 double lastLogOffset = 0;

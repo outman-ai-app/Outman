@@ -17,7 +17,7 @@ export function ensure(
 }
 export const hash = (s: string | Buffer) =>
   createHash("sha256").update(s).digest("hex");
-const gitExe = locate("git");
+export const gitExe = locate("git");
 export const gitAvailable = !!gitExe;
 export async function git(cwd: string, ...args: string[]) {
   ensure(gitExe, "GIT_MISSING");
@@ -112,22 +112,78 @@ export async function createTree(
   const sha = await resolveBase(p.root, base);
   const branch = "agent/" + id.slice(0, 12),
     worktree = join(folder, id);
+  const ref =
+    base === "HEAD" ? info.branch : base.replace(/^refs\/heads\//, "");
+  const baseBranch =
+    ref &&
+    (
+      await git(
+        p.root,
+        "for-each-ref",
+        "--format=%(refname)",
+        "refs/heads/" + ref,
+      )
+    )
+      .split(/\r?\n/)
+      .includes("refs/heads/" + ref)
+      ? ref
+      : info.branch;
+  ensure(
+    !existsSync(worktree) && !existsSync(join(p.common, "worktrees", id)),
+    "WORKTREE_FAILED",
+  );
   await git(p.root, "worktree", "add", "-b", branch, worktree, sha).catch(
     () => {
       throw Error("WORKTREE_FAILED");
     },
   );
-  return { branch, worktree, base: sha, common: p.common };
+  return {
+    branch,
+    worktree,
+    base: sha,
+    common: p.common,
+    baseRef: base,
+    baseBranch,
+    treeIdentity: treeIdentity(worktree, join(p.common, "worktrees", id)),
+  };
+}
+// File IDs and creation times distinguish a replacement at the same path.
+export function treeIdentity(worktree: string, admin: string) {
+  return hash(
+    JSON.stringify(
+      [worktree, admin].map((path) => {
+        const stat = lstatSync(path, { bigint: true });
+        ensure(
+          stat.isDirectory() &&
+            !stat.isSymbolicLink() &&
+            canonical(path) === path,
+          "UNSAFE_PATH",
+        );
+        return [String(stat.dev), String(stat.ino), String(stat.birthtimeNs)];
+      }),
+    ),
+  );
 }
 export type Tree = {
+  baseRef?: string;
+  baseBranch?: string;
+  treeIdentity?: string;
+  cleanedAt?: string;
   worktree: string;
   common: string;
   branch: string;
   base: string;
 };
 export async function verify(t: Tree) {
+  ensure(!t.cleanedAt, "WORKTREE_CLEANED");
   const root = canonical(t.worktree);
   ensure(root === t.worktree, "UNSAFE_PATH");
+  if (t.treeIdentity)
+    ensure(
+      treeIdentity(root, join(t.common, "worktrees", basename(root))) ===
+        t.treeIdentity,
+      "WORKTREE_REPLACED",
+    );
   const common = (await git(root, "rev-parse", "--git-common-dir")).trim();
   ensure(
     canonical(resolve(root, common)) === t.common &&
@@ -137,7 +193,10 @@ export async function verify(t: Tree) {
   return root;
 }
 const sensitive = /(^|\/)(\.env[^/]*|\.npmrc|id_rsa|[^/]*\.(pem|key|pfx))$/i;
-export async function snapshot(t: Tree, specs: unknown) {
+export async function snapshot(
+  t: Tree & { criteria?: string[] },
+  specs: unknown,
+) {
   const cwd = await verify(t),
     head = (await git(cwd, "rev-parse", "HEAD")).trim();
   const changes = await git(
@@ -194,7 +253,15 @@ export async function snapshot(t: Tree, specs: unknown) {
           : bytes.subarray(0, 128001).toString().replace(/^/gm, "+ "));
   }
   const snapshotId = hash(
-    JSON.stringify([t.base, head, index, hash(changes), digests, specs]),
+    JSON.stringify([
+      t.base,
+      head,
+      index,
+      hash(changes),
+      digests,
+      specs,
+      ...(t.criteria?.length ? [t.criteria] : []),
+    ]),
   );
   return {
     snapshotId,

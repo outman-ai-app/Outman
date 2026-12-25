@@ -1,10 +1,10 @@
 // Native navigation and view-only state. No scheduler or extension installs.
-wstring page = L"Workspace", filterMode = L"AllTasks", category = L"Discover", period = L"Week",
-        dimension = L"ByAgent";
+wstring page = L"Workspace", filterMode = L"AllTasks", category = L"Discover", period = L"Day",
+        dimension = L"ByModel";
 bool board = false;
 struct Location
 {
-    wstring page, task, filter, projectId;
+    wstring page, task, filter, projectId, inboxCategory;
 };
 std::vector<Location> previousPages, nextPages;
 wstring sessionId()
@@ -13,7 +13,7 @@ wstring sessionId()
 }
 Location currentPage()
 {
-    return {page, sessionId(), filterMode, activeProjectId()};
+    return {page, sessionId(), filterMode, activeProjectId(), inboxCategory};
 }
 void recordPage()
 {
@@ -64,9 +64,11 @@ void adaptPages(double width)
     double pad = std::max(size == 2 ? 36. : 16., (width - 1120.) / 2.);
     for (auto id : {L"OverviewView", L"MarketView", L"ArtifactsView", L"ScheduleView", L"UsageView"})
         control<C::ScrollViewer>(id).Padding({pad, 18, pad, 36});
-    if (size == pageSize)
+    int layout = width<560?0:width<900?1:width<1080?2:3;
+    if (size == pageSize && layout==usageLayout)
         return;
     pageSize = size;
+    usageLayout=layout;
     auto search = control<C::Grid>(L"SearchTemplates");
     search.Width(size == 2 ? 265. : std::numeric_limits<double>::quiet_NaN());
     search.HorizontalAlignment(size == 2 ? X::HorizontalAlignment::Right : X::HorizontalAlignment::Stretch);
@@ -79,7 +81,7 @@ void adaptPages(double width)
         for (int i = 0; i < cols; i++)
         {
             C::ColumnDefinition c;
-            double weight = id == L"Charts" && i == 0 ? 1.6 : id == L"PlanFields" && i == 0 ? 2. : 1.;
+            double weight = (id == L"Charts" || id==L"ActivityCharts") && i == 0 ? (usageLayout>=3?1.85:1.5) : id == L"PlanFields" && i == 0 ? 2. : 1.;
             bool fit = ((id == L"Filters" || id == L"FilesHeader") && i == 1) ||
                        ((id == L"Categories" || id == L"Period") && i == 0 && cols > 1);
             c.Width({weight, fit ? X::GridUnitType::Auto : X::GridUnitType::Star});
@@ -103,17 +105,24 @@ void adaptPages(double width)
     for (auto grid : {L"AuthFields", L"BillingFields", L"EndpointFields"})
         arrange(grid, size == 0 ? 1 : 2);
     arrange(L"LimitFields", size == 0 ? 1 : 2);
-    for (auto id : {L"Stats", L"Totals"})
+    arrange(L"InboxFilters", size == 0 ? 2 : 4);
+    for (auto id : {L"Stats", L"InboxStats"})
         arrange(id, size == 2 ? 4 : 2);
-    for (auto id : {L"Charts", L"Period", L"Filters", L"Categories"})
+    for (auto id : {L"Filters", L"Categories"})
         arrange(id, size == 2 ? 2 : 1);
     for (auto id : {L"PlanTop", L"PlanBottom", L"PlanFields", L"ArtTop", L"ArtBottom"})
         arrange(id, size == 0 ? 1 : 3);
     arrange(L"FilesHeader", size == 0 ? 1 : 2);
+    arrange(L"UsageIntro",layout==0?1:2);
+    arrange(L"Totals",layout>=2?4:2);
+    arrange(L"Period",layout>=2?2:1);
+    arrange(L"Charts",layout>=2?2:1);
+    arrange(L"ActivityCharts",layout>=2?2:1);
+    if(page==L"Usage")drawUsage();
     if (page == L"Overview")
         drawOverview();
     for (auto id : {L"Day", L"Week", L"Month", L"Quarter", L"Year", L"AnyTime"})
-        button(id).MinWidth(size == 0 ? 45 : 62);
+        button(id).MinWidth(0);
     if (page == L"Market")
         drawCatalog();
 }
@@ -121,6 +130,8 @@ static int taskLane(JsonObject const &t)
 {
     if (t.GetNamedBoolean(L"archived"))
         return 3;
+    if (t.HasKey(L"cleanedAt"))
+        return 2;
     auto s = get(t, L"status");
     if (s == L"waiting_approval")
         return 0;
@@ -128,8 +139,7 @@ static int taskLane(JsonObject const &t)
         return 1;
     return (s == L"answered" || s == L"accepted" || s == L"cancelled") ? 2 : 0;
 }
-JsonArray ledger;
-wstring csv;
+JsonArray usageBuckets;
 struct Plan
 {
     wstring title, goal, time;
@@ -275,6 +285,7 @@ void openTask(wstring id, wstring target = L"Checks")
 }
 wstring projectName(wstring id)
 {
+    if(id.starts_with(L"log-")) return logProjects.contains(id)?logProjects.at(id):(english?L"External project":L"外部项目");
     if (id == L"chat")
         return english ? L"Chat" : L"普通对话";
     for (auto v : projects)
@@ -282,8 +293,151 @@ wstring projectName(wstring id)
             return get(v.GetObject(), L"name");
     return L"—";
 }
+using Filters = std::map<wstring, wstring>;
+Filters taskFilters, usageFilters;
+wstring filterValue(JsonObject const &entry, wstring const &key)
+{
+    if (key == L"status" && get(entry, L"status") == L"running" && entry.HasKey(L"preparation") &&
+        get(entry.GetNamedObject(L"preparation"), L"status") == L"running")
+        return L"preparing";
+    if (key == L"status" && entry.HasKey(L"cleanedAt"))
+        return L"cleaned";
+    if (entry.GetNamedBoolean(L"external",false) && key==L"repair") return L"external";
+    if (key == L"repair")
+        return entry.GetNamedBoolean(L"repair", false) ? L"1" : L"0";
+    return get(entry, hstring(key));
+}
+bool matchesFilters(JsonObject const &entry, Filters const &filters)
+{
+    for (auto const &[key, value] : filters)
+        if (filterValue(entry, key) != value)
+            return false;
+    return true;
+}
+void filterLabel(bool usage)
+{
+    auto count = (usage ? usageFilters : taskFilters).size();
+    auto b = button(usage ? L"UsageFilters" : L"TaskFilters");
+    wstring label = usage ? (english ? L"Filter usage" : L"筛选用量") : (english ? L"Filter tasks" : L"筛选任务");
+    if (count)
+        label += L"  ·  " + std::to_wstring(count);
+    b.Content(box_value(hstring(label)));
+    X::Automation::AutomationProperties::SetName(b, label);
+}
+winrt::fire_and_forget chooseFilters(bool usage)
+{
+    if (dialogOpen)
+        co_return;
+    dialogOpen = true;
+    try
+    {
+        auto dialog =
+            prompt(usage ? (english ? L"Filter usage" : L"筛选用量") : (english ? L"Filter tasks" : L"筛选任务"),
+                   L"\uE71C", english ? L"Apply" : L"应用");
+        dialog.SecondaryButtonText(english ? L"Clear filters" : L"清除筛选");
+        auto &current = usage ? usageFilters : taskFilters;
+        C::StackPanel body;
+        body.Spacing(12);
+        std::map<wstring, C::ComboBox> fields;
+        std::map<wstring, wstring> names;
+        for (auto v : tasks)
+            names[get(v.GetObject(), L"id")] = get(v.GetObject(), L"title");
+        for (auto v : channels)
+            names[get(v.GetObject(), L"id")] = get(v.GetObject(), L"name");
+        auto add = [&](wstring key, hstring title) {
+            C::ComboBox box;
+            box.Header(box_value(title));
+            box.HorizontalAlignment(X::HorizontalAlignment::Stretch);
+            X::Automation::AutomationProperties::SetAutomationId(box, L"Filter_" + key);
+            box.Items().Append(box_value(hstring(english ? L"All" : L"全部")));
+            std::set<wstring> values;
+            for (auto entry : usage ? usageBuckets : tasks)
+                values.insert(filterValue(entry.GetObject(), key));
+            auto chosen = current.find(key);
+            if (chosen != current.end())
+                values.insert(chosen->second);
+            int selectedIndex = 0;
+            for (auto const &id : values)
+            {
+                wstring caption = id;
+                if (key == L"projectId")
+                    caption = projectName(id) + (id == L"chat" ? L""s : L" · " + id.substr(0, 8));
+                if ((key == L"taskId" || key == L"provider") && names.contains(id))
+                    caption = names[id].substr(0, 60) + L" · " + id.substr(0, 8);
+                if (key == L"taskId" && id.starts_with(L"log-"))
+                    caption = (english ? L"External session · "s : L"外部会话 · "s) + id.substr(4, 8);
+                if (key == L"provider" && id == L"external")
+                    caption = english ? L"Local logs" : L"本机日志";
+                if (key == L"repair")
+                    caption = id == L"1" ? (english ? L"Repairs" : L"返工") : (english ? L"Other runs" : L"非返工");
+                if (key == L"status")
+                    caption = label(id);
+                if (id == L"default")
+                    caption = english ? L"Default" : L"默认";
+                if(id==L"external")caption=english?L"Agent logs":L"外部日志";
+                if (caption.empty())
+                    caption = english ? L"Unknown" : L"未知";
+                C::ComboBoxItem item;
+                item.Tag(box_value(hstring(id)));
+                item.Content(box_value(hstring(caption)));
+                box.Items().Append(item);
+                if (chosen != current.end() && id == chosen->second)
+                    selectedIndex = (int)box.Items().Size() - 1;
+            }
+            box.SelectedIndex(selectedIndex);
+            fields.emplace(key, box);
+            body.Children().Append(box);
+        };
+        add(L"projectId", english ? L"Project" : L"项目");
+        if (usage)
+            add(L"taskId", english ? L"Task" : L"任务");
+        add(L"agent", L"Agent");
+        if (usage)
+        {
+            add(L"model", english ? L"Model" : L"模型");
+            add(L"provider", english ? L"Provider channel" : L"服务商渠道");
+            add(L"repair", english ? L"Run type" : L"运行类型");
+        }
+        else
+            add(L"status", english ? L"Status" : L"状态");
+        C::ScrollViewer scroll;
+        scroll.MaxHeight(std::clamp(root.ActualHeight() - 230., 140., 490.));
+        scroll.Content(body);
+        dialog.Content(scroll);
+        auto result = co_await dialog.ShowAsync();
+        if (result != C::ContentDialogResult::None)
+        {
+            Filters next;
+            if (result == C::ContentDialogResult::Primary)
+                for (auto const &[key, box] : fields)
+                    if (box.SelectedIndex() > 0)
+                        next[key] = wstring(unbox_value<hstring>(box.SelectedItem().as<C::ComboBoxItem>().Tag()));
+            current = std::move(next);
+            if (usage)
+                drawUsage();
+            else
+                drawOverview();
+        }
+    }
+    catch (...)
+    {
+        actionError(L"OPERATION_FAILED");
+    }
+    dialogOpen = false;
+}
+#include "Inbox.inl"
 void drawOverview()
 {
+    bool mail = filterMode == L"Inbox";
+    show(L"Stats", !mail);
+    show(L"InboxStats", mail);
+    show(L"InboxFilters", mail);
+    show(L"OverviewFilters", !mail);
+    show(L"TaskFilters", !mail);
+    text(L"OverviewTitle", mail ? (english ? L"Inbox" : L"收件箱") : (english ? L"Overview" : L"总览"));
+    text(L"OverviewIntro", mail ? (english ? L"Across all projects. Each task is counted once." : L"汇总所有项目的待办，同一任务只计一次。") :
+        (english ? L"Track progress across projects and see what needs your attention." : L"查看所有项目的进展，优先处理需要你确认的事项。"));
+    filterLabel(false);
     group(filterMode, {L"AllTasks", L"ActiveFilter", L"Pending", L"Finished", L"Archived"});
     mark(L"Board", board);
     mark(L"Rows", !board);
@@ -294,9 +448,12 @@ void drawOverview()
     for (int i = 0; i < 4; i++)
         stack(hstring(L"Lane" + std::to_wstring(i))).Children().Clear();
     int counts[4] = {}, total = 0;
-    for (auto v : tasks)
+    if (mail)
+        total = drawInbox(board ? stack(L"Lane0") : rows);
+    else for (auto v : tasks)
     {
         auto t = v.GetObject();
+        if (!matchesFilters(t,taskFilters)) continue;
         auto state = get(t, L"status"), id = get(t, L"id");
         bool archived = t.GetNamedBoolean(L"archived");
         int lane = taskLane(t);
@@ -304,7 +461,7 @@ void drawOverview()
         if (all ? archived : filterMode != modes[lane])
             continue;
         auto b = tile(L"OverviewTask" + std::to_wstring(total++), get(t, L"title"),
-                      projectName(get(t, L"projectId")) + L"    " + label(state), [this, id] { openTask(id); });
+                      projectName(get(t, L"projectId")) + L"    " + taskLabel(t), [this, id] { openTask(id); });
         auto copy = b.Content().as<C::StackPanel>();
         auto stateLabel = copy.Children().GetAt(1).as<C::TextBlock>();
         if (state == L"waiting_approval")
@@ -321,7 +478,7 @@ void drawOverview()
                 break;
             }
         }
-        stateLabel.Foreground(tone(state == L"check_failed" || state == L"failed" ? L"FailColor"
+        stateLabel.Foreground(tone(t.HasKey(L"cleanedAt") ? L"History" : state == L"check_failed" || state == L"failed" ? L"FailColor"
                                    : lane == 2                                    ? L"PassColor"
                                    : lane == 0                                    ? L"BlueBrush"
                                                                                   : L"History"));
@@ -352,7 +509,7 @@ void drawOverview()
                                               : control<C::Border>(L"RightPane").BorderBrush());
         if (i == 3)
             text(L"LaneArchived", label.c_str());
-        text(hstring(L"LaneCount" + index), std::to_wstring(counts[i]));
+        text(hstring(L"LaneCount" + index), std::to_wstring(mail && !i ? total : counts[i]));
     }
     auto kanban = control<C::Grid>(L"Kanban");
     kanban.ColumnDefinitions().Clear();
@@ -362,7 +519,7 @@ void drawOverview()
     for (int i = 0; i < 4; ++i)
     {
         auto index = std::to_wstring(i);
-        bool visible = all ? i != 3 : filterMode == modes[i];
+        bool visible = mail ? i == 0 : all ? i != 3 : filterMode == modes[i];
         show(hstring(L"Column" + index), visible);
         if (!visible)
             continue;
@@ -385,7 +542,18 @@ void drawOverview()
     show(L"OverviewRows", !board && total);
     show(L"Kanban", board && total);
     show(L"OverviewEmpty", !total);
-    bool reset = filterMode != L"AllTasks";
+    text(L"LanePending", mail ? inboxLabel(inboxCategory) : (english ? L"Pending"s : L"待处理"s));
+    if (mail) {
+        bool filtered = inboxCategory != L"all";
+        text(L"OverviewEmptyTitle", filtered ? (english ? L"No tasks in this category" : L"当前分类没有任务") :
+            (english ? L"All caught up" : L"已处理完所有待办"));
+        text(L"EmptyHint", filtered ? (english ? L"See the other categories for more tasks." : L"切换分类查看其他任务。") :
+            (english ? L"New requests and alerts will appear here." : L"新的审批、验收和提醒会显示在这里。"));
+        button(L"EmptyAction").Content(box_value(hstring(filtered ? (english ? L"All requests" : L"查看全部待办") :
+            (english ? L"Show all tasks" : L"查看全部任务"))));
+        return;
+    }
+    bool reset = filterMode != L"AllTasks" || !taskFilters.empty();
     button(L"EmptyAction")
         .Content(box_value(hstring(reset ? (english ? L"Show all tasks" : L"查看全部任务")
                                          : (english ? L"New session" : L"新建会话"))));
@@ -758,192 +926,18 @@ static wstring dateLabel(long long day)
     FileTimeToSystemTime(&file, &t);
     return std::to_wstring(t.wMonth) + L"/" + std::to_wstring(t.wDay);
 }
-void drawUsage()
+wstring usageCell(wstring value)
 {
-    group(period, {L"Day", L"Week", L"Month", L"Quarter", L"Year", L"AnyTime"});
-    group(dimension, {L"ByAgent", L"ByModel", L"ByProject"});
-    int days = period == L"Day"       ? 1
-               : period == L"Week"    ? 7
-               : period == L"Month"   ? 30
-               : period == L"Quarter" ? 90
-               : period == L"Year"    ? 365
-                                      : 0;
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    auto today = localDay(now);
-    auto list = stack(L"UsageRows").Children();
-    list.Clear();
-    auto shares = stack(L"Shares").Children();
-    shares.Clear();
-    std::map<int, long long> series;
-    std::map<wstring, long long> breakdown;
-    std::set<wstring> runs;
-    long long tokens = 0, read = 0, micros = 0;
-    int unknown = 0, priced = 0, missing = 0, span = 1;
-    bool scoped = control<C::ComboBox>(L"Scope").SelectedIndex() == 1;
-    text(L"UsageNote",
-         demo ? (english ? L"Simulated usage and cost for the offline demo" : L"离线演示的模拟用量与费用")
-              : (english ? L"Usage and known costs on this device. Provider invoices are not connected."
-                         : L"本机记录的用量与已知费用，未接入供应商账单。"));
-    csv = L"\uFEFFutc,runId,agent,tokens,cacheRead,microUSD,source\r\n";
-    for (auto v : ledger)
+    if (!value.empty() && wstring(L"=+-@\t\r\n").find(value.front()) != wstring::npos) value.insert(0,1,L'\'');
+    wstring cell = L"\"";
+    for (auto c : value)
     {
-        auto e = v.GetObject();
-        auto tid = get(e, L"taskId"), at = get(e, L"at"), id = get(e, L"runId");
-        if (scoped && (!selected || tid != get(selected, L"id")))
-            continue;
-        SYSTEMTIME utc{}, local{};
-        if (swscanf_s(at.c_str(), L"%hu-%hu-%huT%hu:%hu:%hu", &utc.wYear, &utc.wMonth, &utc.wDay, &utc.wHour,
-                      &utc.wMinute, &utc.wSecond) != 6 ||
-            !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local))
-            continue;
-        int age = (int)(today - localDay(local));
-        if (age < 0 || (days && age >= days))
-            continue;
-        span = std::max(span, age + 1);
-        auto units = e.GetNamedValue(L"units");
-        auto agentName = get(e, L"agent");
-        runs.insert(id);
-        wstring key = dimension == L"ByAgent"   ? agentName
-                      : dimension == L"ByModel" ? get(e, L"model")
-                                                : projectName(get(e, L"projectId"));
-        long long n = 0, cache = 0;
-        wstring split;
-        bool known = units.ValueType() == JsonValueType::Object;
-        if (known)
-        {
-            auto u = units.GetObject();
-            cache = (long long)u.GetNamedNumber(L"read");
-            read += cache;
-            for (auto k : {L"input", L"write", L"read", L"output"})
-                n += (long long)u.GetNamedNumber(k);
-            split = (english ? L"\nInput "s : L"\n输入 "s) +
-                    std::to_wstring((long long)u.GetNamedNumber(L"input")) +
-                    (english ? L"    Output " : L"    输出 ") +
-                    std::to_wstring((long long)u.GetNamedNumber(L"output")) +
-                    (english ? L"    Cache read " : L"    缓存读取 ") + std::to_wstring(cache) +
-                    (english ? L"    Cache write " : L"    缓存写入 ") +
-                    std::to_wstring((long long)u.GetNamedNumber(L"write"));
-            tokens += n;
-            series[days == 1 ? local.wHour : age] += n;
-            breakdown[key] += n;
-        }
-        else
-            missing++;
-        long long cost = -1;
-        wstring source = L"unknown";
-        for (auto k : {L"paid", L"estimate", L"cli"})
-            if (e.HasKey(k) && e.GetNamedValue(k).ValueType() == JsonValueType::Number)
-            {
-                cost = (long long)e.GetNamedNumber(k);
-                source = k;
-                break;
-            }
-        if (cost >= 0)
-        {
-            micros += cost;
-            priced++;
-        }
-        else
-            unknown++;
-        wstring caption =
-            agentName + L"    " + id.substr(0, 8) + L"    " +
-            (known ? std::to_wstring(n) + L" tokens" : (english ? L"Unknown usage" : L"用量未知"));
-        auto fee =
-            cost < 0 ? (english ? L"Unknown cost"s : L"费用未知"s) : L"USD " + std::to_wstring(cost / 1e6);
-        list.Append(tile(L"UsageRow" + std::to_wstring(list.Size()), caption,
-                         std::to_wstring(local.wYear) + L"/" + dateLabel(today - age) + L"    " + fee +
-                             (demo                    ? (english ? L"  Demo" : L"  模拟")
-                              : source == L"estimate" ? (english ? L"  Estimate" : L"  估算")
-                              : source == L"cli"      ? L"  CLI"
-                              : source == L"paid"     ? (english ? L"  Paid" : L"  已支付")
-                                                      : L"") +
-                             (e.GetNamedBoolean(L"repair") ? (english ? L"    Repair" : L"    返工") : L"") +
-                             split,
-                         [this, tid] { openTask(tid); }));
-        csv += at + L"," + id + L"," + agentName + L"," + (known ? std::to_wstring(n) : L"") + L"," +
-               (known ? std::to_wstring(cache) : L"") + L"," + (cost >= 0 ? std::to_wstring(cost) : L"") +
-               L"," + (demo ? L"demo" : source) + L"\r\n";
+        if(c == L'"') cell += c;
+        cell += c;
     }
-    button(L"ExportUsage").IsEnabled(list.Size() > 0);
-    if (!list.Size())
-        list.Append(note(scoped && !selected
-                             ? (english ? L"Select a session first." : L"请先选择一个会话。")
-                             : (english ? L"No usage recorded for this period." : L"这段时间没有用量记录。"),
-                         14, true));
-    text(L"Total0", missing && !tokens ? L"—" : std::to_wstring(tokens));
-    text(L"Total1", std::to_wstring(runs.size()));
-    text(L"Total2", priced ? std::to_wstring(micros / 1e6) : L"—");
-    text(L"Total3", tokens ? std::to_wstring((int)(100.0 * read / tokens)) + L"%" : L"—");
-    text(L"Sub0", missing ? std::to_wstring(missing) + (english ? L" missing usage records" : L" 条用量缺失")
-                          : (english ? L"Input, output and cache" : L"含输入、输出和缓存"));
-    text(L"Sub1", (english ? L"Runs with usage data" : L"有用量记录的运行"));
-    text(L"Sub2", unknown ? std::to_wstring(unknown) + (english ? L" unknown costs" : L" 条费用未知")
-                  : demo  ? (english ? L"Simulated cost" : L"模拟费用")
-                          : (english ? L"Known subtotal" : L"已知小计"));
-    text(L"Sub3", std::to_wstring(read) + L" tokens");
-    if (!days)
-        days = span;
-    int count = period == L"Day" ? 24 : std::min(30, days);
-    std::vector<long long> bins(count);
-    for (auto [k, v] : series)
-        bins[period == L"Day" ? k : (days - 1 - k) * count / days] += v;
-    auto bars = control<C::Grid>(L"Bars");
-    auto axis = control<C::Grid>(L"Axis");
-    axis.Children().Clear();
-    axis.ColumnDefinitions().Clear();
-    bars.Children().Clear();
-    bars.ColumnDefinitions().Clear();
-    long long maximum = std::max(1LL, *std::max_element(bins.begin(), bins.end()));
-    for (int i = 0; i < count; i++)
-    {
-        bars.ColumnDefinitions().Append(C::ColumnDefinition());
-        axis.ColumnDefinitions().Append(C::ColumnDefinition());
-        int start = (i * days + count - 1) / count, end = ((i + 1) * days + count - 1) / count - 1;
-        auto tick = period == L"Day" ? std::to_wstring(i) + L":00" : dateLabel(today - days + 1 + start);
-        auto range = period != L"Day" && end > start ? tick + L" – " + dateLabel(today - days + 1 + end) : tick;
-        C::Border bar;
-        bar.MaxWidth(32);
-        bar.Height(bins[i] ? std::max(4., 122. * bins[i] / maximum) : 2);
-        bar.VerticalAlignment(X::VerticalAlignment::Bottom);
-        bar.CornerRadius({4, 4, 0, 0});
-        bar.Background(control<C::TextBlock>(bins[i] ? L"BlueBrush" : L"History").Foreground());
-        if (!bins[i])
-            bar.Opacity(.25);
-        C::Grid::SetColumn(bar, i);
-        C::ToolTipService::SetToolTip(
-            bar, box_value(hstring(range + L"  ·  " + std::to_wstring(bins[i]) + L" tokens")));
-        bars.Children().Append(bar);
-    }
-    int labels = std::min(count, period == L"Day" ? 5 : 7);
-    for (int i = 0; i < labels; i++)
-    {
-        int tick = i * (count - 1) / std::max(1, labels - 1);
-        auto label = note(period == L"Day" ? std::to_wstring(tick) + L":00"
-                                           : dateLabel(today - days + 1 + (tick * days + count - 1) / count),
-                          12, true);
-        C::Grid::SetColumn(label, i * count / labels);
-        C::Grid::SetColumnSpan(label, (i + 1) * count / labels - i * count / labels);
-        label.HorizontalAlignment(X::HorizontalAlignment::Center);
-        axis.Children().Append(label);
-    }
-    text(L"ChartTitle", period == L"Day" ? (english ? L"Hourly usage" : L"每小时用量")
-                                         : (english ? L"Token trend" : L"Token 趋势"));
-    text(L"Timeline", period == L"Day" ? (english ? L"Today 00:00 to 23:59" : L"今天 00:00 至 23:59")
-                                       : (english ? L"Last " + std::to_wstring(days) + L" days · local time"
-                                                  : L"最近 " + std::to_wstring(days) + L" 天  ·  本地时间"));
-    if (breakdown.empty())
-        shares.Append(note((english ? L"No token data yet" : L"暂无可统计的 Token"), 13, true));
-    for (auto &[name, value] : breakdown)
-    {
-        shares.Append(note(name + L"    " + std::to_wstring(value), 14));
-        C::ProgressBar p;
-        p.Maximum((double)std::max(1LL, tokens));
-        p.Value((double)value);
-        p.Foreground(control<C::TextBlock>(L"BlueBrush").Foreground());
-        shares.Append(p);
-    }
+    return cell + L"\"";
 }
+#include "Usage.inl"
 
 wstring pref = L"Pref0";
 JsonObject spending{nullptr};
@@ -954,16 +948,22 @@ bool checkLimits()
     auto cap = wstring(control<C::TextBox>(L"Cap").Text());
     auto seconds = wstring(control<C::TextBox>(L"Seconds").Text());
     auto rates = wstring(control<C::TextBox>(L"Rates").Text());
+    auto day = wstring(control<C::TextBox>(L"DayCap").Text());
+    auto month = wstring(control<C::TextBox>(L"MonthCap").Text());
     auto micros = limits::amount(cap), time = limits::amount(seconds);
     bool priced = demo || (selected && selected.HasKey(L"price")) || limits::ratesReady(rates);
     // Keep an existing draft editable when the user clears pricing to set only a time limit.
     control<C::TextBox>(L"Cap").IsEnabled(priced || !cap.empty());
-    bool dirty = !cap.empty() || !seconds.empty() || !rates.empty();
+    control<C::TextBox>(L"DayCap").IsEnabled(priced || !day.empty());
+    control<C::TextBox>(L"MonthCap").IsEnabled(priced || !month.empty());
+    bool dirty = !cap.empty() || !day.empty() || !month.empty() || !seconds.empty() || !rates.empty();
     wstring warning;
     if (!rates.empty() && !limits::ratesReady(rates))
         warning = english ? L"Enter four non-negative integer rates separated by commas."
                           : L"请用英文逗号分隔四个非负整数单价。";
-    else if (!cap.empty() && (!priced || micros <= 0))
+    else if ((!cap.empty() && (!priced || micros <= 0)) ||
+             (!day.empty() && (!priced || limits::amount(day) <= 0)) ||
+             (!month.empty() && (!priced || limits::amount(month) <= 0)))
         warning = !priced ? (english ? L"Set the four rates first." : L"请先填写四项单价。")
                           : (english ? L"Enter a positive whole number in microdollars."
                                      : L"预算请填写正整数，单位为微美元。");
@@ -974,6 +974,12 @@ bool checkLimits()
     button(L"Budget").IsEnabled(selected && ready && dirty && valid);
     if (valid && !cap.empty())
         warning = (english ? L"New soft budget   "s : L"新软预算   "s) + limits::usd(micros);
+    if (valid && !day.empty())
+        warning += (english ? L"  Project/day "s : L"  项目每日 "s) + limits::usd(limits::amount(day));
+    if (valid && !month.empty())
+        warning += (english ? L"  Account/month "s : L"  账户每月 "s) + limits::usd(limits::amount(month));
+    if (valid && (!day.empty() || !month.empty()))
+        warning += english ? L"\nShared limits can stop other active tasks." : L"\n共享预算达到上限时，其他相关任务也会停止。";
     if (!dirty && limitsSaved)
         warning = english ? L"Limits saved" : L"预算设置已保存";
     show(L"LimitFeedback", !warning.empty());
@@ -1022,6 +1028,14 @@ void drawLimits()
     wstring info = (english ? L"Soft budget   " : L"软预算   ") + (cap ? limits::usd(cap) : unset) +
                    (english ? L"       Time limit   " : L"       单次时限   ") +
                    (seconds ? std::to_wstring(seconds) + L" s" : unset);
+    if (loaded && spending && spending.HasKey(L"sharedLimits"))
+    {
+        auto shared = spending.GetNamedObject(L"sharedLimits");
+        if (shared.HasKey(L"day"))
+            info += (english ? L"\nProject/day   "s : L"\n项目每日   "s) + limits::usd((long long)shared.GetNamedNumber(L"day"));
+        if (shared.HasKey(L"month"))
+            info += (english ? L"\nAccount/month   "s : L"\n账户每月   "s) + limits::usd((long long)shared.GetNamedNumber(L"month"));
+    }
     if (incomplete)
         info += english ? L"\nSome usage is unpriced." : L"\n部分用量没有价格，预算覆盖不完整。";
     text(L"SpendLimit", info);
@@ -1033,6 +1047,7 @@ JsonArray installed;
 #include "Providers.inl"
 void drawSettings()
 {
+    drawRunLimits();
     group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref4", L"Pref3"});
     show(L"GeneralSection", pref == L"Pref0");
     show(L"ProjectSection", pref == L"Pref1");
@@ -1181,7 +1196,7 @@ void syncPage()
     for (auto n : {L"Split", L"Console", L"Inspector", L"More", L"Branch"})
         show(n, workspace && selected && (!isChat() || wstring(n) == L"More"));
     for (auto n : {L"New", L"Overview", L"Artifacts", L"Schedule", L"Market", L"Usage", L"Inbox", L"Options"})
-        mark(n, (page == L"Overview" && filterMode == L"Pending" ? wstring(n) == L"Inbox" : page == n) ||
+        mark(n, (page == L"Overview" && filterMode == L"Inbox" ? wstring(n) == L"Inbox" : page == n) ||
                     (workspace && wstring(n) == L"New" && !selected));
     show(L"GoBack", !previousPages.empty());
     show(L"GoForward", !nextPages.empty());
@@ -1210,7 +1225,19 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
     {
         recordPage();
     }
+    if (page == L"Usage" && changed)
+    {
+        usageTimer.Stop();
+        usagePoll.Stop();
+        closeUsageDetails();
+        usageQuery.clear();
+    }
     page = target;
+    if (page == L"Usage" && changed)
+    {
+        forceUsageScan = includeUsageLogs;
+        usageTimer.Start();
+    }
     smallNav = false;
     compactDetails = false;
     pane = page == L"Workspace" && selected;
@@ -1222,7 +1249,7 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
         control<C::ScrollViewer>(L"Settings").ChangeView(nullptr, 0.0, nullptr, true);
         if (selected)
             control<C::TextBox>(L"TaskName").Text(get(selected, L"title"));
-        for (auto key : {L"Cap", L"Seconds", L"Rates"})
+        for (auto key : {L"Cap", L"DayCap", L"MonthCap", L"Seconds", L"Rates"})
             control<C::TextBox>(key).Text(L"");
     }
 
@@ -1321,6 +1348,7 @@ bool pageCommand(wstring const &n)
                 setSession(t, target.projectId);
             }
             filterMode = target.filter;
+            inboxCategory = target.inboxCategory;
             navigate(target.page, false);
         }
         else if (n == L"Done")
@@ -1331,11 +1359,13 @@ bool pageCommand(wstring const &n)
     }
     if (n == L"Inbox" || n == L"Overview")
     {
-        wstring mode = n == L"Inbox" ? L"Pending" : L"AllTasks";
+        wstring mode = n == L"Inbox" ? L"Inbox" : L"AllTasks";
         if (page != L"Overview" || filterMode != mode)
             recordPage();
+        if (n == L"Inbox") inboxCategory = L"all";
         filterMode = mode;
         navigate(L"Overview", false);
+        control<C::ScrollViewer>(L"OverviewView").ChangeView(nullptr, 0., nullptr, true);
         return true;
     }
     if (n == L"Usage" || n == L"Market" || n == L"Artifacts" || n == L"Schedule" || n == L"Options")
@@ -1344,7 +1374,17 @@ bool pageCommand(wstring const &n)
         return true;
     }
     if (n == L"EmptyAction")
-        return pageCommand(filterMode == L"AllTasks" ? L"CreateTask" : L"AllTasks");
+    {
+        if (filterMode == L"Inbox" && inboxCategory != L"all")
+        {
+            inboxCategory = L"all";
+            drawOverview();
+            return true;
+        }
+        bool reset = filterMode != L"AllTasks" || !taskFilters.empty();
+        taskFilters.clear();
+        return pageCommand(reset ? L"AllTasks" : L"CreateTask");
+    }
     if (n == L"FilesAll" || n == L"FilesChanges" || n == L"FilesLocal")
     {
         fileSource = n;
@@ -1395,7 +1435,14 @@ bool pageCommand(wstring const &n)
         drawUsage();
         return true;
     }
-    if (n == L"ByAgent" || n == L"ByModel" || n == L"ByProject")
+    if(n==L"UsageDates"){selectUsageDates();return true;}
+    if(n==L"QuotaLink"){navigate(L"Options",true,L"Pref4");return true;}
+    if (n == L"UsageMore")
+    {
+        fetchUsageRows(false);
+        return true;
+    }
+    if (n == L"ByAgent" || n == L"ByModel" || n == L"ByProject" || n == L"ByType")
     {
         dimension = n;
         drawUsage();
@@ -1403,7 +1450,7 @@ bool pageCommand(wstring const &n)
     }
     if (n == L"ExportUsage")
     {
-        saveMarkdown(csv, true);
+        fetchUsageRows(true);
         return true;
     }
     if (n == L"ImportFile")

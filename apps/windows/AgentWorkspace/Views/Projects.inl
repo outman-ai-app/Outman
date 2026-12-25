@@ -152,10 +152,14 @@ void changeProject(wstring const &id)
     for (auto v : projects)
         if (get(v.GetObject(), L"id") == id)
             project = v.GetObject();
+    bool savedForm = projectForms.contains(activeProjectId());
     auto &form = projectForms[activeProjectId()];
     base.Text(form.base);
     node.IsChecked(form.node);
     status.IsChecked(form.status);
+    if (project && !demo && project.GetNamedArray(L"defaults", JsonArray()).Size() && !savedForm)
+        loadCheckDefaults();
+    text(L"ProfileResult", L"");
     localBranches.Clear();
     pinned.clear();
     syncProjectPicker();
@@ -179,6 +183,9 @@ void switchProject(wstring const &id, bool carryDraft = false)
 }
 void connectProjects()
 {
+    button(L"EditPreparation").Click([this](auto &&, auto &&) { editProjectChecks(false, true); });
+    button(L"EditChecks").Click([this](auto &&, auto &&) { editProjectChecks(false); });
+    button(L"ApplyChecks").Click([this](auto &&, auto &&) { editProjectChecks(true); });
     control<C::ComboBox>(L"ProjectPicker").SelectionChanged([this](auto &&, auto &&) {
         auto i = control<C::ComboBox>(L"ProjectPicker").SelectedIndex();
         if (changingPicker || !ready || i < 0 || i > (int)projects.Size())

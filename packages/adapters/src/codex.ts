@@ -160,10 +160,7 @@ export async function probe(id: string, cwd: string) {
     reason: available ? "" : "CLI_MISSING",
     auth,
     models,
-    capabilities:
-      id === "codex"
-        ? ["resume", "interrupt", "approval", "tokenUsage"]
-        : ["resume", "interrupt", "tokenUsage"],
+    capabilities: ["resume", "interrupt", "approval", "tokenUsage"],
   };
 }
 export async function codex(
@@ -264,6 +261,18 @@ export async function codex(
       if (!m || typeof m !== "object" || Array.isArray(m))
         throw Error(initialized ? "AGENT_PROTOCOL" : "HANDSHAKE_FAILED");
       const p = m.params ?? {};
+      // Some versions flush the last usage snapshot just after acknowledging
+      // interruption. Only drain this turn's accounting, never its UI events.
+      if (done) {
+        if (
+          m.method === "thread/tokenUsage/updated" &&
+          p.threadId === thread &&
+          p.turnId === turn &&
+          p.tokenUsage?.total
+        )
+          h.usage(turn, p.tokenUsage.total);
+        continue;
+      }
       if (!m.method) {
         if (catalog && initialized) {
           if (m.id !== catalogRequest) continue;
@@ -474,6 +483,12 @@ export async function codex(
         interrupted = p.turn.status === "interrupted";
         done = p.turn.status === "completed" || interrupted;
         if (!done) throw Error("TURN_FAILED");
+        if (interrupted || input.signal.aborted) {
+          child.stdin.end();
+          if (deadline) clearTimeout(deadline);
+          deadline = setTimeout(() => lines.close(), 350);
+          continue;
+        }
         break;
       }
       if (p.turnId !== turn) continue;

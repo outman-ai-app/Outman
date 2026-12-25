@@ -20,7 +20,10 @@ try {
 }
 const first = await snapshot(task, task.specs);
 writeFileSync(join(task.worktree, "api.ts"), 'export type Status = "ready";\n');
-writeFileSync(join(task.worktree, "index.ts"), 'export type { Status } from "./api";\n');
+writeFileSync(
+  join(task.worktree, "index.ts"),
+  'export type { Status } from "./api";\n',
+);
 const second = await snapshot(task, task.specs);
 const db = new Store(join(dir, "workspace.sqlite"));
 try {
@@ -46,6 +49,26 @@ try {
     stale: false,
     ...(i === 0 ? { review: "accepted · " + at + " · 已核对入口" } : {}),
   }));
+  if (process.argv[3] === "--review") {
+    task.runs[1].message =
+      "请检查接口和类型定义，梳理从请求入口到本地数据存储的完整调用链，确认网络中断时能否恢复尚未保存的内容。" +
+      "\n\n一、请求和响应\n记录本地服务收到请求时使用的任务编号，检查切换任务后返回的事件是否还会写到当前会话。核对首次执行和继续对话的输入参数，标出两条路径的差异。" +
+      "\n\n二、断线和重试\n在消息输出到一半时断开连接。重新连接后确认已显示的消息没有重复，正在编辑的内容和光标位置保持不变。连续重试两次，检查用量统计是否重复记账。" +
+      "\n\n三、项目切换\n在两个不同项目里分别打开任务。让其中一个等待人工审批，切换到另一个项目并继续输入，确认审批按钮、草稿和文件变更都只对应各自任务。" +
+      "\n\n四、验收记录\n检查旧报告能否定位到原回复，尤其要留意返工后重新检查的情况。修改文件后应提示重新检查，并保留改动之前的验收记录。" +
+      "\n\n五、交付内容\n给出涉及的文件、已有测试结果及未覆盖的情况。分别说明每一项验证的操作步骤、预期结果和实际结果。请将仍需要人工确认的部分单独列出。" +
+      "\n验收要求结束。";
+    task.reports.splice(1, 0, {
+      ...task.reports[1],
+      id: "returned",
+      files: [],
+      review:
+        "rejected · " +
+        at +
+        " · 请补充断线恢复的测试，尤其要验证输入草稿和未提交的本地修改仍然保留。需要覆盖连续重试、取消请求和切换项目。",
+    });
+    task.reports[2].criteria = ["恢复草稿", "切换项目", "保留本地文件"];
+  }
   db.save("tasks", task);
   db.transaction(() => {
     const say = (runId, text) => db.event(task, runId, "run.output", { text });

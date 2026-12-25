@@ -14,22 +14,62 @@ wstring jumpRun;
 int activityIndex = 0;
 wstring blockPrefix;
 int runBlock = 0;
+// Keep just the previous conversation, including pages fetched by "Earlier".
+// The compact preview has a different layout, so its offsets are independent.
+struct ParkedThread
+{
+    wstring id;
+    std::map<int64_t, JsonObject> rows;
+    std::set<wstring> folded, opened, wrapped;
+    int64_t before = 0;
+    double offset = 0;
+    bool tail = true;
+} parked;
+wstring previewId;
+std::map<wstring, double> previewOffsets;
+bool restoreThread = false;
+void drawPreview(JsonObject const &other)
+{
+    auto id = get(other, L"id");
+    auto log = get(other, L"goal") + L"\n\n" + messages(other);
+    auto flow = control<C::ScrollViewer>(L"OtherFlow");
+    bool changed = previewId != id;
+    if (!changed && control<C::TextBlock>(L"OtherLog").Text() == log)
+        return;
+    if (!previewId.empty() && flow.ViewportHeight() > 0)
+        previewOffsets[previewId] = flow.ScrollableHeight() - flow.VerticalOffset() < 32
+                                        ? -1. : flow.VerticalOffset();
+    previewId = id;
+    text(L"OtherLog", log);
+    queue.TryEnqueue([this, id] {
+        if (previewId != id || pinned != id || sessionId() == id) return;
+        auto view = control<C::ScrollViewer>(L"OtherFlow");
+        view.UpdateLayout();
+        auto pos = previewOffsets.find(id);
+        view.ChangeView(nullptr, pos == previewOffsets.end() || pos->second < 0
+                                     ? view.ScrollableHeight() : pos->second, nullptr, true);
+    });
+}
 void mergeThread(JsonObject data, bool prepend = false)
 {
     auto id = get(data, L"taskId");
     if (id != threadId)
     {
-        foldedBlocks.clear();
-        openActivities.clear();
+        if (parked.id != id) parked = {};
+        parked.id = threadId;
+        entries.swap(parked.rows);
+        foldedBlocks.swap(parked.folded);
+        openActivities.swap(parked.opened);
+        wrapOverrides.swap(parked.wrapped);
+        std::swap(beforeSeq, parked.before);
+        std::swap(lastFlowOffset, parked.offset);
+        std::swap(followTail, parked.tail);
+        restoreThread = true;
         jumpRun.clear();
-        wrapOverrides.clear();
-        entries.clear();
-        beforeSeq = 0;
         threadId = id;
-        previousHeight = lastFlowOffset = 0;
+        previousHeight = 0;
         loadingHistory = false;
         paintedThread.clear();
-        followTail = true;
     }
     auto items = data.GetNamedArray(L"items");
     auto first = entries.empty() ? 0 : entries.begin()->first;
@@ -129,7 +169,8 @@ void updateWait()
     auto runs = selected.GetNamedArray(L"runs");
     auto run = runs.Size() ? runs.GetAt(runs.Size() - 1).GetObject() : nullptr;
     // A manual recheck can run days after the last model turn.
-    auto checking = state == L"verifying";
+    bool preparing = selected.HasKey(L"preparation") && get(selected.GetNamedObject(L"preparation"), L"status") == L"running";
+    auto checking = state == L"verifying" || preparing;
     auto id = checking ? sessionId() + L"/check" : run ? get(run, L"id") : sessionId();
     if (id != waitRun)
     {
@@ -143,6 +184,7 @@ void updateWait()
             waitStart = winrt::clock::from_file_time(file);
     }
     auto phase = state == L"running" ? (english ? L"Thinking"s : L"正在思考"s) : label(state);
+    if (preparing && state != L"stopping") phase = label(L"preparing");
     if (control<C::TextBlock>(L"WaitPhase").Text() != phase)
         text(L"WaitPhase", phase);
     tickWait();
@@ -188,7 +230,8 @@ void connectFlow()
     connectWait();
     control<C::ScrollViewer>(L"Flow").ViewChanged([this](auto const &s, auto const &) {
         auto flow = s.template as<C::ScrollViewer>();
-        if (page != L"Workspace" || !selected || flow.ViewportHeight() <= 0)
+        if (page != L"Workspace" || !selected || flow.ViewportHeight() <= 0 ||
+            restoreThread || sessionId() != threadId)
             return;
         auto offset = flow.VerticalOffset();
         if (!jumpRun.empty())
@@ -203,7 +246,7 @@ void connectFlow()
     // A shorter window or a growing composer changes the viewport even when the text is unchanged.
     auto reposition = [this](auto &&, auto &&) {
         queue.TryEnqueue([this] {
-            if (page != L"Workspace" || !selected)
+            if (page != L"Workspace" || !selected || restoreThread || sessionId() != threadId)
                 return;
             auto flow = control<C::ScrollViewer>(L"Flow");
             if (previousHeight > 0)
@@ -481,20 +524,29 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
     auto checks = report.GetNamedArray(L"checks"), files = report.GetNamedArray(L"files");
     bool pass = get(report, L"result") == L"passed", stale = report.GetNamedBoolean(L"stale");
     wstring title = stale            ? (english ? L"Outdated" : L"结果已过期")
-                    : !checks.Size() ? (english ? L"No automated checks ran" : L"未执行自动检查")
+                    : !checks.Size() || get(report,L"result")==L"interrupted" || get(report,L"result")==L"cancelled" ? evidenceSummary(report)
                     : pass           ? (english ? L"Checks passed" : L"检查通过")
                                      : (english ? L"Check failed" : L"检查未通过");
     C::StackPanel card;
-    auto ink = tone(stale || !checks.Size() ? L"History" : pass ? L"PassColor" : L"FailColor");
-    card.BorderBrush(ink);
-    card.BorderThickness({3, 0, 0, 0});
-    card.Background(control<C::Grid>(L"NoticePanel").Background());
-    card.CornerRadius({12, 12, 12, 12});
-    card.Padding({14, 8, 12, 12});
-    card.Spacing(8);
+    auto decisionInfo = readDecision(report);
+    bool manual = !stale && !checks.Size() && !decisionInfo.label.empty();
+    bool accepted = decisionInfo.accepted;
+    auto ink = tone(manual ? (accepted ? L"PassColor" : L"FailColor")
+                           : stale || !checks.Size() ? L"Status" : pass ? L"PassColor" : L"FailColor");
+    auto review = decisionInfo.summary();
+    if (manual)
+    {
+        review = decisionInfo.clock.empty() ? title : decisionInfo.clock + L"   ·   " + title;
+        title = decisionInfo.label;
+    }
+    if (report.HasKey(L"waiver"))
+        review += (english? L"\nWaiver · "s:L"\n人工豁免 · "s) + get(report.GetNamedObject(L"waiver"),L"reason");
+    if (!decisionInfo.reason.empty()) review += L"\n" + decisionInfo.reason;
+    card.Style(root.Resources().Lookup(box_value(L"ReviewSummary")).as<X::Style>());
     C::Grid header;
     C::FontIcon statusIcon;
-    statusIcon.Glyph(stale || !checks.Size() ? L"\uE946" : pass ? L"\uE930" : L"\uEA39");
+    statusIcon.Glyph(manual ? (accepted ? L"\uE930" : L"\uE7A7")
+                            : stale || !checks.Size() ? L"\uE946" : pass ? L"\uE930" : L"\uEA39");
     statusIcon.FontSize(17);
     statusIcon.Foreground(ink);
     statusIcon.HorizontalAlignment(X::HorizontalAlignment::Left);
@@ -528,16 +580,24 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
     }
     card.Children().Append(header);
     if (report.HasKey(L"review"))
-        card.Children().Append(note(reviewLabel(report), 13, true));
+    {
+        C::StackPanel body;
+        body.Margin({25, 0, 0, 2});
+        auto decision = note(review, 13);
+        decision.Foreground(tone(L"Status"));
+        decision.IsTextSelectionEnabled(true);
+        body.Children().Append(decision);
+        card.Children().Append(body);
+        limitReviewText(body, decision, L"RunDecision" + std::to_wstring(i), english ? L"Decision" : L"验收意见");
+    }
+    int commandIndex = 0;
     for (auto c : checks)
     {
         auto check = c.GetObject(), spec = check.GetNamedObject(L"spec");
         auto name = get(spec, L"program");
         for (auto arg : spec.GetNamedArray(L"args"))
             name += L" " + wstring(arg.GetString());
-        auto status = check.GetNamedValue(L"exitCode");
-        auto code = status.ValueType() == JsonValueType::Number ? L"exit " + wstring(status.Stringify())
-                                                                : get(check, L"status");
+        auto code = evidenceCode(check);
         C::Grid result;
         result.ColumnSpacing(10);
         result.ColumnDefinitions().Append(C::ColumnDefinition());
@@ -558,6 +618,8 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
             result.Children().Append(item);
         }
         card.Children().Append(result);
+        limitReviewText(card, cmd, L"RunCommand" + std::to_wstring(i) + L"_" + std::to_wstring(++commandIndex),
+                        english ? L"Command" : L"检查命令");
     }
     if (files.Size())
     {
@@ -600,6 +662,7 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
 wstring runIssue(wstring const &code)
 {
     static const std::map<wstring, std::pair<wstring, wstring>> errors{
+        {L"PREPARATION_FAILED", {L"工作目录准备未完成，Agent 未启动。请查看准备日志。", L"Preparation failed before the Agent started. See the preparation log."}},
         {L"FAST_MODE_UNAVAILABLE", {L"当前模型未启用快速模式。请关闭快速模式后重试，或选择其他模型。", L"Fast mode is unavailable for this model. Turn it off or choose another model."}},
         {L"CHAT_TOOL_BLOCKED", {L"普通对话已拦截工具请求。需要处理文件时，请选择 Git 项目。", L"Tool request blocked in chat. Select a Git project to work with files."}},
         {L"CHAT_PROTOCOL", {L"渠道未返回可读取的流式消息，请检查协议和模型。", L"Check that the provider and model support streaming."}},
@@ -625,34 +688,6 @@ wstring runIssue(wstring const &code)
         return english ? it->second.second : it->second.first;
     return (english ? L"Run failed. Check agent status and usage before retrying. "s
                     : L"运行失败，请先检查 Agent 状态和用量再重试。"s) + L" (" + code + L")";
-}
-JsonObject runUsage;
-void appendTurnUsage(C::StackPanel const &turn, JsonObject const &run)
-{
-    auto id = get(run, L"id");
-    auto summary = runUsage.HasKey(id) ? runUsage.GetNamedObject(id) : nullptr;
-    if (!summary && get(run, L"end").empty())
-        return;
-    wstring value = english ? L"Usage unknown" : L"用量未知";
-    if (summary && summary.GetNamedValue(L"units").ValueType() == JsonValueType::Object)
-    {
-        auto units = summary.GetNamedObject(L"units");
-        auto n = [&](hstring key) { return std::to_wstring((int64_t)units.GetNamedNumber(key)); };
-        value = (english ? L"Input "s : L"输入 "s) + n(L"input") +
-                (english ? L"  ·  Output " : L"  ·  输出 ") + n(L"output") +
-                (english ? L"  ·  Cache read/write " : L"  ·  缓存读/写 ") + n(L"read") + L"/" + n(L"write") + L" tokens";
-    }
-    value += L"    ·    ";
-    if (summary && summary.GetNamedValue(L"micros").ValueType() == JsonValueType::Number)
-        value += (demo ? (english ? L"Demo "s : L"模拟 "s) : summary.GetNamedBoolean(L"estimated")
-                     ? (english ? L"Estimated "s : L"估算 "s) : (english ? L"Paid "s : L"实付 "s)) +
-                 limits::usd((int64_t)summary.GetNamedNumber(L"micros"));
-    else
-        value += english ? L"Cost unknown" : L"费用未知";
-    auto line = note(value, 12, true);
-    line.IsTextSelectionEnabled(true);
-    X::Automation::AutomationProperties::SetAutomationId(line, L"TurnUsage_" + id);
-    turn.Children().Append(line);
 }
 void reopenFailedWithModel(JsonObject task, JsonObject failedRun)
 {
@@ -702,10 +737,11 @@ void drawThread(JsonObject task)
                      std::to_wstring(loaded ? entries.size() : 0) + L"/" +
                      std::to_wstring(loaded && !entries.empty() ? entries.rbegin()->first : 0) + L"/" +
                      std::to_wstring(english) + L"/" + std::to_wstring((int)root.ActualTheme());
+    auto plan = task.HasKey(L"preparation") ? task.GetNamedObject(L"preparation") : nullptr;
+    if (plan) signature += L"/" + std::to_wstring((int)plan.GetNamedNumber(L"revision"));
     if (signature == paintedThread)
         return;
-    // mergeThread enables tail-follow on task changes. Redrawing the same
-    // conversation must not override a user's scroll position or review jump.
+    // Only restore after the selected task's snapshot has populated its rows.
     paintedThread = signature;
     copyIndex = 0;
     activityIndex = 0;
@@ -742,6 +778,7 @@ void drawThread(JsonObject task)
         bool latest = i + 1 == runs.Size(), repair = run.GetNamedBoolean(L"repair");
         if (!repair)
             user(get(run, L"message"));
+        if (plan && get(plan,L"runId") == runId) appendPreparation(stack(L"Turns"),task,plan);
         C::StackPanel turn;
         turnAnchors.emplace(runId, turn);
         X::Automation::AutomationProperties::SetAutomationId(turn, L"Turn" + std::to_wstring(i + 1));
@@ -773,7 +810,7 @@ void drawThread(JsonObject task)
             title += L"  ·  " + get(task, L"model");
         if (repair)
             title += english ? L"  ·  Repair" : L"  ·  修复";
-        if (latest && get(task, L"status") == L"needs_review")
+        if (latest && !task.HasKey(L"cleanedAt") && get(task, L"status") == L"needs_review")
             title += english ? L"  ·  Ready for review" : L"  ·  待验收";
         auto name = note(title, 15);
         name.VerticalAlignment(X::VerticalAlignment::Center);
@@ -836,7 +873,7 @@ void drawThread(JsonObject task)
             turn.Children().Append(issue);
             auto failedMessage = get(run, L"message");
             // Only retry a message written by the user, never an automatic repair.
-            if (latest && !failedMessage.empty() && !get(task, L"provider").empty() &&
+            if (latest && get(run,L"error") != L"PREPARATION_FAILED" && !failedMessage.empty() && !get(task, L"provider").empty() &&
                 get(task, L"status") == L"failed" &&
                 !run.GetNamedBoolean(L"repair"))
             {
@@ -857,13 +894,12 @@ void drawThread(JsonObject task)
                 turn.Children().Append(reopen);
             }
         }
-        appendTurnUsage(turn, run);
         for (uint32_t reportIndex = 0; reportIndex < reports.Size(); ++reportIndex)
         {
             auto r = reports.GetAt(reportIndex).GetObject();
             if (get(r, L"runId") == runId)
                 appendReport(turn, r,
-                             latest &&
+                             latest && !task.HasKey(L"cleanedAt") &&
                                  get(r, L"id") == get(reports.GetAt(reports.Size() - 1).GetObject(), L"id"),
                              (int)reportIndex);
         }
@@ -880,4 +916,15 @@ void drawThread(JsonObject task)
         }
         rows.Append(turn);
     }
+    if (plan && get(plan,L"runId").empty()) appendPreparation(stack(L"Turns"),task,plan);
+    if (loaded && restoreThread)
+        queue.TryEnqueue([this, id] {
+            if (!restoreThread || sessionId() != id || threadId != id || page != L"Workspace") return;
+            auto flow = control<C::ScrollViewer>(L"Flow");
+            flow.UpdateLayout();
+            restoreThread = false;
+            if (!jumpRun.empty()) return;
+            if (followTail) scrollEnd();
+            else flow.ChangeView(nullptr, lastFlowOffset, nullptr, true);
+        });
 }

@@ -145,7 +145,14 @@
   <data name="ApplyTemplate" xml:space="preserve"><value>在新会话中使用</value></data>
   <data name="Favorite" xml:space="preserve"><value>收藏</value></data>
   <data name="CloseTemplate" xml:space="preserve"><value>关闭</value></data>
-  <data name="UsageTitle" xml:space="preserve"><value>用量</value></data>
+  <data name="ByAgent" xml:space="preserve"><value>智能体</value></data>
+  <data name="ByType" xml:space="preserve"><value>类型</value></data>
+  <data name="UsageDates" xml:space="preserve"><value>自定义日期</value></data>
+  <data name="UsageMore" xml:space="preserve"><value>查看更多记录</value></data>
+  <data name="QuotaTitle" xml:space="preserve"><value>套餐额度</value></data>
+  <data name="ActivityTitle" xml:space="preserve"><value>活动 · 近 365 天</value></data>
+  <data name="HoursTitle" xml:space="preserve"><value>按小时分布 · 近 30 天</value></data>
+  <data name="UsageTitle" xml:space="preserve"><value>用量统计</value></data>
   <data name="ExportUsage" xml:space="preserve"><value>导出 CSV</value></data>
   <data name="Day" xml:space="preserve"><value>今天</value></data>
   <data name="Week" xml:space="preserve"><value>7 天</value></data>
@@ -155,13 +162,13 @@
   <data name="AnyTime" xml:space="preserve"><value>全部</value></data>
   <data name="AllSessions" xml:space="preserve"><value>所有会话</value></data>
   <data name="ThisSession" xml:space="preserve"><value>当前会话</value></data>
-  <data name="RunsTitle" xml:space="preserve"><value>运行次数</value></data>
-  <data name="CostTitle" xml:space="preserve"><value>已知费用（USD）</value></data>
+  <data name="RunsTitle" xml:space="preserve"><value>用量记录</value></data>
+  <data name="CostTitle" xml:space="preserve"><value>费用 · USD</value></data>
   <data name="CacheTitle" xml:space="preserve"><value>缓存读取</value></data>
-  <data name="BreakdownTitle" xml:space="preserve"><value>用量分布</value></data>
+  <data name="BreakdownTitle" xml:space="preserve"><value>明细</value></data>
   <data name="ByModel" xml:space="preserve"><value>模型</value></data>
   <data name="ByProject" xml:space="preserve"><value>项目</value></data>
-  <data name="UsageRowsTitle" xml:space="preserve"><value>运行明细</value></data>
+  <data name="UsageRowsTitle" xml:space="preserve"><value>用量记录</value></data>
   <data name="BaseRef" xml:space="preserve"><value>基准分支</value></data>
   <data name="ChannelNameHint" xml:space="preserve"><value>例如，本地开发</value></data>
   <data name="ModelHint" xml:space="preserve"><value>例如，claude-sonnet-4-6</value></data>
@@ -169,6 +176,8 @@
   <data name="Seconds" xml:space="preserve"><value>单次运行时限（秒）</value></data>
   <data name="SecondsHint" xml:space="preserve"><value>留空保留原设置</value></data>
   <data name="Cap" xml:space="preserve"><value>任务软预算（微美元）</value></data>
+  <data name="DayCap" xml:space="preserve"><value>项目日预算（微美元）</value></data>
+  <data name="MonthCap" xml:space="preserve"><value>本机账户月预算（微美元）</value></data>
   <data name="CapHint" xml:space="preserve"><value>1000000 微美元 = 1 美元</value></data>
   <data name="Rates" xml:space="preserve"><value>单价（微美元 / 百万 Token）</value></data>
   <data name="RatesHint" xml:space="preserve"><value>输入,读取,写入,输出</value></data>
@@ -197,6 +206,8 @@
   <data name="CopyCase" xml:space="preserve"><value>双语文案</value></data>
   <data name="ManualReview" xml:space="preserve"><value>手动验收</value></data>
   <data name="CheckHeading" xml:space="preserve"><value>新任务的检查命令</value></data>
+  <data name="EditChecks" xml:space="preserve"><value>编辑项目检查和验收条件</value></data>
+  <data name="ApplyChecks" xml:space="preserve"><value>为当前任务选择检查和条件</value></data>
   <data name="KeyPrivacy" xml:space="preserve"><value>密钥由 Windows 凭据管理器保存。</value></data>
   <data name="NewChannel" xml:space="preserve"><value>＋ 添加服务商</value></data>
   <data name="CancelChannel" xml:space="preserve"><value>取消</value></data>

@@ -8,6 +8,15 @@ void actionError(wstring code)
     if (!ready || code.empty())
         return;
     static const std::map<wstring, std::pair<wstring, wstring>> messages{
+        {L"WORKTREE_OPEN_FAILED", {L"无法打开工作目录，请核对目录路径和 Git 登记。",L"Check the worktree path and Git registration."}},
+        {L"WORKTREE_CLEANED", {L"工作目录已清理，当前任务只读。",L"Worktree removed. This task is read-only."}},
+        {L"CONFIRM_PREPARATION", {L"准备命令已变化，请重新核对后确认。", L"Review the preparation commands and confirm again."}},
+        {L"CHECK_CAPACITY", {L"并发任务已满，请等任务结束后重试。", L"All slots are busy. Retry after a task finishes."}},
+        {L"INVALID_CHECK", {L"请检查程序路径、参数、超时和重复命令。", L"Check the executable, arguments, timeout and duplicates."}},
+        {L"INVALID_CRITERIA", {L"最多 20 条不同的验收条件，每条不超过 300 字。", L"Enter up to 20 distinct criteria of at most 300 characters each."}},
+        {L"CHECK_SECRET", {L"请勿在命令中填写凭据。", L"Do not include credentials in commands."}},
+        {L"INVALID_WAIVER", {L"请核对豁免项并填写理由。", L"Check the selected exceptions and provide a reason."}},
+        {L"INCOMPLETE_REVIEW", {L"请逐条核验后再通过。", L"Verify each criterion before accepting."}},
         {L"GIT_MISSING", {L"请安装 Git for Windows 后重启工作台。", L"Install Git for Windows and restart the app."}},
         {L"NOT_GIT", {L"该目录不是 Git 仓库，请选择已有仓库。", L"Select an existing Git repository."}},
         {L"SELECT_ROOT", {L"请选择 Git 仓库的根目录。", L"Select the root folder of the Git repository."}},
@@ -69,10 +78,11 @@ void showConnection()
     for (auto name : {L"Allow", L"Deny", L"Retry", L"Budget", L"Rename", L"Open", L"Choose", L"CLI", L"Console",
                       L"ShellTab", L"Diff", L"BranchMenu"})
         button(name).IsEnabled(ready);
+    if (historyOnly()) for(auto name:{L"Console",L"ShellTab",L"Diff",L"Retry"})button(name).IsEnabled(false);
     control<C::ComboBox>(L"ProjectPicker").IsEnabled(ready);
     updateDraft();
     if (!ready)
-        for (auto name : {L"Auto", L"Repair", L"Accept", L"Stop", L"Export", L"AddChannel", L"Earlier"})
+        for (auto name : {L"Auto", L"Repair", L"Accept", L"Waive", L"Stop", L"Export", L"AddChannel", L"Earlier"})
             button(name).IsEnabled(false);
     control<C::Border>(L"Dot").Background(tone(ready ? L"PassColor" : connecting ? L"History" : L"FailColor"));
     if (ready)

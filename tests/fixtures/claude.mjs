@@ -1,6 +1,10 @@
-import { once } from "node:events";
-process.stdin.resume();
-await once(process.stdin, "end");
+import { createInterface } from "node:readline";
+for await (const line of createInterface({ input: process.stdin })) {
+  if (JSON.parse(line).type !== "user")
+    throw Error("Expected stream-json input");
+  break;
+}
+process.stdin.unref();
 const send = (x) => console.log(JSON.stringify(x));
 if (process.env.ANTHROPIC_BASE_URL)
   await fetch(process.env.ANTHROPIC_BASE_URL + "/v1/messages", {

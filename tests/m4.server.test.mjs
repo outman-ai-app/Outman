@@ -131,7 +131,8 @@ test("T12 task, project-day and global-month scopes stay separate", () => {
       units: null,
       cli: amount,
     });
-  const jan = new Date(2026, 0, 31, 12).toISOString();
+  const jan = new Date(2026, 0, 30, 12).toISOString();
+  const nextDay = new Date(2026, 0, 31, 12).toISOString();
   const feb = new Date(2026, 1, 1, 12).toISOString();
   usd("a", "task-a", "project-a", jan, 600000);
   usd("b", "task-b", "project-a", jan, 400000);
@@ -140,8 +141,16 @@ test("T12 task, project-day and global-month scopes stay separate", () => {
   const first = budget(l, "task-a", "project-a", cap, jan);
   assert.equal(first.blocked, true);
   assert.ok(first.alerts.includes("task:task-a:80"));
-  assert.ok(first.alerts.includes("day:project-a2026-1-31:100"));
+  assert.ok(first.alerts.includes("day:project-a2026-1-30:100"));
   assert.ok(first.alerts.includes("month:2026-1:100"));
+  assert.equal(
+    budget(l, "task-a", "project-a", { day: 1000000 }, nextDay).blocked,
+    false,
+  );
+  assert.equal(
+    budget(l, "task-a", "project-a", { month: 1200000 }, nextDay).blocked,
+    true,
+  );
   assert.equal(
     budget(
       l,

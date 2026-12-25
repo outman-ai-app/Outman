@@ -31,10 +31,36 @@ for await (const line of createInterface({ input: process.stdin })) {
     });
   } else if (method === "turn/interrupt") {
     await wait(120);
+    const usage = (inputTokens, target = turnId) =>
+      reply({
+        method: "thread/tokenUsage/updated",
+        params: {
+          threadId,
+          turnId: target,
+          tokenUsage: {
+            total: {
+              inputTokens,
+              outputTokens: 1,
+              cachedInputTokens: 0,
+              cacheWriteInputTokens: 0,
+            },
+          },
+        },
+      });
+    usage(100);
     reply({
       method: "turn/completed",
       params: { threadId, turn: { id: turnId, status: "interrupted" } },
     });
+    await wait(25);
+    usage(900, "unrelated");
+    reply({
+      method: "item/agentMessage/delta",
+      params: { threadId, turnId, delta: "stale" },
+    });
+    usage(150);
+    usage(150);
+    usage(120);
   } else if (id === 22) {
     if (result.decision === "accept") {
       const item = { id: "exec1", type: "commandExecution" };

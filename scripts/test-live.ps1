@@ -249,6 +249,25 @@ function Test-LocalProjects {
  Open-TestWindow -Local
  $null=Wait-Control CurrentAgent
  if((Wait-Control Location).Current.Name -ne $other){throw 'Selected task lost on restart'}
+ Press-Control Options; Press-Control Pref3
+ Wait-Evidence '当前可设置运行时限'
+ if((Find-Control Cap).Current.IsEnabled){throw 'Unpriced task accepted a cap'}
+ (Get-Field Rates).SetValue('2000000,500000,1000000,8000000')
+ (Get-Field Cap).SetValue('2000000')
+ Wait-Evidence '新软预算.*2\.000000'
+ (Get-Field Rates).SetValue('')
+ Wait-Evidence '请先填写四项单价'
+ if((Find-Control Budget).Current.IsEnabled){throw 'Unpriced cap allowed'}
+ (Get-Field Cap).SetValue('')
+ (Get-Field Seconds).SetValue('45')
+ Press-Control Budget
+ Wait-Evidence '预算设置已保存'
+ Press-Control Done
+ Press-Control Options; Press-Control Pref3
+ Wait-Evidence '45 s'
+ if((Find-Control Cap).Current.IsEnabled){throw 'Cleared price was persisted'}
+ Press-Control Done
+ Write-Output 'T12 UIA unpriced cap disabled, rates removed, time-only budget saved and reopened'
  $selector=(Wait-Control ProjectPicker).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
  $selector.Expand()
  (Wait-Control '普通对话' -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -316,8 +335,19 @@ function Test-FailedTurn {
  }
  $null=Wait-Control RetryWithModel
  $null=Wait-Control '协作模式 · 计划' -ByName
- Wait-Evidence '输入 210.*输出 41.*25/0.*实付'
- Wait-Evidence '用量未知.*费用未知'
+ Wait-Evidence '已检查项目结构'
+ $transcript=(Wait-Control Flow).FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+ if($transcript|Where-Object {$_.Current.AutomationId -like 'TurnUsage_*' -or $_.Current.Name -match '输入 210|用量未知|费用未知|缓存读/写|实付'}){throw 'Per-turn cost or tokens are visible in the transcript'}
+ Press-Control Usage
+ $null=Wait-Control UsageDetails
+ if(Find-Control UsageRow0){throw 'Details not collapsed initially'}
+ Press-Control UsageDetails
+ Wait-Evidence '输入 210.*输出 41.*缓存读取 25.*缓存写入 0'
+ Wait-Evidence 'USD 0\.001200.*已支付'
+ Wait-Evidence '实付'
+ if((Wait-Control Total1).Current.Name -ne '1' -or (Find-Control UsageRow1)){throw 'Failed attempt produced a spurious usage record'}
+ Press-Control GoBack
+ $null=Wait-Control RetryWithModel
  if($Screenshots){Save-LayoutShot run-recovery}
  Press-Control RetryWithModel
  Assert-Goal '^列出建议补充的测试$'
@@ -332,7 +362,7 @@ function Test-FailedTurn {
  if(Find-Control RetryHint){throw 'Retry hint survived clearing the draft'}
  Press-Control GoBack
  $null=Wait-Control RetryWithModel
- Write-Output 'Per-turn bill, missing usage, retry draft and original task passed'
+ Write-Output 'Clean transcript, detailed usage on dashboard, retry draft and original task passed'
  Press-Control New
  Test-RunOptions
 }
@@ -734,6 +764,11 @@ function Test-ChannelEditor {
  Press-Control AddChannel; Wait-Evidence '请填写渠道名称'
  (Get-Field ChannelName).SetValue('本地开发')
  (Get-Field Model).SetValue('bad model')
+ # TextChanged dismisses the previous error asynchronously. Let it finish
+ # before submitting, or that handler can also dismiss the next error.
+ for($i=0;$i -lt 40 -and (Find-Control ChannelIssue);$i++){Start-Sleep -Milliseconds 50}
+ if((Find-Control ChannelIssue) -or (Get-Field ChannelName).Current.Value -ne '本地开发' -or
+    (Get-Field Model).Current.Value -ne 'bad model'){throw 'Channel fields did not settle before validation'}
  Press-Control AddChannel; Wait-Evidence '请填写有效的模型 ID'
  (Get-Field Model).SetValue('example-model')
  (Get-Field Endpoint).SetValue('http://example.com')

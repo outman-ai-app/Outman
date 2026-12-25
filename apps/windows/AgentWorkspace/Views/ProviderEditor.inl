@@ -638,6 +638,15 @@ void inspectProvider()
                 for (auto key : {L"balance"s, L"quota"s})
                 {
                     auto v = get(result, hstring(key)), e = get(result, hstring(key + L"Error"));
+                    if (key == L"quota" && (!v.empty() || !e.empty()))
+                    {
+                        SYSTEMTIME now{};
+                        GetLocalTime(&now);
+                        wchar_t when[32]{};
+                        swprintf_s(when, L"%02u/%02u %02u:%02u", now.wMonth, now.wDay, now.wHour, now.wMinute);
+                        quotaSnapshot = e.empty() ? v : L""s;
+                        quotaChecked = trimmed(L"ChannelName").substr(0, 40) + L"  " + when;
+                    }
                     if (!v.empty() || !e.empty())
                         summary += L"\n"s +
                                    (key == L"balance" ? (english ? L"Balance  " : L"余额  ")

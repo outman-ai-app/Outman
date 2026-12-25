@@ -21,6 +21,7 @@
 #include "Diff.h"
 #include "Limits.h"
 #include "Schedule.h"
+#include "Usage.h"
 #include <algorithm>
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
@@ -159,8 +160,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     JsonArray tasks;
     std::vector<JsonObject> visible;
     std::map<wstring, std::unique_ptr<Terminal>> terminals;
-    std::map<wstring, wstring> output;
-    std::set<wstring> clippedLogs;
+    std::map<wstring, terminalText::Log> output;
+    std::map<wstring, wstring> shellDrafts;
+    wstring shellOwner;
     wstring pinned;
     bool english = false;
     void localize()
@@ -205,6 +207,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             else if (auto option = node.try_as<C::ComboBoxItem>())
                 option.Content(box_value(pair.Value().GetString()));
         }
+        // WinUI keeps the text of the previously selected item when its content changes.
+        auto scope = control<C::ComboBox>(L"Scope");
+        int index = scope.SelectedIndex();
+        scope.SelectedIndex(-1);
+        scope.Items().GetAt(0).as<C::ComboBoxItem>().Content(box_value(labels.GetNamedString(L"AllSessions")));
+        scope.Items().GetAt(1).as<C::ComboBoxItem>().Content(box_value(labels.GetNamedString(L"ThisSession")));
+        scope.SelectedIndex(index);
         window.Title(demo ? (english ? L"Outman · Offline demo" : L"Outman · 离线演示")
                           : L"Outman");
         if (ready)
@@ -286,6 +295,23 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         running = true;
                         if (state == L"stopping")
                             continue;
+                        if (state == L"verifying")
+                        {
+                            JsonObject stop;
+                            version(stop, task.GetNamedNumber(L"version"));
+                            try { api->call(L"tasks/" + get(task,L"id") + L"/cancel-checks", stop); }
+                            catch (hresult_error const &) {}
+                            continue;
+                        }
+                        if (state == L"preparing")
+                        {
+                            JsonObject stop;
+                            version(stop, task.GetNamedNumber(L"version"));
+                            field(stop, L"preparationId", get(task.GetNamedObject(L"preparation"), L"id"));
+                            try { api->call(L"tasks/" + get(task,L"id") + L"/cancel-preparation", stop); }
+                            catch (hresult_error const &) {}
+                            continue;
+                        }
                         auto runs = task.GetNamedArray(L"runs");
                         if (!runs.Size())
                             continue;
@@ -318,7 +344,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     }
     static bool busy(wstring const &state)
     {
-        return state == L"running" || state == L"queued" || state == L"verifying" ||
+        return state == L"preparing" || state == L"running" || state == L"queued" || state == L"verifying" ||
                state == L"waiting_approval" || state == L"stopping";
     }
     // View state belongs to this window. No task or evidence is written outside the API.
@@ -454,8 +480,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         control<C::TextBlock>(L"BaseName").MaxWidth(content < 625 ? 78. : 135.);
         show(L"ModeBadge", content > (english ? 660 : 580));
         show(L"Split", page == L"Workspace" && selected && !isChat() && content >= 570);
+        bool sideBySide = selected && !pinned.empty() && pinned != sessionId() && content >= 570;
+        show(L"OtherPane", sideBySide);
         control<C::ColumnDefinition>(L"OtherColumn")
-            .Width({pinned.empty() || content < 570 ? 0.0 : 1.0, X::GridUnitType::Star});
+            .Width({sideBySide ? 1.0 : 0.0, X::GridUnitType::Star});
         if (page != L"Workspace")
             adaptPages(content);
     }
@@ -465,6 +493,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             {L"waiting_approval", {L"等待审批", L"Awaiting approval"}},
             {L"needs_review", {L"待验收", L"Ready for review"}},
             {L"answered", {L"已回复", L"Answered"}},
+            {L"cleaned", {L"已清理 · 只读", L"Removed · Read-only"}},
             {L"accepted", {L"已验收", L"Accepted"}},
             {L"queued", {L"排队中", L"Queued"}},
             {L"running", {L"运行中", L"Running"}},
@@ -474,6 +503,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             {L"check_failed", {L"需复查", L"Needs attention"}},
             {L"interrupted", {L"已中断", L"Interrupted"}},
             {L"budget_blocked", {L"已达预算上限", L"Budget reached"}},
+            {L"preparing", {L"准备中", L"Preparing"}},
             {L"verifying", {L"检查中", L"Verifying"}},
             {L"draft", {L"草稿", L"Draft"}}};
         auto i = states.find(s);
@@ -484,6 +514,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
 #include "Views/Projects.inl"
     void setSession(JsonObject t, wstring nextProject = L"")
     {
+        if (selected && t && get(t, L"id") == pinned && sessionId() != pinned)
+            pinned = sessionId();
         drafts[draftKey()] = goal().Text().c_str();
         selected = t;
         newTask = !t;
@@ -512,167 +544,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         return get(task, L"goal");
     }
-    wstring reviewLabel(JsonObject report)
-    {
-        auto review = get(report, L"review");
-        if (review.empty()) return {};
-        auto split = review.find(L" · ");
-        auto reason = split == wstring::npos ? split : review.find(L" · ", split + 3);
-        wstring result = review.starts_with(L"accepted") ? (english ? L"Accepted manually" : L"人工已通过")
-                                                         : (english ? L"Changes requested" : L"已退回修改");
-        if (split != wstring::npos) result += L"  " + localClock(review.substr(split + 3));
-        if (reason != wstring::npos && review.substr(reason + 3) != L"用户手动确认当前快照")
-            result += L"\n" + review.substr(reason + 3);
-        return result;
-    }
-    void renderChecks(JsonObject t)
-    {
-        auto stack = control<C::StackPanel>(L"Evidence");
-        auto reports = t.GetNamedArray(L"reports");
-        text(L"PaneTitle", english ? L"Review" : L"任务验收");
-        text(L"PaneNote", reports.Size() ? (english ? L"Select a request to revisit its reply." : L"点击需求标题，回看对应回复")
-                                         : (english ? L"No results yet" : L"等待检查结果"));
-        auto signature = get(t, L"id") + std::to_wstring((int)t.GetNamedNumber(L"version")) +
-                         std::to_wstring(english) + std::to_wstring((int)root.ActualTheme());
-        if (signature == paintedChecks)
-            return;
-        paintedChecks = signature;
-        failureLogs.clear();
-        stack.Children().Clear();
-        int reportNumber = 0;
-        for (auto item : reports)
-        {
-            ++reportNumber;
-            failureLogs.emplace_back(nullptr);
-            auto r = item.GetObject();
-            auto checks = r.GetNamedArray(L"checks");
-            C::StackPanel card;
-            card.Spacing(10);
-            card.Padding({12, 12, 12, 12});
-            card.CornerRadius({12, 12, 12, 12});
-            card.Background(control<C::Grid>(L"NoticePanel").Background());
-            card.BorderThickness({1, 1, 1, 1});
-            card.BorderBrush(control<C::Border>(L"RightPane").BorderBrush());
-            auto line = [&](wstring value, bool code = false) {
-                C::TextBlock b;
-                b.Text(value);
-                b.TextWrapping(X::TextWrapping::Wrap);
-                b.IsTextSelectionEnabled(true);
-                b.FontSize(13);
-                b.LineHeight(20);
-                b.Foreground(tone(L"Title"));
-                if (code)
-                    b.FontFamily(control<C::TextBlock>(L"Details").FontFamily());
-                card.Children().Append(b);
-                return b;
-            };
-            C::Grid row;
-            C::StackPanel heading;
-            heading.Orientation(C::Orientation::Horizontal);
-            heading.Spacing(8);
-            auto passed = get(r, L"result") == L"passed";
-            bool manual = !checks.Size() || r.GetNamedBoolean(L"stale");
-            C::FontIcon symbol;
-            symbol.Glyph(manual ? L"\uE946" : passed ? L"\uE73E" : L"\uE711");
-            symbol.FontSize(14);
-            symbol.Foreground(tone(manual ? L"History" : passed ? L"PassColor" : L"FailColor"));
-            heading.Children().Append(symbol);
-            heading.Children().Append(note((english ? L"Review "s : L"记录 "s) + std::to_wstring(reportNumber), 13, true));
-            row.Children().Append(heading);
-            auto clock = note(localClock(get(r, L"at")), 12, true);
-            clock.VerticalAlignment(X::VerticalAlignment::Center);
-            clock.HorizontalAlignment(X::HorizontalAlignment::Right);
-            row.Children().Append(clock);
-            card.Children().Append(row);
-            auto runId = get(r, L"runId");
-            auto request = reviewGoal(t, r);
-            auto link = mini(L"ReviewTurn" + std::to_wstring(reportNumber), request);
-            link.HorizontalAlignment(X::HorizontalAlignment::Stretch);
-            link.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
-            link.Padding({0, 3, 0, 3});
-            auto caption = note(request + L"  ›", 15);
-            caption.MaxLines(3);
-            caption.TextTrimming(X::TextTrimming::CharacterEllipsis);
-            caption.Foreground(tone(L"BlueBrush"));
-            link.Content(caption);
-            link.IsEnabled(!runId.empty());
-            link.Click([this, runId, id = get(t,L"id")](auto &&, auto &&) {
-                if (id == sessionId()) jumpToTurn(runId);
-            });
-            card.Children().Append(link);
-            auto files = r.GetNamedArray(L"files");
-            if (files.Size())
-            {
-                C::Expander list;
-                list.HorizontalAlignment(X::HorizontalAlignment::Stretch);
-                list.Header(box_value(hstring(std::to_wstring(files.Size()) +
-                    (english ? L" files at review" : L" 个文件变更"))));
-                wstring names;
-                for (auto file : files) names += wstring(file.GetString()) + L"\n";
-                list.Content(prose(names, true));
-                card.Children().Append(list);
-            }
-            else line(english ? L"No file changes recorded" : L"未记录文件变更");
-            if (r.GetNamedBoolean(L"stale"))
-                line(english ? L"Outdated. Run checks again." : L"结果已过期，请重新检查");
-            if (!checks.Size())
-                line(english ? L"No automated checks ran" : L"未执行自动检查");
-            else line(passed ? (english ? L"Automated checks passed" : L"自动检查通过")
-                             : (english ? L"Automated checks failed" : L"自动检查未通过"));
-            int checkNumber = 0;
-            for (auto c : checks)
-            {
-                ++checkNumber;
-                auto check = c.GetObject(), spec = check.GetNamedObject(L"spec");
-                auto cmd = get(spec, L"program");
-                for (auto arg : spec.GetNamedArray(L"args"))
-                    cmd += L" " + wstring(arg.GetString());
-                bool ok = get(check, L"status") == L"passed";
-                auto code = check.GetNamedValue(L"exitCode");
-                auto title = line(cmd, true);
-                auto resultRow = line((code.ValueType() == JsonValueType::Number
-                                           ? L"exit " + wstring(code.Stringify())
-                                           : get(check, L"status")) +
-                                          L"    ·    " + std::to_wstring((int)check.GetNamedNumber(L"durationMs")) +
-                                          L" ms",
-                                      true);
-                resultRow.Foreground(tone(ok ? L"PassColor" : L"FailColor"));
-                auto result = get(check, L"output");
-                auto pos = result.find(L"!==");
-                if (pos != wstring::npos)
-                {
-                    auto start = result.rfind(L'\n', pos);
-                    start = start == wstring::npos ? 0 : start + 1;
-                    line(result.substr(start, result.find(L'\n', pos) - start), true);
-                }
-                if (!result.empty())
-                {
-                    C::Expander exp;
-                    exp.HorizontalAlignment(X::HorizontalAlignment::Stretch);
-                    exp.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
-                    X::Automation::AutomationProperties::SetAutomationId(
-                        exp, L"CheckLog" + std::to_wstring(reportNumber) + L"_" + std::to_wstring(checkNumber));
-                    if (!ok && !failureLogs.back())
-                        failureLogs.back() = exp;
-                    exp.Header(box_value(hstring(english ? L"Check output" : L"查看日志")));
-                    C::TextBlock output;
-                    output.Text(result);
-                    output.TextWrapping(X::TextWrapping::Wrap);
-                    output.IsTextSelectionEnabled(true);
-                    output.FontFamily(title.FontFamily());
-                    output.FontSize(12);
-                    output.LineHeight(19);
-                    exp.Content(output);
-                    card.Children().Append(exp);
-                }
-            }
-            if (r.HasKey(L"review"))
-                line(reviewLabel(r));
-            else if (get(t,L"status") == L"needs_review" && reportNumber == (int)reports.Size())
-                line(english ? L"Awaiting your decision" : L"等待人工验收").Foreground(tone(L"BlueBrush"));
-            stack.Children().Append(card);
-        }
-    }
+#include "Views/Review.inl"
     wstring messages(JsonObject t)
     {
         wstring log;
@@ -726,7 +598,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         items.Clear();
         visible.clear();
         wstring filter = control<C::TextBox>(L"Search").Text().c_str();
-        int index = -1, pending = 0;
+        int index = -1;
+        auto pending = mailbox ? mailbox.GetNamedArray(L"cards").Size() : 0u;
         for (auto v : tasks)
         {
             auto t = v.GetObject();
@@ -735,8 +608,6 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (busy(state))
                 names += title + L"\n";
             bool needs = taskLane(t) == 0;
-            if (needs)
-                pending++;
             if (get(t, L"projectId") != activeProjectId())
                 continue;
             if (t.GetNamedBoolean(L"archived"))
@@ -756,7 +627,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             lines.Spacing(3);
             if (chatRow)
                 lines.Width(128);
-            X::Automation::AutomationProperties::SetName(row, title + L" · " + label(state));
+            X::Automation::AutomationProperties::SetName(row, title + L" · " + taskLabel(t));
             row.ContextFlyout(taskMenu(t));
             row.Padding({0, 6, 0, 6});
             C::TextBlock name;
@@ -767,8 +638,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             lines.Children().Append(name);
             C::TextBlock status;
             status.FontSize(12);
-            status.Text(L"●  " + label(state));
-            auto color = state == L"accepted"                             ? L"PassColor"
+            status.Text(L"●  " + taskLabel(t));
+            auto color = t.HasKey(L"cleanedAt") ? L"History"
+                         : state == L"accepted"                             ? L"PassColor"
                          : state == L"check_failed" || state == L"failed" ? L"FailColor"
                          : needs                                          ? L"Mode"
                                                                           : L"History";
@@ -821,6 +693,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         bool has = !!selected;
         auto state = has ? get(selected, L"status") : L"";
         bool chat = isChat();
+        bool cleaned = historyOnly();
+        if (cleaned) tab = L"Checks";
         if (chat)
         {
             pane = false;
@@ -887,6 +761,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                          : !canSubmit() ? (english ? L"Choose the required CLI in Settings → Agents." : L"请在设置 → 智能体中选择所需的 CLI。")
                          : (english ? L"Task context is shared with the selected provider." : L"必要上下文会发往所选模型提供方。"));
             show(L"ProjectSettings", !!project);
+            if (project) describeChecks();
             if (project && refsLoaded)
                 text(L"BranchInfo", L"HEAD · " + get(project, L"head").substr(0, 8) +
                      (english ? L"   ·   Select a local branch or enter a commit." : L"   ·   可选本地分支或输入提交号。"));
@@ -895,7 +770,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                                               : (english ? L"Task goal" : L"任务目标"));
         goal().PlaceholderText(chat ? (has ? (english ? L"Ask a follow-up…" : L"继续提问…") : (english ? L"Ask anything…" : L"有什么想问的？")) : has ? (english ? L"Send a follow-up…" : L"继续向 Agent 提问或补充要求…")
                                    : (english ? L"Describe the task…" : L"描述你想完成的任务…"));
-        show(L"Send", has && !busy(state));
+        goal().IsReadOnly(cleaned);
+        if (cleaned) goal().PlaceholderText(english ? L"Worktree removed · Read-only history" : L"工作目录已清理，当前任务只读");
+        show(L"Send", has && !busy(state) && !cleaned);
         show(L"Stop", has && busy(state));
         updateDraft();
 
@@ -912,6 +789,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (project && (base.empty() || base == L"HEAD"))
             base = get(project, L"branch").empty() ? get(project, L"head").substr(0, 8) : get(project, L"branch");
         text(L"BaseName", has ? get(selected, L"base").substr(0, 8) : project ? base : L"");
+        if (shellOwner != sessionId())
+        {
+            auto line = control<C::TextBox>(L"Line");
+            if (!shellOwner.empty()) shellDrafts[shellOwner] = line.Text().c_str();
+            shellOwner = sessionId();
+            line.Text(shellDrafts[shellOwner]);
+        }
         show(L"Shell", has && tab == L"Console");
         if (tab != L"Console" || logTask != sessionId())
         {
@@ -921,8 +805,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         show(L"LogLatest", has && tab == L"Console" && !followLog);
         show(L"ReviewActions", has && tab == L"Checks" && !busy(state));
-        show(L"Repair", state == L"check_failed");
-        show(L"Accept", state == L"needs_review");
+        show(L"Repair", !cleaned && state == L"check_failed");
+        show(L"Accept", !cleaned && state == L"needs_review");
+        bool canWaive = !cleaned && state == L"check_failed" && waivableFailure(selected);
+        show(L"Waive", canWaive);
+        button(L"Waive").IsEnabled(ready && canWaive);
+        if (canWaive)
+        {
+            hstring text = english ? L"Review exceptions…" : L"人工豁免…";
+            button(L"Waive").Content(box_value(text));
+            X::Automation::AutomationProperties::SetName(button(L"Waive"),text);
+        }
+        show(L"Auto",!cleaned);
+        for (auto id : {L"Console",L"ShellTab",L"Diff",L"Retry"})
+            button(id).IsEnabled(ready && !cleaned);
         auto evidence = control<C::StackPanel>(L"Evidence");
         if (!has || tab != L"Checks")
         {
@@ -940,6 +836,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                            : tab == L"Console" ? (english ? L"Terminal" : L"终端")
                                                : L"");
         text(L"PaneNote", L"");
+        if (tab != L"Console" || !has)
+            control<C::TextBlock>(L"Details").TextHighlighters().Clear();
         updateDiff();
         syncPage();
         layout();
@@ -954,56 +852,63 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         drawThread(t);
         wstring notices;
         std::map<wstring, wstring> alerts;
-        for (auto a : t.GetNamedArray(L"notices", JsonArray()))
+        // Use the same current limits and billing periods as the inbox.
+        for (auto entry : mailbox ? mailbox.GetNamedArray(L"cards") : JsonArray())
         {
-            wstring alert = a.GetString().c_str();
-            auto key = alert.substr(0, alert.find(L':'));
-            if (key == L"TIMEOUT")
-                alerts[key] = english ? L"Run time limit reached" : L"已达到单次运行时限";
-            else if (alert.ends_with(L":80") || alert.ends_with(L":100"))
+            auto card = entry.GetObject();
+            if (get(card, L"id") != get(t, L"id"))
+                continue;
+            if (card.GetNamedBoolean(L"timeout"))
+                alerts[L"TIMEOUT"] = english ? L"Run time limit reached" : L"已达到单次运行时限";
+            for (auto budget : card.GetNamedArray(L"budgets"))
             {
-                wstring scope = key == L"day"
-     ? (english ? L"Project daily budget" : L"项目日预算")
-                                : key == L"month" ? (english ? L"Monthly budget" : L"本机月预算")
-                                                  : (english ? L"Task budget" : L"任务预算");
-                alerts[key] =
-                    scope + (alert.ends_with(L":100") ? (english ? L" reached. Review limits before continuing."
-                                                                 : L"已达上限，请调整预算后再继续。")
-                                                      : (english ? L" reached 80%" : L"已达到 80% 提醒线"));
+                auto info = budget.GetObject();
+                auto key = get(info, L"scope");
+                wstring scope = key == L"day" ? (english ? L"Project daily budget" : L"项目日预算")
+                              : key == L"month" ? (english ? L"Monthly budget" : L"本机月预算")
+                                                 : (english ? L"Task budget" : L"任务预算");
+                alerts[key] = scope + (info.GetNamedNumber(L"pct") == 100
+                    ? (english ? L" reached. Review limits before continuing." : L"已达上限，请调整预算后再继续。")
+                    : (english ? L" reached 80%" : L"已达到 80% 提醒线"));
             }
+            break;
         }
         for (auto const &[key, alert] : alerts)
             notices += (notices.empty() ? L""s : L"\n"s) + alert;
+        if (cleaned) notices=english ? L"Worktree removed. The Git branch, conversation and review history are kept."
+                                       : L"工作目录已清理。Git 分支、对话和验收记录已保留。";
         text(L"Notice", notices);
         show(L"NoticePanel", !notices.empty());
         button(L"Export").IsEnabled(ready && t.GetNamedArray(L"reports").Size() > 0);
         renderApproval();
-        button(L"Auto").IsEnabled(ready && !busy(state));
-        button(L"Auto").Content(
-            box_value(hstring(t.GetNamedNumber(L"autoRepair", 0) > 0
-                                  ? (english ? L"Disable auto-fix" : L"关闭自动修复")
-                                  : (english ? L"Enable auto-fix ≤ 2" : L"启用自动修复 ≤ 2 次"))));
-        button(L"Repair").IsEnabled(ready && state == L"check_failed");
-        button(L"Stop").IsEnabled(ready && (state == L"running" || state == L"queued" ||
+        button(L"Auto").IsEnabled(ready && !cleaned && !busy(state));
+        auto limit = (int)t.GetNamedNumber(L"repairLimit", 2);
+        auto autoLabel = (t.GetNamedNumber(L"autoRepair", 0) > 0
+                            ? (english ? L"Disable auto-fix"s : L"关闭自动修复"s)
+                            : (english ? L"Enable auto-fix"s : L"启用自动修复"s)) +
+                         L" ≤ " + std::to_wstring(limit) + (english ? L"" : L" 次");
+        button(L"Auto").Content(box_value(hstring(autoLabel)));
+        X::Automation::AutomationProperties::SetName(button(L"Auto"),autoLabel);
+        button(L"Repair").IsEnabled(ready && !cleaned && state == L"check_failed");
+        button(L"Stop").IsEnabled(ready && (state == L"preparing" || state == L"running" || state == L"queued" ||
                                             state == L"verifying" || state == L"waiting_approval"));
-        button(L"Accept").IsEnabled(ready && state == L"needs_review");
-        if (!pinned.empty())
+        button(L"Accept").IsEnabled(ready && !cleaned && state == L"needs_review");
+        if (!pinned.empty() && pinned != sessionId())
             for (auto item : tasks)
             {
                 auto other = item.GetObject();
                 if (get(other, L"id") == pinned)
                 {
-                    wstring second = get(other, L"title") + L" · " + label(get(other, L"status")) + L"\n";
-                    second += messages(other);
-                    text(L"OtherLog", second);
+                    auto heading = get(other, L"title") + L" · " + taskLabel(other);
+                    text(L"OtherTitle", heading);
+                    X::Automation::AutomationProperties::SetName(button(L"SwitchPane"),
+                        (english ? L"Switch to "s : L"切换到 "s) + heading);
+                    drawPreview(other);
                 }
             }
         if (tab == L"Console")
         {
-            text(L"Details", output[get(t, L"id")]);
-            if (clippedLogs.contains(logTask))
-                text(L"PaneNote",
-                     english ? L"Showing the latest 64,000 characters." : L"仅保留最近的 64,000 个字符。");
+            paintShell(get(t, L"id"));
             scrollLog();
         }
         if (!chat && tab == L"Checks")
@@ -1025,6 +930,13 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         auto q = queue;
         auto view = tab;
         bool loadUsage = page == L"Usage";
+        const bool logs = includeUsageLogs && !demo;
+        bool rescan = loadUsage && std::exchange(forceUsageScan,false);
+        if (loadUsage)
+        {
+            usageBusy = true;
+            usageSyncStatus();
+        }
         bool loadSpend = page == L"Options" && pref == L"Pref3" && selected;
         auto key = select.empty() && selected ? get(selected, L"id") : select;
         auto query = page != L"Workspace" || (newTask && key.empty())
@@ -1064,16 +976,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         // Cost display is optional. Still apply the task snapshot.
                     }
                 }
-                JsonArray usageRows;
+                JsonObject usageData{nullptr};
                 if (loadUsage)
-                    usageRows = api->call(L"usage").GetNamedArray(L"rows");
+                    usageData = api->call(!logs ? L"usage?view=summary" : rescan ? L"usage?view=summary&logs=1&rescan=1"
+                                                                                : L"usage?view=summary&logs=1");
                 q.TryEnqueue([=, this] {
                     if (serial != request)
                         return;
                     refreshing = false;
                     auto seq = (int64_t)snapshot.GetNamedNumber(L"lastEventSeq");
                     // Keep focused task and artifact controls alive across no-op refreshes.
-                    if (seq == lastSnapshot && page != L"Workspace" && !loadUsage && !loadSpend &&
+                    auto mail = snapshot.GetNamedObject(L"inbox");
+                    bool inboxChanged = !mailbox || mail.Stringify() != mailbox.Stringify();
+                    mailbox = mail;
+                    if (!inboxChanged && seq == lastSnapshot && page != L"Workspace" && !loadUsage && !loadSpend &&
                         select.empty())
                     {
                         text(L"Status", english ? L"Ready" : L"就绪");
@@ -1086,17 +1002,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         spending = spend;
                         spendingTask = key;
                     }
-                    if (snapshot.HasKey(L"runUsage"))
-                    {
-                        auto usage = snapshot.GetNamedObject(L"runUsage");
-                        if (usage.Stringify() != runUsage.Stringify())
-                            paintedThread.clear();
-                        runUsage = usage;
-                    }
                     if (snapshot.HasKey(L"conversation"))
                         mergeThread(snapshot.GetNamedObject(L"conversation"));
-                    if (loadUsage)
-                        ledger = usageRows;
+                    if (loadUsage && page == L"Usage" && logs == includeUsageLogs)
+                        acceptUsageSummary(usageData);
                     for (auto item : tasks)
                         if (get(item.GetObject(), L"id") == key || (!newTask && !selected && key.empty()))
                         {
@@ -1129,10 +1038,15 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
             catch (hresult_error const &e)
             {
-                q.TryEnqueue([this, serial, msg = e.message()] {
+                q.TryEnqueue([this, serial, loadUsage, msg = e.message()] {
                     if (serial != request)
                         return;
                     refreshing = false;
+                    if (loadUsage && page == L"Usage")
+                    {
+                        usageBusy = false;
+                        usageSyncStatus();
+                    }
                     actionError(wstring(msg));
                 });
             }
@@ -1253,6 +1167,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                          ? get(channels.GetAt(previousChannel - 1).GetObject(), L"id")
                                          : L""s;
                     ready = true;
+                    scheduler = health.GetNamedObject(L"scheduler", JsonObject());
                     gitReady = health.GetNamedBoolean(L"git");
                     connecting = false;
                     recovering = mismatch = streamOnly = refreshing = false;
@@ -1267,6 +1182,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (demo && !projects.Size())
                         projects.Append(p);
                     syncProjectPicker(true);
+                    if (!resume && !demo && project) loadCheckDefaults();
                     readBranches();
                     if (!demo)
                         cliModel = to_hstring(localCodexModel(L"")).c_str();
@@ -1350,6 +1266,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     }
 #include "Views/Pages.inl"
 #include "Views/Commands.inl"
+#include "Views/ProjectChecks.inl"
+#include "Views/Preparation.inl"
+#include "Views/Shell.inl"
 #include "Views/Input.inl"
     void shortcut(
         winrt::Windows::System::VirtualKey key, wstring command,
@@ -1438,9 +1357,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         });
         root.KeyboardAccelerators().Append(a);
     }
-    void action(wstring name, wstring approvalId = L"", wstring reviewReason = L"")
+    void action(wstring name, wstring approvalId = L"", wstring reviewReason = L"", JsonArray verified = JsonArray(),
+                JsonObject preparation = nullptr, JsonObject waiver = nullptr)
     {
-        if (name == L"Accept")
+        if (name == L"Accept" || name == L"Waive")
         {
             reviewCurrent();
             return;
@@ -1511,6 +1431,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             name = L"Open";
         if (name == L"ShellTab")
             name = L"Console";
+        if (historyOnly() && (name==L"Diff" || name==L"Console" || name==L"SwitchShell" || name==L"Retry" ||
+                              name==L"Auto" || name==L"Repair" || name==L"Send")) return;
+        if ((name==L"Console" || name==L"SwitchShell") && !treeOperation.empty() && treeOperation==sessionId()) return;
         if (name == L"New")
         {
             compactDetails = false;
@@ -1581,13 +1504,23 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             refresh();
             return;
         }
+        if (name == L"SwitchPane" && selected)
+        {
+            for (auto item : tasks)
+                if (get(item.GetObject(), L"id") == pinned)
+                {
+                    selectTask(item.GetObject());
+                    focusEditor();
+                    break;
+                }
+            return;
+        }
         if (name == L"Split" && selected)
         {
             pinned = pinned.empty() ? get(selected, L"id") : L"";
-            root.FindName(L"OtherColumn")
-                .as<C::ColumnDefinition>()
-                .Width({pinned.empty() ? 0.0 : 1.0, X::GridUnitType::Star});
             render();
+            if (!pinned.empty())
+                text(L"Status", english ? L"Choose another task to compare" : L"请选择另一个任务并排查看");
             return;
         }
         if (name == L"Enter" || name == L"Break" || name == L"EndShell")
@@ -1601,7 +1534,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             {
                 if (name == L"EndShell")
                 {
+                    shellIds.erase(id);
                     terminals.erase(id);
+                    output.erase(id);
+                    control<C::TextBox>(L"Line").Text(L"");
+                    shellDrafts.erase(id);
                     tab = L"Checks";
                     render();
                     refresh();
@@ -1613,12 +1550,16 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     return;
                 }
                 auto box = control<C::TextBox>(L"Line");
-                auto line = to_string(box.Text());
+                auto input = box.Text();
+                if (!safeShellInput(input)) return;
+                auto line = to_string(hstring(terminalText::lines(input)));
                 if (line.find_first_of("\r\n") != line.npos &&
                     MessageBoxW(hwnd, english ? L"Run multiple lines?" : L"执行多行输入？", L"Outman",
                                 MB_YESNO | MB_DEFBUTTON2) != IDYES)
                     return;
-                terminals[id]->send(line + "\r");
+                if (sessionId() != id || !terminals.contains(id) || box.Text() != input) return;
+                if (line.empty() || line.back() != '\r') line += '\r';
+                terminals.at(id)->send(line);
                 box.Text(L"");
             }
             catch (...)
@@ -1657,6 +1598,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         if (name == L"Refresh")
         {
+            forceUsageScan = page==L"Usage" && includeUsageLogs;
             readBranches();
             refresh();
             return;
@@ -1688,7 +1630,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                            : wstring(unbox_value<hstring>(agent().SelectedItem()));
         auto read = [this](hstring id) { return wstring(control<C::TextBox>(id).Text()); };
         auto baseRef = read(L"BaseRef"), newTitle = read(L"TaskName"), cap = read(L"Cap"),
-             seconds = read(L"Seconds");
+               seconds = read(L"Seconds"), dayCap = read(L"DayCap"), monthCap = read(L"MonthCap");
         auto checked = [this](hstring name) {
             auto value = control<C::CheckBox>(name).IsChecked();
             return value && value.Value();
@@ -1729,6 +1671,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         {
             options.permission = 0;
             options.plan = false;
+        }
+        if (name == L"Start" && !preparation && !demo && !chat && p &&
+            p.GetNamedArray(L"preparation",JsonArray()).Size() && (!configureRun || (!options.plan && options.permission != 0)))
+        {
+            confirmPreparation(true);
+            return;
         }
         bool fullAccess = configureRun && !options.plan && options.permission == 3;
         if (fullAccess && MessageBoxW(hwnd,
@@ -1789,13 +1737,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         else if (name == L"Start")
         {
-            if (!demo && (testNode || gitStatus) &&
-                MessageBoxW(hwnd,
-                            (L"允许在任务目录执行选定检查？\n"s + (testNode ? L"node --test\n" : L"") +
-                             (gitStatus ? L"git status --short" : L""))
-                                .c_str(),
-                            L"Outman", MB_YESNO | MB_DEFBUTTON2) != IDYES)
-                return;
+            if (!demo && !chat && p && !confirmTaskChecks(p, testNode, gitStatus)) return;
             if ((!p && (!chat || channelId.empty())) || adapter.empty() || value.empty())
             {
                 actionError(L"NO_PROJECT");
@@ -1812,6 +1754,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         auto api = service;
         auto q = queue;
         text(L"Status", english ? L"Working…" : L"处理中…");
+        const auto epochAtRequest = treeEpoch.contains(sessionId()) ? treeEpoch.at(sessionId()) : uint64_t{};
+        const auto shellAtRequest = (name == L"Console" || name == L"SwitchShell") && shellIds.contains(sessionId())
+                                        ? shellIds.at(sessionId()) : uint64_t{};
         std::thread([=, this]() mutable {
             init_apartment();
             try
@@ -1845,7 +1790,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     });
                     return;
                 }
-                if (name == L"Console")
+                if (name == L"Console" || name == L"SwitchShell")
                 {
                     auto key = get(t, L"id");
                     auto info = api->call(L"tasks/" + key + L"/terminal");
@@ -1855,25 +1800,18 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             return;
                         try
                         {
-                            if (!terminals.count(key))
-                            {
-                                auto shell = std::make_unique<Terminal>();
-                                shell->start(get(info, L"worktree"), [=, this](auto chunk) {
-                                    q.TryEnqueue([=, this] {
-                                        auto &s = output[key];
-                                        auto value = to_hstring(chunk);
-                                        if (transcript::appendLog(s, value))
-                                            clippedLogs.insert(key);
-                                        if (tab == L"Console" && sessionId() == key && !logUpdates.IsRunning())
-                                            logUpdates.Start();
-                                    });
-                                });
-                                terminals.emplace(key, std::move(shell));
-                            }
+                            auto current = shellIds.contains(key) ? shellIds.at(key) : uint64_t{};
+                            if (historyOnly() || treeOperation==key || epochAtRequest!=treeEpoch[key] || current != shellAtRequest ||
+                                (name == L"SwitchShell" && (!current || tab != L"Console" || !pane)))
+                                return;
+                            if (!terminals.contains(key) || name == L"SwitchShell")
+                                startShell(key, get(info, L"worktree"), name == L"SwitchShell"
+                                    ? !shellChoice[key] : shellChoice[key]);
                             pane = true;
                             compactDetails = singleColumn();
                             tab = L"Console";
                             render();
+                            resizeShell();
                             control<C::TextBox>(L"Line").Focus(X::FocusState::Programmatic);
                             text(L"Status", info.GetNamedBoolean(L"active")
                                                 ? (english ? L"Task running in parallel" : L"任务正在并行修改")
@@ -1907,6 +1845,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             ids.Append(JsonValue::CreateStringValue(L"git-status"));
                         if (!chat)
                         {
+                            for (auto item : p.GetNamedArray(L"checks", JsonArray()))
+                                ids.Append(item.GetObject().GetNamedValue(L"id"));
+                            b.SetNamedValue(L"criteria", p.GetNamedArray(L"criteria", JsonArray()));
                             b.SetNamedValue(L"checkIds", ids);
                             b.SetNamedValue(L"confirmed", JsonValue::CreateBooleanValue(true));
                         }
@@ -1957,6 +1898,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         b.SetNamedValue(L"seconds", number(seconds));
                     if (!cap.empty())
                         b.SetNamedValue(L"task", number(cap));
+                    if (!dayCap.empty())
+                        b.SetNamedValue(L"day", number(dayCap));
+                    if (!monthCap.empty())
+                        b.SetNamedValue(L"month", number(monthCap));
                 }
                 else if (name == L"Archive" || name == L"Auto")
                 {
@@ -1966,7 +1911,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                         JsonValue::CreateBooleanValue(!t.GetNamedBoolean(L"archived")));
                     else
                         b.SetNamedValue(L"autoRepair", JsonValue::CreateNumberValue(
-                                                           t.GetNamedNumber(L"autoRepair", 0) > 0 ? 0 : 2));
+                                                           t.GetNamedNumber(L"autoRepair", 0) > 0 ? 0 : t.GetNamedNumber(L"repairLimit", 2)));
                 }
                 else if (name == L"Allow" || name == L"Deny")
                 {
@@ -1987,6 +1932,18 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 }
                 else if (name == L"Retry")
                     url += L"checks";
+                else if (name == L"Prepare")
+                {
+                    url += L"prepare";
+                    b.SetNamedValue(L"preparation", preparation);
+                }
+                else if (name == L"Stop" && get(t,L"status") == L"verifying")
+                    url += L"cancel-checks";
+                else if (name == L"Stop" && get(t,L"status") == L"preparing")
+                {
+                    url += L"cancel-preparation";
+                    field(b,L"preparationId",get(t.GetNamedObject(L"preparation"),L"id"));
+                }
                 else if (name == L"Stop")
                 {
                     auto runs = t.GetNamedArray(L"runs");
@@ -2020,10 +1977,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     field(b, L"snapshotId", get(r, L"snapshotId"));
                     field(b, L"decision", name == L"ApproveReview" ? L"accepted" : L"rejected");
                     field(b, L"reason", reviewReason);
+                    b.SetNamedValue(L"confirmedCriteria", verified);
+                    if (waiver) b.SetNamedValue(L"waiver", waiver);
                 }
                 else if (name == L"Start" || name == L"Send" || name == L"Repair")
                 {
                     url += L"runs";
+                    if (preparation && preparation.HasKey(L"confirmed"))
+                        b.SetNamedValue(L"preparation", preparation);
                     if (name == L"Repair")
                         b.SetNamedValue(L"repair", JsonValue::CreateBooleanValue(true));
                     if (configureRun)
@@ -2087,14 +2048,22 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         }
                         followTail = true;
                     }
+                    if (name == L"Prepare")
+                    {
+                        if (sessionId() == id && page == L"Workspace") followTail = true;
+                        refresh();
+                        return;
+                    }
                     if (name == L"Archive" || name == L"Budget" || name == L"Rename")
                     {
                         if (sessionId() == id && page == L"Options" && name == L"Budget" &&
                             control<C::TextBox>(L"Cap").Text() == cap &&
+                            control<C::TextBox>(L"DayCap").Text() == dayCap &&
+                            control<C::TextBox>(L"MonthCap").Text() == monthCap &&
                             control<C::TextBox>(L"Seconds").Text() == seconds &&
                             control<C::TextBox>(L"Rates").Text() == rates)
                         {
-                            for (auto key : {L"Cap", L"Seconds", L"Rates"})
+                            for (auto key : {L"Cap", L"DayCap", L"MonthCap", L"Seconds", L"Rates"})
                                 control<C::TextBox>(key).Text(L"");
                             limitsSaved = true;
                             checkLimits();
@@ -2210,7 +2179,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"ToggleHistory", L"Latest",        L"New",          L"Overview",     L"Inbox",
                   L"Artifacts",     L"Schedule",      L"Market",       L"Usage",        L"Open",
                   L"Options",       L"Refresh",       L"Sidebar",      L"GoBack",       L"GoForward",
-                  L"Split",         L"Console",       L"More",         L"Inspector",    L"Language",
+                  L"Split", L"SwitchPane", L"Console", L"More", L"Inspector", L"Language",
                   L"Theme",         L"Allow",         L"Deny",         L"Stop",         L"Start",
                   L"Send",          L"Choose",        L"IdeaExplain",  L"IdeaTest",     L"IdeaDoc",
                   L"CreateTask",    L"AllTasks",      L"Pending",      L"ActiveFilter", L"Finished",
@@ -2221,12 +2190,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"Dev",           L"Design",        L"Writing",      L"Saved",        L"ApplyTemplate",
                   L"Favorite",      L"CloseTemplate", L"ExportUsage",  L"Day",          L"Week",
                   L"Month",         L"Quarter",       L"Year",         L"AnyTime",      L"ByAgent",
-                  L"ByModel",       L"ByProject",     L"Done",         L"SetLight",     L"SetDark",
+                  L"ByModel",       L"ByProject", L"ByType", L"UsageDates", L"QuotaLink", L"UsageMore",     L"Done",         L"SetLight",     L"SetDark",
                   L"SetSystem",     L"SetLang",       L"SetZh",        L"CLI",          L"CodexLogin",
                   L"CodexApiKeyLogin", L"CodexAuthRefresh", L"AddChannel",
                   L"Rename",        L"Budget",        L"Checks",       L"Diff",         L"ShellTab",
                   L"HidePane",      L"Enter",         L"Break",        L"EndShell",     L"Auto",
-                  L"Retry",         L"Export",        L"Repair",       L"Accept",       L"ReviewLimit",
+                  L"Retry",         L"Export",        L"Repair",       L"Accept", L"Waive", L"ReviewLimit",
                   L"Reconnect",     L"LogLatest",     L"DismissError", L"DiffMode",     L"Stat0",
                   L"Stat1",         L"Stat2",         L"Stat3"})
 
@@ -2244,12 +2213,19 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                 });
             }
-            for (auto n : {L"Export", L"Accept", L"Repair", L"Stop"})
+            for (auto n : {L"Export", L"Accept", L"Waive", L"Repair", L"Stop"})
                 button(n).IsEnabled(false);
             connectNavigationHover();
             connectInput();
             connectProviderEditor();
             connectProjects();
+            connectInbox();
+            connectUsage();
+            button(L"SwitchShell").Click([this](auto &&, auto &&) { switchShell(); });
+            button(L"TaskFilters").Click([this](auto &&, auto &&){ chooseFilters(false); });
+            button(L"UsageFilters").Click([this](auto &&, auto &&){ chooseFilters(true); });
+            button(L"Concurrency").Click([this](auto &&, auto &&){ editRunLimit(false); });
+            button(L"RepairLimit").Click([this](auto &&, auto &&){ editRunLimit(true); });
             connectPane();
             control<C::ComboBox>(L"ComposerChannel").SelectionChanged([this](auto &&, auto &&) {
                 auto picker = control<C::ComboBox>(L"ComposerChannel");
@@ -2271,7 +2247,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 channelControls();
                 updateDraft();
             });
-            for (auto id : {L"Cap", L"Seconds", L"Rates"})
+            for (auto id : {L"Cap", L"DayCap", L"MonthCap", L"Seconds", L"Rates"})
                 control<C::TextBox>(id).TextChanged([this](auto &&, auto &&) {
                     if (page == L"Options")
                     {

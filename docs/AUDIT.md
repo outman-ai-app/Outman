@@ -1,5 +1,188 @@
 # Windows Alpha 审计
 
+## 2026-12-25 · 用量按需查询和页面刷新
+
+- 开发机 Windows 11 x64，Release 优化的 `apps/windows/x64/UsageLazy/outman.exe` SHA-256 为 `BCE06590D4D3ADE6291524B262BB360BC23BF8AA434177EE76E479D9BF01C222`。核对 682 个 XAML 名称、21 个源文件，清单写入重试两次成功。NativeTests 退出 0，含分组记录数、金额、缺失和分组权重。核对运行目录中的 XAML 及五个用量服务文件与源码一致。原 Release 正在运行，未替换。
+- 类型检查、服务构建、契约测试、Prettier 和 `git diff --check` 通过。Nuxt 保留原 CSS sourcemap 弃用提示。用量、M4、预算、收件箱相关服务端测试合计 22/22，随附 Node 与服务目录另复跑用量专项 6/6。未重跑全部服务测试。
+- `tests/usage-view.server.test.mjs` 核验汇总无逐笔 rows、单次标识或原始时间，混合价格、缺失用量、上期同期、本地日期、返工筛选及空数据。85 条匹配明细按 40、40、5 返回，标识不重复，完整导出与三页一致。
+- Windows `-UsageOnly -Screenshots` 验证进入、筛选和导出不主动展开，手动展开首批 40 条、加载至 80 条、收起、离开再进、重启偏好、明暗主题、英文 480 × 720 窄窗。隔离日志追加第一条后点击刷新，记录数与时间戳更新。追加第二条后不操作界面，正常一分钟计时器触发刷新并显示新总数。两次均未打开记录。截图使用临时样例数据。
+- `-FiltersOnly` 验证筛选后按需打开明细、返工金额和 CSV，清空筛选恢复。 `-RunsOnly` 验证会话无逐条消耗，主动查看后原有输入、输出、缓存和已支付金额一致。未调用收费模型，未读取用户日志，未使用虚拟机，未更新 ZIP。
+
+## 2026-12-25 · 用量、日志与会话回归
+
+- Windows 11 x64 开发机，`pnpm typecheck`、`pnpm build:server`、`pnpm test:contract` 通过。Nuxt 仍提示 CSS sourcemap 旧配置。与上一轮相同，仅给测试进程配置现有 Claude CLI，执行 `node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs`，80/80，零跳过，391.58 秒。仅本机模拟端点或初始化，未请求付费推理。
+- 新增 `tests/usage-logs.server.test.mjs` 4/4，另用开发版随附的 Node 与服务目录复跑 4/4。覆盖 Codex 累计差分、响应和累计记录交错、重复、归档及 zstd、坏行及追加，Claude 分片逆序，已有账本、删除对话和缺报时的处理，演示不扫日志，未改变 Outman 原始账本和收件箱统计。
+- 额外使用临时目录生成 Codex 累计记录、无关正文及 2 条额外用量，检查接口返回条数、输出 Token 合计、正文未返回和本机账本仍为空。约 12 MB、10002 条记录首次 / 再次请求用时 736 / 204 ms。约 60 MB、50002 条记录为 3226 / 1043 ms，首次扫描轮询 3 次。单次测量含服务返回和解析，不含 Windows 绘制，不代表其他电脑性能。
+- Release 优化开发版 `E764F118E329AE0EA0819B457006BDB5F12F456918E8C16B40A3748BD0B094C3`，核对 678 个 XAML 名称及 21 个源文件，NativeTests 退出 0。独立输出与常用 Release 的 130 个文件一致。Windows 自动化 `-RunsOnly` 验证会话无逐条消耗，输入 210、输出 41、缓存读 25、写 0 和实付 1200 微美元在用量页可查，失败尝试不生成虚假记录。首次断言使用“实付”，明细实际为“已支付”，已分别核对汇总与明细。另通过 `-FiltersOnly` 六条件筛选及 CSV、`-InboxOnly` 今日用量及预算入口。
+- 同一开发版的 `-WorkspaceOnly` 通过。覆盖长草稿、导航、代码折叠、终端、失败后返工、审批、用量与预算、明细 CSV、报告 Markdown、服务中断及恢复、主题语言和重启。
+- `-UsageOnly -Screenshots` 通过。临时数据库与隔离的 CODEX_HOME、CLAUDE_CONFIG_DIR 构造一年样例。切换前 17 条，切换后 20 条，排除已归属账本的同一会话。CSV 中三条外部用量为 110 + 110 + 100 = 320 Token，费用列留空。四种分组、自选日期、加载更多、主题、480 × 720 窄窗和重启保留来源通过。来源弹层由主窗口绘制，截图脚本已改用测试主窗口取图。[来源](screenshots/layout-usage-source.png) · [总览](screenshots/layout-usage-overview.png) · [活动](screenshots/layout-usage-activity.png) · [深色](screenshots/layout-usage-dark.png) · [窄屏](screenshots/layout-usage-narrow.png)。
+- 菜单调整后补测默认及重启后选中项，检查截图发现透明背景干扰阅读。改为使用跟随主题的不透明背景，重新编译（清单写入自动重试一次成功），再次通过 `-UsageOnly -Screenshots` 并查看截图。最终 `apps/windows/x64/Release/outman.exe` SHA-256 为 `DA99CE57EF6B64DE727AC4AC6DC5FFBF6339C2EB01019FF5971C4FDF6C340DEB`。与实测 UsageFinal 核对客户端、界面、语言和服务 130 个文件一致。两目录 NativeTests 均退出 0。其余工作区回归在菜单样式调整前完成。
+- 本轮截图和日志验证为合成数据，未读取个人 Agent 会话，未验证账户账单、真实套餐额度或所有历史版本格式。未用虚拟机，未更新发布 ZIP，T18 原证据不外推到本轮开发版。
+
+## 2026-12-25 · M5 检查证据、人工豁免与返工停止
+
+- 开发机 Windows 11 x64 Release，`apps/windows/x64/Release/outman.exe` SHA-256 为 `541701C0AF3D62AA660BB49743D72429ADC2F8039D72F7811496D610D75F3BFE`。638 个 XAML 名称、20 个源文件核对通过，清单写入自动重试一次成功，NativeTests 退出 0。
+- `pnpm typecheck`、`pnpm build:server`、`pnpm test:contract` 通过。Nuxt 提示 CSS sourcemap 配置弃用。仅为测试进程添加本机 Claude CLI 路径，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 74/74，零跳过，323.51 秒。真实 CLI 使用本机模拟端点或仅初始化。未调用收费模型，未使用虚拟机，未改 ZIP。
+- `tests/review.server.test.mjs` 四项包括临时仓库真实退出 7、重复或错项、空白理由、失效快照、脱敏导出、重启、重新检查、正常停止、强制结束测试服务进程树和返工停止规则。三命令流程中第一项成功，第二项运行中停止，第三项未写文件。服务异常退出后第一项证据保留，其余两项标为无法确认，启动标记仅写入一次。Codex 只读跳过的断言在 provider 回归中验证。
+- 另在全量测试启动后增加 `node --test tests/repair-stop.server.test.mjs`，2/2。演示进程结合真实 Node 测试，权限拒绝后只一次审批、一次运行、无文件写入。另一任务在设置 5 次上限、仍有预算时，因第 2 次返工快照未变且持续失败而停止，共 3 份报告，模拟消耗 900000 微美元。
+- 用 `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release` 逐次执行八组，均退出 0。`-WaiverOnly -Screenshots` 实测核验与豁免互斥、遗漏检查与空白理由拦截、[豁免提交](screenshots/layout-waiver.png)、重启、系统文件选择器导出、重验清空选择。`-StopChecksOnly` 从未启动 Agent 的任务停止独立检查，后续命令未执行。其余为 `-ChecksOnly`、`-ReviewOnly`、`-ActivityOnly`、`-CrossInboxOnly`、`-InboxOnly`、`-WorkspaceOnly`。原验收时间线和长文本用例采用合成历史，跨项目与检查测试使用临时 Git 仓库。
+
+## 2026-12-25 · 跨项目收件箱
+
+- 开发机 Windows 11 x64 Release，`apps/windows/x64/Release/outman.exe` SHA-256 为 `D8F5C856D6E883B2533DC1CD75DB9A3AA306F5C4A86B8846309218AF27F9F2C5`。637 个 XAML 名称、20 个源文件核对通过。构建时清单写入自动重试一次成功，NativeTests 退出 0。随程序交付的服务端 inbox、worker、cost 与 core/index 四份源码逐一比对哈希一致。未更新 ZIP。
+- `pnpm typecheck`、`pnpm build:server`、`pnpm test:contract` 通过。Nuxt 提示 CSS sourcemap 配置项弃用。只在本次进程 PATH 中提供 Claude CLI，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 70/70，287.97 秒，零跳过。CLI 使用本地模拟端点或只初始化。无付费调用。
+- 三项收件箱专项分别覆盖合成跨日跨月、价格缺失、过期审批、返工上限和脱敏，两个临时仓库验收、退回、归档和恢复，以及演示审批、失败与预算叠加。核验调整秒数保留费用提醒、提高额度隐藏旧警告、退回保留仍生效的预算。读取不写入提醒记录。跨日用固定日期输入验证，未改变系统时钟。
+- 逐项执行 `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release` 加以下参数，六组通过。`-CrossInboxOnly` 在两个临时 Git 仓库中运行本地检查和准备命令。两种失败分别退出 7，确认原生窗口显示正确的项目、任务和展开的日志。验收第三个任务后待办从 3 减为 2。未在这两个仓库运行模型。
+- `-InboxOnly -Screenshots` 验证演示模式拒绝审批、失败摘要、原 Agent 修复、预算和待办去重、调整后无旧提醒、验收、看板、双语和今日用量。初次设高 860 时超过当前桌面可用高度，改用 1260×800 和 480×720，175% 缩放下核对[浅色](screenshots/layout-inbox.png)和[深色窄窗口](screenshots/layout-inbox-narrow.png)。修复初版只摘录测试名和统计数字，最终窗口确认展示 `6 !== 16`。
+- `-WorkspaceOnly`、`-FiltersOnly`、`-WorktreeOnly`、`-PreparationOnly` 分别复测重连与审批、筛选与 CSV、归档清理与恢复、准备失败及重试。未用虚拟机，未重验独立系统、其他缩放比例或讲述人。
+
+## 2026-12-25 · 项目准备命令
+
+- 开发机 Release x64，`pwsh -NoProfile -File scripts/build-windows.ps1 -Configuration Release`。最终 `outman.exe` 的 SHA-256 为 `F2A71D82F16D12C247EE64AF3634916F451C258BB56BA278F369AF95BEDBC7B6`。626 个 XAML 名称和 19 个源文件核对通过，清单写入自动重试一次后成功，NativeTests 退出 0。只更新开发版，未改 ZIP。
+- `pnpm typecheck`、`pnpm build:server`、`pnpm test:contract` 通过，Nuxt 提示 CSS sourcemap 旧选项弃用。进程级 PATH 提供 Claude CLI，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 共 67/67，零跳过，277.18 秒。真实 CLI 对本机模拟服务或仅初始化。无付费调用。
+- `tests/preparation.server.test.mjs` 四项覆盖命令与项目版本确认、顺序及幂等、参数原样传递、最小环境、分块输出脱敏、非零退出、缺程序、取消、超时、并发上限、重跑与验收过期。双任务在各自目录写入自己的 ID，跨任务取消被拒。取消其一后强制结束测试服务进程树，重启后另一任务显示中断，未再写入。真实 Codex CLI 对本机模拟 Responses 端点实测准备失败零请求、成功一次请求且所需文件已存在。最初脱敏用例把测试标记直接写进命令参数导致整个任务的扫描命中，现由子进程分段生成，运行中和结束后都核对整条任务及日志。
+- `node --test tests/preparation-npm.test.mjs` 1/1。另设 `OUTMAN_TEST_PACKAGED=1` 和指向开发机 Node 安装目录的 `OUTMAN_TEST_NODE_HOME`，用 Release 的 `service/node.exe` 运行同一专项，1/1。用本地文件依赖、独立缓存与配置离线安装，再用下一步加载模块。原项目和第二个任务均无 node_modules 或锁文件。
+- 最终开发版 `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release` 逐次运行 `-PreparationOnly`、`-ChecksOnly`、`-WorktreeOnly`，均退出 0。真实 WinUI 确认、取消、保留检查勾选、退出 7、实时日志、停止、重试成功、重启、取消新建时保留草稿和目录数通过。自动检查、两项人工验收、归档清理与历史恢复保持通过。未使用虚拟机，未测试在线依赖下载。
+
+## 2026-12-25 · Git 归档、打开与清理
+
+- 开发机 Windows x64。先用独立 TreeRelease 验证清理，再完整构建 `apps/windows/x64/Release/outman.exe`，SHA-256 为 `B027E1A2F4AE6D33EEECE9F31A1B9CC1F2C7F57C5CF48AFCB9F177D3FB0531AD`。核对 625 个 XAML 名称、18 个源文件、5 个本地服务文件与源文件哈希一致。NativeTests 退出 0。未更新 ZIP，未使用虚拟机。
+- `pnpm typecheck`、`pnpm test:contract`（1/1）、`pnpm build:server` 通过。Nuxt 仍提示 CSS sourcemap 配置弃用。使用进程级临时路径提供已安装的 Claude CLI，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 首轮 62/62，增加中断恢复及收件箱断言后 63/63，零跳过，301.20 秒。真实 CLI 只对接本机模拟端点或初始化，没有收费模型调用。
+- `tests/worktree.server.test.mjs` 四项使用临时 Git 仓库。验证归档保留代码、额外路径参数和错误确认被拒、提交合入原基准前阻断、Git 锁、隐藏索引标记、忽略文件、未提交及迟到写入、外部进程当前目录、目录联接替换、其他任务及原项目改动保持原样、保留分支、重启幂等与只读报告。中断专项在停服临时库写入两份操作意图，仅对其中一份执行真实 Git 移除，再重启核对两种结果。这是构造中断状态，未在删除瞬间强制断电。
+- 最终 Release 运行 `scripts/test-ui.ps1 -Configuration Release`，分别传入 `-ParallelOnly`、`-ReviewOnly`、`-WorkspaceOnly`，均退出 0。验证真实控制台 39×20 → 39×14、中文、Ctrl+C、切换 Shell、双任务草稿及读到的位置、审批与文件隔离。验收时间线、深浅色、长文及窄窗口定位通过。工作区覆盖归档恢复、检查失败后修复、服务中断重连、导出、预算、审批失效和拒绝后工作树无改动。
+- 单独运行 `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release -WorktreeOnly -OpenWorktreeFolder` 退出 0。验证系统资源管理器新窗口实际路径、归档保留文件、内置终端阻断、未跟踪文件、取消、确认后新增文件、仅移除选中目录、只读重启、导出历史 Markdown、恢复历史不重建目录。已完成、待办和只读状态筛选中的任务名及数量均匹配。测试中首次选择列表项遇到启动刷新，现重取该列表项。初次在整个窗口搜索文字会包含侧栏历史，改为核对筛选结果的具体卡片，同时验证侧栏历史状态。批量启动时一次额外参数被拆分，未进入专项，改用上面的独立命令完成。
+
+## 2026-12-25 · 验收时间线和窗口快捷键
+
+开发机单独构建 `apps/windows/x64/ReviewRelease/outman.exe`，SHA-256 为 `58E99717EA1F108D4F905DB0C1B1A34EA15BDFC384670809C704F92D4FFECADE`。核对 625 个 XAML 名称、17 个源文件。清单写入经自动重试成功。未替换正在运行的旧程序。以下测试使用 `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release -Executable apps/windows/x64/ReviewRelease/outman.exe` 和隔离数据目录。
+
+- `-ReviewOnly -Screenshots` 通过。合成三条报告，验证短标题无多余入口、长需求两行预览、弹窗全文与原文相等、长退回意见、三个条件的核验计数、明暗切换及窄窗口定位。截图位于 README。
+- `-TooltipOnly` 在旧版悬停定时任务时捕获到独立的 WinUI 弹窗，内容为 Ctrl+Shift+F6。新版同位置、市场和用量均无此弹窗，外观、开始按钮显示各自提示。用隔离窗口快捷键取消等待审批的演示任务，审批消失。该专项会临时移动鼠标，未点击其他程序。初版测试只读主窗口或只移动光标位置，未能观测到正常提示。现同时读取测试线程的弹窗并模拟实际移动，要求开始按钮显示 Shift+Enter。
+- `-ActivityOnly` 通过。两次定位回复、137 行和 173 行输出、换行和滚动、关闭验收弹窗及人工退回均通过。
+- `-ChecksOnly` 与 `-WorkspaceOnly` 均退出 0。覆盖项目检查、逐项核验、失败日志定位及自动展开、保留成功日志折叠、切换主题、审批、导出与重连。未使用虚拟机或收费模型。
+- 旧版自行退出后核对 exe 和 XAML 的旧哈希，仅同步这两个文件到 Release，程序哈希与上述独立构建相同，Workspace.xaml 为 `2DD3C549FAC27E852190D99B0F27794DB6FCF17C1F5AC0280506D62B51246FFC`。在原 Release 路径复跑 `-ReviewOnly` 和 `-TooltipOnly`，均退出 0。
+
+## 2026-12-25 · 开发版原生终端
+
+在本机开发目录构建 x64 Release。最终 `outman.exe` SHA-256 为 `2298656FC60889B721932FA28C6C25B8ED41CB6BA37F6C2B5572AC899D89242C`，`Workspace.xaml` SHA-256 为 `92C483CD286AA95CF067CFF41B8D7294556F7869907FFF47F74445DEDC57618D`，源文件与构建目录一致。检查了 16 个源文件对 625 个 XAML 名称的引用。清单首次写入失败，自动重试后构建成功。
+
+- NativeTests 首次编译遇到测试局部变量重名，已修复。直接继承当前控制台运行时返回 2，cmd 的提示符出现在父控制台，测试读端没有收到 READY_OK。按 `scripts/test-windows.ps1` 的方式以独立隐藏进程运行 Release NativeTests，退出 0。覆盖分块 UTF-8、标准色和扩展色、控制序列过滤、文本裁剪后颜色位置、换行归一化、真实 cmd 与 PowerShell 子进程及环境隔离。
+- `pwsh -NoProfile -File scripts/test-ui.ps1 -Configuration Release -ParallelOnly` 首次发现长命令换行把终端高度临时从 21 行挤到 20 行。改为固定输入区，原尺寸断言保留，复测通过。真实探针报告 39×20 → 39×14，收到中文和 Ctrl+C。另测双栏滚动与审批归属、取消及确认切换 Shell、保留草稿、旧输出隔离、PowerShell 在任务工作树运行、取消和确认多行执行、切回 cmd。
+- 加 `-Screenshots` 检查隔离演示窗口内的终端输出，PowerShell 绿色文字实测 494 个绿色像素，测试不保存窗口截图。多行执行使用 UI Automation 输入，不读写用户剪贴板。多行粘贴预览已接入，真实剪贴板操作、其他色彩的逐色显示和高对比度待测。未使用虚拟机、模型或旧 ZIP。
+- 加入切换请求过期保护后重新构建，独立进程 NativeTests、`-ParallelOnly -Screenshots` 和 `-WorkspaceOnly` 全部退出 0。后者重验终端滚动、报告定位、项目历史、审批失效、断线重连、恢复两份检查记录和拒绝写入后工作树干净。
+
+## 2026-12-25 · 项目检查、人工条件、调度、用量和共享预算
+
+加入终端新功能之前，开发机 `apps/windows/x64/Release/outman.exe` SHA-256 为 `7A0CCB1B83305DCC7053F7D9068C49E3393D088CDE89B22F75F27D920F87CC0C`。旧候选 ZIP 校验值不变，未重新打包。未启动虚拟机，未调用收费模型，所有任务、预算、审批和文件测试均在临时目录中完成。
+
+- `pnpm typecheck`、`pnpm test:contract`（1/1）、`pnpm build:server`、`pwsh -File scripts/build-windows.ps1 -Configuration Release`、Release NativeTests 通过。Nuxt 报 css.devSourcemap 弃用提示，Windows 清单写入重试后成功。初次编译发现 std::wstring 传入 hstring 参数不匹配，修正输入控件辅助函数后构建通过。
+- 在当前进程 PATH 临时加入 Claude CLI，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 两次各 59/59，0 跳过。第二次使用含共享预算读回、Git 可执行文件定位和报告路径处理的最终生产构建。包括真实 120 秒审批超时、项目定义版本及隔离、参数边界、拒绝越界和重复人工确认、调低并发不打断任务、增加并发启动队列与重启恢复。CLI 使用回环模拟端点。
+- `pwsh -File scripts/test-ui.ps1 -Configuration Release -ChecksOnly` 通过。正常本地模式下用临时 Git 仓库，项目编辑器保存 node --version 与 15 秒超时，重开后应用到已有草稿并真实执行。两项确认仅勾选其一时通过按钮仍禁用。另测并发 3、自动返工 4 及关闭、价格缺失、日上限 4 美元和月上限 17 美元、重启恢复。未启动模型。
+- 同入口 `-FiltersOnly` 使用离线演示。任务列表和看板保留项目和 Agent 筛选。六项组合筛选后用量从 850000 微美元变为 50000，仅剩 1 条返工 CSV，清除后恢复。回归曾在清除任务筛选后过早切页导致下一弹窗超时。脚本等待原弹窗关闭、筛选按钮恢复无条件名称后再切页，最终连续 2 次通过。
+- `-ProjectsOnly`、`-LayoutOnly -Chords` 通过，包含旧的无定价时限场景、项目切换、草稿、键盘、双语、四种窗口宽度。Prettier 与 PowerShell 脚本语法检查通过。
+- 同入口 `-WorkspaceOnly` 退出 0。覆盖草稿和窗口恢复、终端跟随、首次失败记录定位、用量和导出、归档恢复、崩溃重连、审批撤销、拒绝写入后工作树干净以及服务断线后审批失效。
+
+## 2026-12-25 · T17 和 T20 开发机专项
+
+对 `dist/p0-parallel/windows-x64/outman.exe` 运行 `pwsh -NoProfile -File scripts/test-ui.ps1 -Executable <解压版入口>`，分别附加以下参数。所有任务使用临时演示目录，未调用外部模型。
+
+| 参数 | 结果 |
+| --- | --- |
+| `-DisplayOnly -ExpectedDpi 168 -DragTitle` | 两次通过。单屏 2560×1440，工作区 2560×1356。1100×700 和 480×700 有效像素下控件位于窗口内，所测控件不重叠。最大化、还原通过。鼠标拖动标题栏，左上角从 (4,4) 到 (68,36)，物理尺寸 840×1225 保持不变。导航和草稿通过。 |
+| `-ReaderOnly` | 两次通过。验证新建、搜索、输入、快捷键和帮助文本、停止与审批按钮的控件名称。Enter 打开审批，默认聚焦取消，Enter 取消后焦点返回，Tab、Enter 拒绝写入，Diff 确认工作树无变化。未以此替代实际讲述人。 |
+| `-LayoutOnly -Chords` | 通过。1440、1100、510、480 四种宽度，中英文、组合键、输入换行、Shift+Enter、详情栏调宽与重启恢复、窄窗口焦点回归。 |
+
+Windows PowerShell 5.1 另用只读工具盘源文件复测 168 DPI 宽窄布局、最大化还原、键盘和草稿通过。工具盘 Outman-Display1.iso 的 SHA-256 为 `00ED4AF209C80A1B42A3E714B4E855BBE6708DBDCC1281F5112399ACF5166133`，脚本按 UTF-8 BOM 保存，未包含用户配置或凭据。
+
+`-DisplayOnly -ExpectedDpi 168 -SoakMinutes 10` 在开发机运行 601 秒，21 次采样均保持窗口响应、服务就绪、同一客户端和私有服务进程、原草稿。客户端和服务私有内存首尾分别为 86.2 → 85.6 MiB、86.6 → 73.7 MiB，句柄分别为 1186 → 1148、259 → 255。结束时正常关闭。这是短时空闲检查，未覆盖长时间运行或高负载。
+
+其他 DPI 和讲述人尚未验证。离线虚拟机改用 2560×1440 显示模式后启动超过 20 分钟仍未进入桌面，出现 SATA 端口重置。按用户决定停用虚拟机，不以分辨率推断 DPI。宿主仅单屏，未改日常缩放和读屏设置。此前独立系统的 T18 与微软拼音结果仍有效。
+
+## 2026-12-25 · T20 资源管理器通知区
+
+Windows 11 家庭中文版 10.0.26300 开发机，执行 `pwsh -NoProfile -File scripts/test-ui.ps1 -Executable dist/p0-parallel/windows-x64/outman.exe -TrayOnly -TrayMouse`。使用独立演示任务和私有服务，未调用模型。显式开启鼠标模式后，脚本通过 UI Automation 展开隐藏图标，按 Explorer 进程、Outman 按钮和测试窗口的 Shell_NotifyIconGetRect 边界核对目标，由 SendInput 输入左、右键。任何匹配失败均停止，不改用托盘回调。
+
+初次测试发现 FromPoint 在该系统只返回隐藏图标面板，已补充面板内唯一可见按钮的坐标核对，并修正 x64 INPUT 结构对齐。连续两次完成鼠标专项，每轮在真实通知区左键两次、右键两次。右键后以窗口消息选择退出菜单项和回答确认框。关闭再恢复时服务进程不变、审批保留，退出确认列出活动任务并默认选否。取消后仍可审批，确认后客户端与服务退出。重开显示“已取消”，无残留审批和工作树变更。单独执行原 `-TrayOnly` 回调测试也通过。未验证讲述人。
+
+同日用候选包私有 Node 在开发机复测下述 T18、T01、T22 三项，3/3 通过，独立虚拟机证据另列。
+
+## 2026-12-25 · T17 微软拼音和 T18 安装 Git 后复测
+
+从带 Git 的系统重新开机，第四版工具盘 Open 正确选中含空格的程序路径。资源管理器再次双击 Outman，普通对话框用微软拼音输入 ceshi，候选栏首项为“测试”。空格上屏，Enter 换行，再用 zhongwen 选中“中文”。两行保留，未发送，未调用模型。截图 T18-ime-candidate、T18-ime-committed。Verify 和 Closed 均退出 0，复核资源管理器父进程、私有运行时、回环 401、SQLite、原生凭据与 ConPTY、空库和进程回收，截图 T18-git-verified、T18-git-closed。虚拟机画面 1024 × 768，未单独测量窗口 DPI。
+
+## 2026-12-25 · T18 独立系统验收通过
+
+### Git 与任务恢复
+
+首次启动后保持断网，用测试用户安装 Git 2.56.1.windows.2。通过候选 ZIP 中的私有 Node 运行 `--test --test-concurrency=1 "--test-name-pattern=T18|T22 migrate|T01 empty" tests/clean-task.server.test.mjs tests/m6.server.test.mjs`，设置 `OUTMAN_TEST_PACKAGED=1`，仅连接独立临时目录中的候选 Nitro。初次 2/3，验收脚本将 TEMP 的 8.3 别名与服务端的完整目录名直接比较。修复为先解析数据库所在目录，再严格比对工作树、真实路径、分支、仓库、任务 ID 和基准 SHA。没有修改候选包。
+
+第四版只读工具盘 SHA-256 为 `0525BABCE4173D67E4E29B52BA3D3C5BF64287115B5C9ACDCD86227FC7A6C2DE`。同一虚拟机重跑 3/3，退出 0。验证真实 Git 项目和草稿创建、SQLite 读回、服务重启后任务与工作树一致、错误分支和记录不匹配反例、缺少依赖、v1 迁移备份、双项目并行检查。任务创建经真实服务端 API 完成，不计作 UI 手工建任务。截图 T18-short-path-failure、T18-first-git、T18-git-pass，正常关机后保存 `02-With-Git`。
+
+### 独立系统首次运行通过
+
+- 微软 Windows 11 企业评估版 10.0.26300.9457 AMD64，标准账户、断网、无旧数据。Baseline 两次通过，PATH 与卸载项中没有检测到 Node、npm、pnpm、Nuxt、VS、Git 或两款 CLI。虚拟机分辨率 1024 × 768。
+- 系统事件 1074 确认第一次解压中断由 Windows 评估许可过期引发。保持断网，分段验证。第三版只读工具盘 SHA-256 为 `348FB48095DFFE2F9B155404C77D868BE90B102AC362BE08B7E67BA116F20DED`。复核候选 ZIP 的 SHA-256，在独立的“Outman 验收”目录解压 206 个文件。工具打开了“文档”，随后手动定位并从资源管理器双击 outman.exe。主窗口就绪，显示 CLI 设置提示。选择虚拟机内空文档目录后提示安装 Git for Windows 并重启。
+- Verify 退出 0。父进程为 explorer，加载私有 WinUI 与 Node，唯一监听 127.0.0.1:49673，未认证请求返回 401，SQLite 存在。临时凭据跨进程读写、删除，原生 JSON、ConPTY 中文、目录、尺寸、Ctrl+C 和环境检查均通过。Alt+F4 后 Closed 退出 0，桌面与服务均退出，SQLite quick_check 通过，任务数 0。关机后保存 `01b-Offline-FirstRun`。本地证据为 T18-baseline-full、T18-first、T18-explorer、T18-ready、T18-missing-git、T18-verified、T18-closed 七张 PNG。
+
+### 独立系统快照
+
+完成系统首次设置后，在虚拟机内用 `net user` 确认新建测试账户仅为 Users 组成员，尚未登录。正常关机、卸载 Windows 安装盘，确认虚拟网线断开、无共享目录、剪贴板和拖放关闭。保存 `01-Clean-Windows`，随后挂载两张校验过的只读盘 Outman-T18.iso、Outman-Probe2.iso。当前测试分支将 VirtualBox 的 paravirt-provider 调为 none，未更改宿主 Hyper-V 或内存完整性。标准账户已成功登录。仍有偶发 SATA 端口重置，性能结论待独立验证。
+
+### 安装恢复与工具自测
+
+- 第二阶段安装显示 42% 时，VirtualBox 日志反复记录 SATA 端口 0 重置。虚拟硬盘有间歇读写，安装命令窗口显示 Windows 10.0.26300.9457。此时尚未进入首次设置。
+- 尝试保存第二份运行中快照时暂停虚拟机，返回 `VERR_VM_UNEXPECTED_UNSTABLE_STATE`，随后执行状态停在 `SUSPENDED_EXT_LS`，无法恢复或正常关机。校验差分盘备份后结束该虚拟机进程。离线保存 `00-Stage2-Disk`。从中断处重启时 Windows 提示安装无法继续，保留 `00-Stage2-Error`。
+- 从 `00-Setup-Restart` 对应的基础盘克隆独立 VDI，4 核、SATA 主机缓存开启、固态盘标志开启、虚拟网线断开。重走第二阶段，超过 45% 后自动重启并进入首次设置。键盘页报 OOBEKEYBOARD，重试后选中微软拼音，通过系统提供的离线入口到达本地账户密码页。仍有 SATA 重置和虚拟时钟落后，短暂暂停后恢复可继续。虚拟机受停顿影响的时间数据不能直接作为性能或超时验收依据。未在此环境运行 Outman。
+- 新增 Outman-Probe2.iso，SHA-256 为 `B45875FE331F18EEEEDD7D2C2D0059AB376B3BAE04848B717ABD285B89E37749`。Windows PowerShell 5.1 解析及宿主只读挂载文件比对通过。候选包自带 Node 设置 `OUTMAN_TEST_PACKAGED=1` 后执行 `--test tests/clean-task.server.test.mjs`，两次均为 1/1。使用独立临时目录、候选 Nitro、SQLite、Git 和无模型草稿，验证空库、建立任务、重启恢复以及错误分支、基准标识变化、重复覆盖基准等反例。仅为开发机工具自测。
+
+- VirtualBox 7.2.24，4 vCPU、4096 MB、80 GB 动态 VDI、EFI 安全启动、TPM 2.0。未开共享目录、剪贴板或拖放。微软简体中文 Windows 11 企业评估版 x64 安装盘本地 SHA-256 为 `B37A06D5121EEE017826C0B133250BBD21BEC694C2D607C60EDD29090E667A84`。
+- 安装画面最后观察到 77%，随后黑屏，虚拟磁盘读写计数连续数分钟不变。保存运行中快照 `00-Setup-Restart` 后仅重启测试虚拟机，系统盘读写恢复。该快照仅用于安装恢复。
+- 两张光盘已在宿主只读挂载并核对文件。Outman-T18.iso SHA-256 为 `554B768E6F636A7BED9E9490E8916DE8447F37DC3FA7E1C1DA940AAAEDAC5110`，含 p0-parallel ZIP 和 Git 安装程序。Outman-Probe.iso SHA-256 为 `863B896A41F6AED15274DE582BEDC6A2C804DD82D4289693E39481BA7A566A00`，单独提供验收工具。
+- `scripts/test-clean-windows.ps1` 通过 Windows PowerShell 5.1 解析。Baseline 检查标准账户、网络和开发工具，Running 观察资源管理器启动的窗口、私有组件及回环 401，Closed 检查进程回收与 SQLite，Native 运行临时凭据和 ConPTY 测试。准备工作不计入 T18 通过证据。
+
+## 2026-12-25 · p0-parallel Windows x64 候选
+
+基于 b6d2fee 及本轮工作区改动，使用本地 MSVC 14.44、Windows SDK 26100 和 Node 24.16.0。Windows 11 Home x64 26300，窗口 168 DPI。未签名 ZIP 位于 `dist/p0-parallel/outman-windows-x64.zip`，75,533,595 字节，SHA-256 为 `9E2B08398B138DE83FC5371FF3A96202FDDC6088E0D26891C2AB902AD5440D94`。保留原 scroll-review 包。
+
+### 发布包
+
+- `pwsh -File scripts/package-windows.ps1 -Variant p0-parallel` 和 `pwsh -File scripts/audit-windows.ps1 -Variant p0-parallel -ApprovalTimeout` 退出码均为 0。新中文空格目录中的 206 个文件逐个比对并通过扫描。私有 WinUI、118 个加载模块、私有 Node、回环监听、未认证 401、System32 精简 PATH 两次启动、空工作区、SQLite 和偏好恢复、退出回收通过。
+- 新解压目录的私有 Node 执行当时的契约、M3、M6、预算共 13 项，全部通过。服务测试从同目录 boot.mjs 启动生产 Nitro。契约校验和适配器回放使用仓库测试资源。覆盖 SQLite v1 备份迁移、审批中异常退出、两个项目并行及检查脚本环境。Release NativeTests 和 Debug 的 pnpm test:windows 读取相同 JSON 样例，均通过。
+- 主窗口回归通过，覆盖工具输出折叠和滚轮、旧报告跳转、人工退回、渠道、工作目录、终端、费用与导出、崩溃重连、审批确认、拒绝、实际等待 120 秒过期及断线时失效。
+- 追加解压并清理临时目录的组合命令被自动审批拒绝。改用与 ZIP 逐文件匹配的发布目录，进程 PATH 临时加入 Claude 2.1.358，设置 `OUTMAN_TEST_PACKAGED=1`，以 service/node.exe 运行 tests/claude.server.test.mjs、tests/budget.server.test.mjs、tests/approval.server.test.mjs，14/14 通过。变量只对测试进程生效。此前旧包单独清理也被拦截，临时目录「工作台 Alpha ad596039-2612-459e-b236-6b965a870470」仍存在。
+
+### 发布目录专项
+
+以 `pwsh -File scripts/test-ui.ps1 -Configuration Release -Executable dist/p0-parallel/windows-x64/outman.exe` 分别追加下列参数，全部退出 0。终端探针来自本地 Release NativeTests，不随 ZIP 分发。
+
+| 参数 | 实测结果 |
+|---|---|
+| -ParallelOnly | 两个真实 shell 在各自工作树中运行。长会话切换后两栏恢复各自的阅读位置，回到最新只影响主栏。两个草稿、审批、输出和文件隔离，中文、Ctrl+C、39×23 → 39×17 及子进程环境检查通过。 |
+| -ProjectsOnly | 无价格时金额禁用。输入四项单价和金额后清空单价，保存被阻止。清空金额后只存 45 秒时限，重开设置有效。项目切换及缺 Git、缺 CLI 提示通过。 |
+| -ChatOnly、-TrustOnly | Codex 回环对话、Shift+Enter、续聊、历史删除、项目信任确认与取消、窄窗英文通过。 |
+| -TrayOnly | 测试窗口托盘回调、恢复、取消退出、确认退出和子进程回收通过。未手点通知区图标。 |
+| -LayoutOnly -Chords | 中英文、可访问名称、Enter、Shift+Enter、五组 Ctrl 快捷键、详情栏调整和 1440/1100/510/480 四档逻辑宽度通过。 |
+| -CredentialSmoke | 本机模拟 Responses，两轮真实 Codex 文件写入、Diff 和续聊读回。测试标记未进入报告或工作区，凭据失效时阻止请求。未启用收费开关。 |
+
+### 服务与验收边界
+
+pnpm typecheck、pnpm test:contract 通过。临时提供两款 CLI 后，`node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs` 最终 56/56 通过，0 跳过。随后加强 CLI 启动环境检查和同月跨日断言，分别随发布目录 14 项及 `node --test tests/m4.server.test.mjs` 5/5 复测。Release 原生及跨进程临时凭据测试最终均返回 0。
+
+T07 两个真实 CLI 并行接入模拟服务，详见[集成记录](INTEGRATIONS.md)。T12 日/月上限被消耗或主动调低后，审批失效、排队任务不启动。T15 在生产服务测试进程中仅替换外部适配器，首次运行中断，第二次检查失败，自动返工后通过并人工确认。此后注入旧回合事件，任务版本、审批、报告和新回合未改变，旧回合累计 350、350、220 只新增 50 个输入 Token。无真实供应商迟到账单证据。T18 仍需独立系统，T06 仍需真实 Claude 模型授权，T17 和 T20 仍需其他 DPI、真实输入法、Narrator、资源管理器启动及通知区实机验证。
+
+## 2026-12-25 · M3–M5 服务端与双任务
+
+- pnpm build:server、pnpm typecheck、pnpm test:contract 通过。进程 PATH 临时加入 Claude 2.1.358，执行 `node --test --test-concurrency=2 tests/*.server.test.mjs tests/approval-timeout.test.mjs`，52/52 通过，0 跳过。没有调用付费模型。
+- Claude CLI 使用本机模拟 Messages，拒绝 Write 未落盘，允许后中文空格路径内容和 Diff 一致，重启恢复会话，Read 返回文件内容。核对 6 笔用量和原仓库未改动。
+- tests/budget.server.test.mjs 覆盖项目日、账户月并发、阻断排队、失效审批、追加后重试、时限及独立返工上限。Codex 协议回放中断时和中断后累计值 100、150、150、120，入账增量 100、50、0、0，丢弃迟到正文。
+- Release 编译通过。直接调用 NativeTests 一次返回 2，按工程方式独立隐藏进程复测和凭据测试均为 0。`pwsh -File scripts/test-ui.ps1 -Configuration Release -ParallelOnly` 通过。演示任务使用两个真实 shell，Win32 子进程报告 39×23 → 39×17，中文输入和 Ctrl+C 均收到。切换后工作树、命令草稿、会话草稿、输出及审批归属正确。拒绝后未写 messages.md。
+
+## 2026-12-25 · scroll-review 原始 ZIP 补审
+
+在 Windows 11 家庭版 26300 x64 开发机执行 `pwsh -File scripts/audit-windows.ps1 -Variant scroll-review -ApprovalTimeout`。原 ZIP 的 SHA-256 仍为 `4F80153F4488FB99182C899A7D6E53A9F5D304727BC9E55AD21D00A7198CE690`。含中文和空格的新目录中，206 个文件与发布目录逐项匹配并通过扫描。两次精简 PATH 启动、SQLite 与偏好恢复、本地 WinUI、118 个加载模块、私有 Node、单一回环监听、无认证 401 和退出回收均通过。
+
+首次在查看旧报告后读到会话位置 0%。另两次分别遇到临时 DLL 占用和模型 ID 提示读取失败。审计脚本增加有界清理重试、检查表单输入已生效并等上次错误消失、等待会话布局及「回到最新」可用。未修改旧包，保留位置、预算入口及错误文字断言。最终全程退出码 0，覆盖长输出两种换行模式、历史定位、退回、项目、渠道、终端、审批允许和拒绝、实际等待 120 秒过期、断线重连、重启、CSV 和 Markdown。独立干净系统仍未验证。
+
 ## 2026-12-25 · 命令滚动、验收与发布版
 
 - Windows 11 Home x64，175% 缩放。使用临时 Git 仓库和两轮记录，第二轮包含 137 行和 173 行命令输出、两份变更文件和一次失败。点第一轮需求载入超过 256 条事件的历史，确认回复出现在视口上方。命令初始折叠。展开、两种换行模式下滚到开头、收起、取消验收、退回并显示意见均通过。
@@ -209,6 +392,6 @@ Windows 11 x64，本机 Outman Debug，Codex CLI 0.171.0，CodeProxy Responses A
 
 脚本会解压 ZIP 到含中文和空格的临时目录，检查入口、WinUI 资源、Node 许可证、Nitro 输出和 Worker 源文件，运行凭据格式扫描，确认没有 Electron、Tauri、Flutter、Qt、WebView2 或 Chromium UI 模块。它还验证服务仅监听 127.0.0.1，无 Bearer 请求返回 401，关闭窗口后私有 Node 退出。
 
-## 未覆盖事项
+## 早期版本未覆盖事项（历史记录，当前进度见文首）
 
 包尚未在全新第三方 Windows 用户环境、离线且没有任何系统 Node、所有 DPI、Narrator、IME、代码签名、MSIX 安装、自动更新和真实 Claude CLI 上完成独立验收。包是未签名免安装 ZIP，不能视为对外发布版本。工作区没有操作系统级沙箱，项目检查脚本仍需用户确认。

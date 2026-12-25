@@ -1,3 +1,4 @@
+import { streamResponse } from "./fixtures/responses.mjs";
 import { chatBody, chatStream } from "../packages/adapters/src/chat.ts";
 import { register } from "./fixtures/projects.mjs";
 import { test } from "node:test";
@@ -679,48 +680,6 @@ test(
   },
 );
 
-function streamResponse(res) {
-  res.writeHead(200, { "content-type": "text/event-stream" });
-  const item = {
-    id: "msg_local",
-    type: "message",
-    role: "assistant",
-    content: [{ type: "output_text", text: "local-ok", annotations: [] }],
-  };
-  for (const event of [
-    {
-      type: "response.created",
-      response: { id: "resp_local", status: "in_progress", output: [] },
-    },
-    {
-      type: "response.output_item.added",
-      output_index: 0,
-      item: { ...item, content: [] },
-    },
-    {
-      type: "response.output_text.delta",
-      item_id: item.id,
-      output_index: 0,
-      content_index: 0,
-      delta: "local-ok",
-    },
-    { type: "response.output_item.done", output_index: 0, item },
-    {
-      type: "response.completed",
-      response: {
-        id: "resp_local",
-        status: "completed",
-        output: [item],
-        usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
-      },
-    },
-  ])
-    res.write(
-      "event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n",
-    );
-  res.end();
-}
-
 test(
   "T08 tasks pin the requested model for streamed output, resume, usage and failures",
   { timeout: 60000 },
@@ -814,6 +773,24 @@ test(
     const first = await send(draft, undefined, plan);
     assert.equal(first.status, "needs_review", JSON.stringify(first.log));
     assert.equal(first.reports.at(-1).checks.length, 0);
+    const inspection = first.reports.at(-1);
+    assert.equal(inspection.result, "skipped");
+    assert.equal(inspection.omitted[0].reason, "read-only");
+    assert.match(
+      (await api("tasks/" + first.id + "/export")).markdown,
+      /未执行 · 只读模式/,
+    );
+    await api(
+      "tasks/" + first.id + "/review",
+      {
+        version: first.version,
+        reportId: inspection.id,
+        snapshotId: inspection.snapshotId,
+        decision: "accepted",
+        reason: "missing waiver",
+      },
+      400,
+    );
     // Editing the channel must not move a resumed thread to the new URL.
     const changed = await local(t, async (req, res) => {
       seen.push("changed");

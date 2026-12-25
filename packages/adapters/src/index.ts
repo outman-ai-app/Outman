@@ -47,7 +47,7 @@ export async function execute(
   args: string[],
   timeout = 30000,
   signal?: AbortSignal,
-  onData?: (s: string) => void,
+  onData?: (s: string, stream: "out" | "err") => void,
   environment: NodeJS.ProcessEnv = env,
 ) {
   const start = Date.now();
@@ -90,7 +90,7 @@ export async function execute(
       }
       if (stream === child.stdout) out += chunk;
       else err += chunk;
-      onData?.(chunk);
+      onData?.(chunk, stream === child.stdout ? "out" : "err");
     });
   child.on("error", () => {
     missing = true;
