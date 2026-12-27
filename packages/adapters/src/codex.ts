@@ -1,3 +1,4 @@
+import type { SchedulePolicy } from "../../core/src/schedule.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { reasoningEfforts, type RunOptions } from "../../core/src/index.ts";
 import { spawn } from "node:child_process";
@@ -18,6 +19,7 @@ export type AgentHooks = {
   usage: (key: string, data: Record<string, number>) => void;
 };
 export type Input = Partial<RunOptions> & {
+  schedule?: SchedulePolicy;
   cwd: string;
   chat?: boolean;
   message: string;
@@ -329,6 +331,15 @@ export async function codex(
                   },
                 }
               : {}),
+            ...(input.schedule ? {
+              config: {
+                web_search: input.schedule.network ? "live" : "disabled",
+                features: {multi_agent:input.schedule.children, multi_agent_v2:input.schedule.children},
+              },
+              ...(input.schedule.roots.length ? {developerInstructions:
+                "Additional read-only reference directories (JSON paths). Never modify their contents. " +
+                JSON.stringify(input.schedule.roots)} : {}),
+            } : {}),
             model: input.model,
             ...(gateway ? { modelProvider: "outman" } : {}),
             sandbox:
@@ -386,12 +397,20 @@ export async function codex(
             )
           )
             throw Error("PERMISSION_UNAVAILABLE");
+          if (input.schedule && input.schedule.scope > 0 && sandbox !== "workspaceWrite")
+            throw Error("PERMISSION_UNAVAILABLE");
           const model = input.model ?? m.result.model;
           if (input.collaborationMode === "plan" && !model)
             throw Error("MODEL_UNAVAILABLE");
           h.session(thread);
           send(3, "turn/start", {
             threadId: thread,
+            ...(input.schedule ? {
+              sandboxPolicy: input.schedule.scope === 0
+                ? {type:"readOnly",networkAccess:input.schedule.network}
+                : {type:"workspaceWrite",networkAccess:input.schedule.network,
+                    writableRoots:[],excludeSlashTmp:true,excludeTmpdirEnvVar:true},
+            } : {}),
             input: [{ type: "text", text: input.message, text_elements: [] }],
             ...(input.reasoningEffort ? { effort: input.reasoningEffort } : {}),
             ...(input.fastMode !== undefined

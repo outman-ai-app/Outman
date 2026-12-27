@@ -75,6 +75,14 @@ struct Terminal
         DWORD n;
         check_bool(WriteFile(input.h, data.data(), (DWORD)data.size(), &n, nullptr));
     }
+    bool hasCommand() const
+    {
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION counts{};
+        if (!job.h || !QueryInformationJobObject(job.h, JobObjectBasicAccountingInformation, &counts, sizeof(counts), nullptr))
+            return false;
+        // The interactive shell itself stays alive between commands.
+        return counts.ActiveProcesses > (WaitForSingleObject(process.h, 0) == WAIT_TIMEOUT ? 1u : 0u);
+    }
     ~Terminal()
     {
         if (job.h)

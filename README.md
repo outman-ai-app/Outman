@@ -12,7 +12,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 打开 Git 项目时，在[确认窗口](docs/screenshots/layout-trust-project.png)核对项目名称和完整路径。仅对可信代码选择“信任并打开”。添加第二个仓库后，可在侧栏切换项目。最近任务按项目显示，总览与收件箱保留跨项目视图。重启后恢复上次选中的项目和会话。
 - [收件箱](docs/screenshots/layout-inbox.png)汇总所有项目。点「进行中」「待验收」或待办分类查看对应任务。一个任务同时出现检查失败和预算提醒时，两种分类都能找到它，侧栏只计一次。已有结果的任务可以从「总览」找回。[窄窗口](docs/screenshots/layout-inbox-narrow.png)会将统计分两行显示。
 - 点待审批事项可查看原请求，点检查失败或准备失败可查看相应日志。选择「查看并交给原 Agent 修复」会定位到任务中的修复按钮，再点修复才会启动 Agent。点击预算金额可调整对应任务的上限。处理完一项后，其他仍需处理的事项会保留。
-- 「今日费用」按本机日期汇总，点击可查看当天所有项目的用量。金额仅合计有价格的记录，含估算或存在未定价记录时会标注。演示金额只供体验。
+- 「今日费用」按本机日期汇总，点击可查看当天所有项目的用量。金额仅合计有价格的记录，含估算或存在未定价记录时会标注。演示金额只供体验。尚未自动接入供应商账单。通过[本地对账接口](contracts/v1/README.md#本地逐笔对账)核对的记录在用量明细和 CSV 中保留原估算与实付差额。
 - 在设置的「项目」页选择本地分支或输入提交号，留空时使用 HEAD。新任务从已提交的版本创建独立 Worktree 和分支，主目录未提交的内容不会带入任务。刷新会重新读取分支和工作区状态。
 - 要在运行 Agent 前安装依赖或初始化项目，打开「设置 → 项目 → 项目准备命令」。每个步骤填写程序、参数（每行一个）和超时秒数，最多 8 步。例如，已提交 `scripts/setup.mjs` 的项目可以填程序 `node`，参数 `scripts/setup.mjs`。调用本机 npm 时，程序填 `node`，首行参数填可信的 `npm-cli.js` 完整路径，下一行写 `ci`。无需给带空格的路径加引号。请勿填写凭据。
 - 保存不执行。新建可写任务时可以选择「准备并开始」「跳过并开始」或取消。只读和计划模式不随首轮运行执行准备。命令失败时不会启动 Agent。已有任务可在「… → 准备工作目录」单独执行，运行中可停止。展开「命令与输出」查看最近一次的日志，点「重新准备」会从头执行，之后由你决定何时发送消息。单独准备会使原验收结果过期，请重新检查。脚本可以访问网络和任务目录以外的文件，请只运行可信命令。
@@ -22,13 +22,13 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [输入框](docs/screenshots/session-draft.png)聚焦时会显示紫色边框。空白内容不可发送。达到 14,000 个 UTF-16 代码单元后显示长度，超过 16,000 时保留草稿并提示分段。
 - 点击侧栏的“最近任务”可折叠或展开历史。搜索会展开任务列表。点击[总览](docs/screenshots/overview.png)的统计数字筛选任务，再点同一项恢复全部未归档任务。筛选后可以继续切换列表和看板。没有匹配任务时，可从[空白页](docs/screenshots/overview-empty.png)返回全部或新建会话。
 - [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
-- 在[定时任务](docs/screenshots/schedule.png)中从示例起草计划，填写名称、周期、本地时间和任务内容。保存后从[一周预览](docs/screenshots/schedule-week.png)选择星期几查看当天的草稿，再次点选可清除筛选。点击“保存草稿”或在编辑时按 Ctrl+S 保存到本机。重启后可以继续编辑，草稿不会自动运行。
+- 在[定时任务编辑器](docs/screenshots/layout-schedule-editor.png)设置原样发送的提示词、项目、Agent、渠道/模型及一次、间隔、每天、每周或五段 Cron 计划。保存时可选启用，配置和到点记录在本机保存。Outman 与本机服务都运行时每 15 秒按本地时钟检查，到点创建独立任务。应用关闭期间不补跑。权限可选只读、编辑项目或编辑并运行命令，并分别控制网络、派生子 Agent、最长运行时间和保留数。Codex 使用只读或工作区可写沙箱策略，额外目录只是提示参考，不扩大沙箱；Claude Code 按允许的 CLI 工具集限制，但已允许的 Bash 命令仍可能自行联网。[权限与保留设置](docs/screenshots/layout-schedule-permissions.png)可查看范围说明。超出保留数时仅安全归档同一计划的已结束、无未提交改动和未处理项目的独立任务，数据与证据仍保留。每次定时任务可能产生模型费用。
 - [市场](docs/screenshots/market-refresh.png)可按分类或关键词查找本地模板。点击星标保存到本机，重启后可在“收藏”中找到。搜索框中按 Enter 预览首个匹配项，按 Esc 收起预览。点卡片[预览提示](docs/screenshots/market-detail.png)。点击“在新会话中使用”会保留原草稿并追加提示，发送前仍可修改。
 - [会话页](docs/screenshots/layout-activity-review.png)将连续的命令和文件操作折叠成一行，显示执行进度、成功数量及失败提示。点摘要展开或收起详情。长输出随会话一起上下滚动，取消换行后可横向滚动。代码块支持复制，消息支持标题、列表、引用、加粗和行内代码。
 - 在「验收」点[当轮需求标题](docs/screenshots/layout-review-first.png)回到对应回复。核对文件清单、[检查日志](docs/screenshots/run-log.png)和人工意见。历史报告保留当时的检查证据和文件清单，不能还原当时的完整源码。最新有效结果可查看当前变更。
-- 点[开始验收](docs/screenshots/layout-review-decision.png)后可填写意见，再选择「确认通过」「退回修改」或「取消」。退回不会自动调用模型，手动发起修复时会附上退回意见。代码或检查定义变更后需要重新检查。
+- 点[开始验收](docs/screenshots/layout-review-decision.png)后可选填意见，空白时不显示意见行。填写后意见随验收结果保存并写入导出报告，再选择「确认通过」「退回修改」或「取消」。退回不会自动调用模型，手动发起修复时会附上退回意见。代码或检查定义变更后需要重新检查。
 - [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
-- [工具审批](docs/screenshots/approval.png)显示请求来源、分支和操作摘要。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
+- [工具审批](docs/screenshots/approval.png)先说明用途和可能影响。点「查看命令与详情」可核对原命令，无法判断影响的操作请先核对再决定。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
 - 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
 - Codex 输入框下方可选[思考强度和快速模式](docs/screenshots/layout-run-effort.png)、[权限](docs/screenshots/layout-run-permissions.png)和[协作模式](docs/screenshots/layout-run-collaboration.png)。在输入框按 Shift+Tab 可轮换只读、工作区访问和自动审查。完全访问需手动选择并在发送前确认。计划阶段保持只读，要执行计划请切回默认并核对权限。思考档位优先使用本机 Codex 目录。旧版目录没有 gpt-6.3-astra 时，使用新版目录核对过的[七个档位](docs/screenshots/layout-chat-effort.png)。[未知模型](docs/screenshots/layout-run-unknown.png)保留自动档，仍可手填发送。快速模式需要模型和渠道支持，可能额外收费，切换模型时会自动关闭。
@@ -45,7 +45,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 按 Ctrl+K 搜索，使用 ↑ 和 ↓ 选择任务，Enter 打开，Esc 清空搜索。会话输入框内 Enter 换行，Shift+Enter 发送。终端输入框内 Enter 执行命令。输入法组合期间暂停工作台快捷键。
 - [终端](docs/screenshots/terminal-reading.png)保留最近约 64,000 个 UTF-16 代码单元。向上滚动可暂停跟随，点击“最新输出”回到末尾。
 - 当前开发版终端默认使用 cmd。在终端内可切换到系统 Windows PowerShell，切换前会提示结束当前任务的终端进程并清空输出，草稿保留。多行粘贴时先预览，再按 Enter 确认执行。控制字符会被拒绝。ANSI 颜色使用原生文字标记，高对比度模式沿用系统配色。
-- 并排查看时点击另一栏的任务标题即可切换，详情和终端跟随当前任务。会话和命令输入草稿分别保留。终端输入框无选区时按 Ctrl+C 可中断前台命令，有选区时复制所选文字。
+- [并排查看](docs/screenshots/layout-pane-models.png)时点击副栏标题切换，详情和终端跟随当前任务。每项任务分别保留渠道、模型、运行选项、会话和终端草稿。[窄窗](docs/screenshots/layout-pane-compact.png)或高度不足时，输入框上方显示发送目标与另一任务的切换按钮。终端输入框无选区时按 Ctrl+C 可中断前台命令，有选区时复制所选文字。
 - [连接中断](docs/screenshots/offline.png)时，顶部可手动重新连接。仅实时更新暂停时，重连会复用仍在运行的本机服务。未发送的消息保留在当前窗口内。重连后请先确认任务状态，客户端不会自动重发消息或代为审批。
 - 通过 Codex app-server 适配器处理握手、流式消息、审批、续聊、用量、取消和恢复。Claude Code 适配器和 Anthropic Messages 本地兼容端点已提供，真实 Claude CLI 仍需本机安装。
 - SQLite 数据、事件和账本由服务端单写入。客户端只通过带 Bearer 的 /api/v1 访问服务。
@@ -84,7 +84,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 演示中选择“B · 文案”可体验写入 messages.md 的审批。选择“A · 计费”可体验首次检查失败和返工。
 
-主题、语言、侧栏状态和窗口尺寸保存在对应数据目录的 window.json。演示与正式模式分开保存。已保存的计划内容以明文保存在 `drafts.json` 中，模板收藏标识保存在 `favorites.json` 中。请勿在草稿中填写密钥。导入文件的路径仅在当前窗口内保留。
+主题、语言、侧栏状态和窗口尺寸保存在对应数据目录的 window.json。演示与正式模式分开保存。已保存的计划内容和运行上下文以明文保存在 `drafts.json` 中，模板收藏标识保存在 `favorites.json` 中。请勿在计划内容中填写密钥。导入文件的路径仅在当前窗口内保留。
 
 ## 真实 Agent
 
@@ -97,8 +97,8 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 从目录按名称或域名搜索，或打开[自定义地址](docs/screenshots/layout-provider-custom.png)。[CodeProxy](https://codeproxy.dev/keys) 预设使用 Codex 与 OpenAI Responses。Claude Code 须使用支持 Anthropic Messages 的渠道。保存后会选中渠道并尝试切换到已安装的对应 Agent。切换回 CLI 默认认证可解除绑定。
 - “从链接导入”接受纯基础地址或 `outman://provider?baseURL=https%3A%2F%2Fapi.example.com%2Fv1&name=Example&protocol=responses&model=example`。只在输入框粘贴，手动核对后再保存。请勿包含凭据。
 - [高级设置](docs/screenshots/layout-provider-advanced.png)允许覆盖同源接口、选择认证和添加最多 8 个请求头。免密接口请明确选择“无需密钥”。
-- 可直接添加，无需先查询或填写默认模型。点击目录卡片即可编辑同一地址的已保存配置。有多份配置时，先选择要编辑的渠道。也可在页面末尾的[第三方服务商](docs/screenshots/layout-saved-providers-dark.png)点击卡片修改。新建会话时在输入框下方切换渠道。[密钥框](docs/screenshots/layout-saved-credential.png)显示保存状态，所有凭据留空可以沿用原值。更换地址、协议、认证方式或请求头配置后须重新输入凭据。仅本次运行有效的凭据在退出后失效。
-- 新建会话时选择已保存的渠道，首次展开没有缓存的[模型列表](docs/screenshots/layout-synced-models.png)会自动查询。可手动刷新或输入模型 ID，发送时需要选定模型。发送和手动修复会使用该会话绑定的渠道凭据，不再弹出密钥确认框。完全访问及工具审批仍单独处理。升级前请退出旧版。首次从 SQLite v3 升级至 v4 时会自动备份，详见[渠道版本说明](docs/INTEGRATIONS.md#已保存的模型渠道)。
+- 可直接添加，无需先查询或填写默认模型。点击目录卡片可编辑从该卡片创建的配置。自定义、导入及无来源标记的旧配置即使地址相同也保持独立。若只保存了 Smoke，输入区会显示 Smoke 和「配置 CodeProxy…」。从官方入口保存后，两条渠道可分别选择。也可在页面末尾的[第三方服务商](docs/screenshots/layout-saved-providers-dark.png)点击卡片修改。新建会话时在输入框下方切换渠道。[密钥框](docs/screenshots/layout-saved-credential.png)显示保存状态，所有凭据留空可以沿用原值。更换地址、协议、认证方式或请求头配置后须重新输入凭据。仅本次运行有效的凭据在退出后失效。
+- 新建和续聊时都可以选择已保存的渠道。首次展开没有缓存的[模型列表](docs/screenshots/layout-synced-models.png)会自动查询。可手动刷新或输入模型 ID，发送时需要选定模型。已有会话可在空闲时更换同一 Agent 的渠道或模型，下次发送生效。换渠道需确认，普通对话会带上历史消息，项目任务保留工作目录并新开 Agent 线程。手动修复使用最近一次已提交的设置。发送和手动修复会使用该会话绑定的渠道凭据，不再弹出密钥确认框。完全访问及工具审批仍单独处理。升级前请退出旧版。首次从 SQLite v3 升级至 v4 时会自动备份，详见[渠道版本说明](docs/INTEGRATIONS.md#已保存的模型渠道)。
 - 在设置中点击“查询模型”可按需同时查询余额和套餐。点击模型标签可设为默认模型，点击“显示全部”查看完整列表。已保存渠道的连接配置和凭据未变时，成功获取的非空模型列表会同步到新建会话。模型列表接口不代表推理能力，无法列出时仍可手填。OpenAI Chat 和 Gemini 地址仅用于读取模型。余额数值按返回单位展示，指定币种只修改标识，不做汇率换算。New API 原始额度按 units 展示。
 - 套餐使用同源 GET 地址，支持根对象或 data 内的 account 与 windows 数组。每项读取 remaining 或 limit 减 used。当前以本机样例验证，尚未核实第三方套餐协议。
 

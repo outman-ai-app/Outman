@@ -1,16 +1,18 @@
 #pragma once
 #include "CredentialStore.h"
-inline void submitRun(ServiceHost &api, JsonObject const &task, JsonObject const &body, wstring const &expectedTarget)
+inline void submitRun(ServiceHost &api, JsonObject const &task, JsonObject const &body, wstring const &expectedTarget,
+                      JsonObject const &destination)
 {
     auto id = get(task, L"id");
     auto path = L"tasks/" + id + L"/";
-    auto provider = api.call(path + L"provider").GetNamedObject(L"provider");
+    auto route = body.GetNamedObject(L"route", task);
+    auto provider = destination ? destination : api.call(path + L"provider").GetNamedObject(L"provider");
     auto target = CredentialStore::target(provider);
     if ((!expectedTarget.empty() && target != expectedTarget) ||
-        get(provider, L"id") != get(task, L"provider") ||
-        provider.GetNamedNumber(L"version") != task.GetNamedNumber(L"providerVersion"))
+        get(provider, L"id") != get(route, L"provider") ||
+        provider.GetNamedNumber(L"version") != route.GetNamedNumber(L"providerVersion"))
         throw hresult_error(E_FAIL, L"CHANNEL_UNAVAILABLE");
-    auto model = task.HasKey(L"model") ? get(task, L"model") : get(provider, L"model");
+    auto model = route.HasKey(L"model") ? get(route, L"model") : get(provider, L"model");
     // The pipe request can arrive before the HTTP acknowledgement.
     std::lock_guard lock(api.grantLock);
     auto result = api.call(path + L"runs", body);
@@ -75,7 +77,8 @@ inline void broker(std::shared_ptr<ServiceHost> api, bool allowPersistent)
                 }();
                 if (grant && grant.mapped().task == taskId && grant.mapped().agent == agent &&
                     grant.mapped().target == CredentialStore::target(p) && valid() && grant.mapped().model == model)
-                    key = CredentialStore::read(grant.mapped().target, allowPersistent);
+                    key = CredentialStore::read(
+                        grant.mapped().target, allowPersistent || allowSavedTestCredentials);
                 JsonObject reply;
                 field(reply, L"id", get(req, L"id"));
                 field(reply, L"key", key);

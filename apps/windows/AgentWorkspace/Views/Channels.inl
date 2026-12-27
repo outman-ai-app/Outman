@@ -68,7 +68,7 @@ void updateSaveLabel()
 void channelControls()
 {
     auto combo = control<C::ComboBox>(L"ComposerChannel");
-    combo.IsEnabled(ready);
+    combo.IsEnabled(editableRoute());
     stack(L"CatalogCards").IsHitTestVisible(!channelEditing && ready);
     show(L"CatalogSection", !demo);
     show(L"NewChannel", !channelEditing);
@@ -88,7 +88,11 @@ void channelControls()
                           : !presetName.empty() ? presetName
                           : (english ? L"Custom endpoint"s : L"本机反代或自定义地址"s));
     text(L"ChannelFeedback",
-         channelTemporary
+         selected ? (channelTemporary ? (english ? L"Saved for new sessions. Key available until exit."
+                                                  : L"渠道已保存，可在新会话中使用。密钥仅在本次运行中可用。")
+                                      : (english ? L"Saved for new sessions. Current session unchanged."
+                                                 : L"渠道已保存，可在新会话中使用。当前会话保持原设置。"))
+         : channelTemporary
              ? (english ? L"Channel selected. The key is available only until you close this app."
                         : L"渠道已选中，密钥仅在本次运行中可用。")
              : (english ? L"Channel saved and selected." : L"渠道已保存并选中。"));
@@ -110,9 +114,11 @@ void channelForm(bool open, bool edit = false, int requested = 0)
     if (edit && (index <= 0 || index > (int)channels.Size()))
         return;
     editingProvider = edit ? channels.GetAt(index - 1).GetObject() : nullptr;
+    text(L"ChannelProtocolsLabel", english ? L"Supported API interfaces" : L"支持的接口协议");
     checkStoredKey();
     editingId = edit ? get(editingProvider, L"id") : open ? randomHex() : L""s;
     presetName.clear();
+    presetId.clear();
     show(L"ImportPanel", false);
     control<C::TextBox>(L"ImportLink").Text(L"");
     channelEditing = open;
@@ -151,6 +157,7 @@ void acceptChannel(JsonObject provider, std::shared_ptr<CredentialStore::Session
         channelTemporary = !secret->value.empty() && !CredentialStore::save(target, std::move(secret->value), !isolatedProfile);
     // Earlier versions may still be used by existing tasks. Session keys expire at exit.
     box.Password(L"");
+    rememberRoute();
     uint32_t i = 0;
     while (i < channels.Size() && get(channels.GetAt(i).GetObject(), L"id") != editingId)
         ++i;
@@ -159,7 +166,10 @@ void acceptChannel(JsonObject provider, std::shared_ptr<CredentialStore::Session
     else
         channels.SetAt(i, provider);
     loadChannels(channels);
-    control<C::ComboBox>(L"ComposerChannel").SelectedIndex(i + 1);
+    if (!selected)
+        control<C::ComboBox>(L"ComposerChannel").SelectedIndex(i + 1);
+    else if (!draftRoutes.contains(L"new/" + activeProjectId()))
+        draftRoutes[L"new/" + activeProjectId()] = {get(provider, L"id"), get(provider, L"model"), provider.GetNamedNumber(L"version")};
     channelForm(false);
     show(L"ChannelFeedback", true);
     if (page == L"Options" && pref == L"Pref4")
@@ -207,6 +217,9 @@ void saveChannel()
     auto secret = providerSecret(options, reuse);
     if (!secret)
         return;
+    auto protocols = selectedProtocols();
+    if (protocols.empty())
+        return channelIssue(L"CHANNEL_UNAVAILABLE");
     auto protocol = protocolName();
     JsonArray suggestions;
     auto kind = pick(L"InspectProtocol");
@@ -218,7 +231,7 @@ void saveChannel()
     channelIssue(L"");
     // Rotating just the key must not invalidate tasks pinned to this version.
     bool unchanged = editingProvider && name == get(editingProvider, L"name") && model == get(editingProvider, L"model") &&
-        endpoint == get(editingProvider, L"base") && get(editingProvider, L"protocol") == protocol &&
+        endpoint == get(editingProvider, L"base") && providerProtocols(editingProvider) == protocols &&
         sameOptions(options);
     bool replaceList = suggestions.Size() || (unchanged && !reuse && editingProvider.HasKey(L"models"));
     if (unchanged && !replaceList)
@@ -227,6 +240,10 @@ void saveChannel()
     auto api = service;
     auto generation = connectionGeneration;
     auto id = editingId;
+    wstring catalogId;
+    for (auto item : catalogItems)
+        if (get(item.GetObject(), L"id") == presetId && get(item.GetObject(), L"baseURL") == endpoint)
+            catalogId = presetId;
     auto revision = editingProvider ? editingProvider.GetNamedNumber(L"version") : 0;
     auto q = queue;
     std::thread([=, this] {
@@ -241,10 +258,13 @@ void saveChannel()
                 body.SetNamedValue(L"models", suggestions);
             if (!unchanged)
             {
+                if (!catalogId.empty())
+                    field(body, L"catalogId", catalogId);
                 field(body, L"name", name);
                 field(body, L"base", endpoint);
                 field(body, L"model", model);
                 field(body, L"protocol", protocol);
+                body.SetNamedValue(L"protocols", protocolArray(protocols));
                 body.SetNamedValue(L"options", options);
             }
             saved = api->call(L"providers/" + id, body).GetNamedObject(L"provider");

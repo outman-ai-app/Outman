@@ -368,10 +368,10 @@ test(
   },
 );
 
-for (const chat of [true, false])
+for (const [chat, scheduled] of [[true,false],[false,false],[false,true]])
   test(
     "Claude Code loopback: stream, usage and restart in " +
-      (chat ? "chat" : "project"),
+      (chat ? "chat" : scheduled ? "scheduled project" : "project"),
     { timeout: 65000 },
     async (t) => {
       if (!binary("claude")) return t.skip("Claude Code not installed");
@@ -437,7 +437,12 @@ for (const chat of [true, false])
           await app.stop();
           app = await start(t, dir, false, 0, env);
         }
-        await app.api(path + "/runs", { version: task.version, message });
+        await app.api(path + "/runs", {
+          version: task.version,
+          ...(scheduled && message === goal ? {
+            schedule: {id:"b".repeat(64),scope:0,network:false,children:false,roots:[],seconds:900,keep:100},
+          } : {message}),
+        });
         task = await app.until(task.id, expected, "failed", "check_failed");
         assert.equal(
           task.status,
@@ -464,6 +469,12 @@ for (const chat of [true, false])
         assert.equal(task.runs[0].session, task.runs[1].session);
         for (const value of [goal, "本地回复1", follow])
           assert.ok(JSON.stringify(requests[1].messages).includes(value));
+      }
+      if (scheduled) {
+        const names = requests[0].tools.map(x => x.name);
+        assert.ok(names.includes("Read"),JSON.stringify(names));
+        assert.ok(names.every(name => ["Read","Glob","Grep"].includes(name)), JSON.stringify(names));
+        assert.equal(task.runs[0].schedule.scope,0);
       }
       const { items } = await app.api(path + "/conversation");
       assert.equal(items.map((x) => x.text).join(""), "本地回复1本地回复2");

@@ -48,11 +48,28 @@
   <data name="Pref1" xml:space="preserve"><value>Project</value></data>
   <data name="Pref2" xml:space="preserve"><value>Agents</value></data>
   <data name="Pref4" xml:space="preserve"><value>Providers</value></data>
+  <data name="Pref5" xml:space="preserve"><value>Notifications</value></data>
   <data name="ReloadProviders" xml:space="preserve"><value>Refresh catalog</value></data>
   <data name="Pref3" xml:space="preserve"><value>Task</value></data>
   <data name="SetLight" xml:space="preserve"><value>Light</value></data>
   <data name="SetDark" xml:space="preserve"><value>Dark</value></data>
   <data name="SetSystem" xml:space="preserve"><value>System</value></data>
+  <data name="GeneralTitle" xml:space="preserve"><value>General</value></data>
+  <data name="GeneralDescription" xml:space="preserve"><value>Choose your language and how Outman starts and closes.</value></data>
+  <data name="LanguageHeading" xml:space="preserve"><value>Language</value></data>
+  <data name="StartupHeading" xml:space="preserve"><value>Startup</value></data>
+  <data name="WindowHeading" xml:space="preserve"><value>Window</value></data>
+  <data name="UiLanguageLabel" xml:space="preserve"><value>Display language</value></data>
+  <data name="UiLanguageHelp" xml:space="preserve"><value>Changes menus and messages in Outman. Agents use the language of your prompts.</value></data>
+  <data name="StartAtLoginLabel" xml:space="preserve"><value>Launch at sign-in</value></data>
+  <data name="StartAtLoginHelp" xml:space="preserve"><value>Open Outman when you sign in to Windows.</value></data>
+  <data name="RestoreSessionsLabel" xml:space="preserve"><value>Restore the last session</value></data>
+  <data name="RestoreSessionsHelp" xml:space="preserve"><value>Reopen the last project and both panes of a split workspace.</value></data>
+  <data name="ContinueUpdateLabel" xml:space="preserve"><value>Prepare to resume after an update</value></data>
+  <data name="ContinueUpdateHelp" xml:space="preserve"><value>Prepare a follow-up draft. Nothing is sent automatically.</value></data>
+  <data name="StayOnTopLabel" xml:space="preserve"><value>Always on top</value></data>
+  <data name="CloseActionLabel" xml:space="preserve"><value>When closing the window</value></data>
+  <data name="ConfirmExitLabel" xml:space="preserve"><value>Ask before quitting</value></data>
   <data name="AppearanceTitle" xml:space="preserve"><value>Appearance</value></data>
   <data name="ShortcutTitle" xml:space="preserve"><value>Keyboard shortcuts</value></data>
   <data name="KeyLabel0" xml:space="preserve"><value>New session</value></data>
@@ -102,19 +119,7 @@
   <data name="CodeHint" xml:space="preserve"><value>Features and tests</value></data>
   <data name="RecentTitle" xml:space="preserve"><value>Recent files</value></data>
   <data name="ScheduleTitle" xml:space="preserve"><value>Schedule</value></data>
-  <data name="ScheduleIntro" xml:space="preserve"><value>Drafts are saved on this device. Times are local. Drafts won't run automatically.</value></data>
   <data name="AddPlan" xml:space="preserve"><value>＋  New plan</value></data>
-  <data name="EditorTitle" xml:space="preserve"><value>Edit plan</value></data>
-  <data name="PlanName" xml:space="preserve"><value>Name</value></data>
-  <data name="Frequency" xml:space="preserve"><value>Repeat</value></data>
-  <data name="Freq0" xml:space="preserve"><value>Daily</value></data>
-  <data name="Freq1" xml:space="preserve"><value>Weekdays</value></data>
-  <data name="Freq2" xml:space="preserve"><value>Mondays</value></data>
-  <data name="Freq3" xml:space="preserve"><value>Fridays</value></data>
-  <data name="PlanTime" xml:space="preserve"><value>Local time</value></data>
-  <data name="PlanGoal" xml:space="preserve"><value>Instructions</value></data>
-  <data name="SavePlan" xml:space="preserve"><value>Save draft</value></data>
-  <data name="CancelPlan" xml:space="preserve"><value>Cancel</value></data>
   <data name="ExamplesTitle" xml:space="preserve"><value>Start from an example</value></data>
   <data name="PresetTitle0" xml:space="preserve"><value>Morning brief</value></data>
   <data name="PresetGoal0" xml:space="preserve"><value>Review recent commits and flag changes that need attention.</value></data>
@@ -256,4 +261,63 @@
   <data name="QuotaV1" xml:space="preserve"><value>External quota v1 · GET</value></data>
   <data name="QuotaUrl" xml:space="preserve"><value>Quota URL</value></data>
   <data name="QuotaHelp" xml:space="preserve"><value>Tests read models and usage without running a model.</value></data>
+  <data name="PlanTask" xml:space="preserve"><value>Task</value></data>
+  <data name="PromptHeading" xml:space="preserve"><value>Prompt</value></data>
+  <data name="PromptDesc" xml:space="preserve"><value>Sent to the agent on each run.</value></data>
+  <data name="PlanMarkdown" xml:space="preserve"><value>Markdown supported</value></data>
+  <data name="PlanProjectText" xml:space="preserve"><value>Project</value></data>
+  <data name="PlanProjectDesc" xml:space="preserve"><value>Each run uses a separate Git worktree.</value></data>
+  <data name="PlanAgentText" xml:space="preserve"><value>Agent and model</value></data>
+  <data name="PlanAgentDesc" xml:space="preserve"><value>Choose the agent, provider and model.</value></data>
+  <data name="TimingHeading" xml:space="preserve"><value>Schedule</value></data>
+  <data name="TimingHeadingDesc" xml:space="preserve"><value>Local time</value></data>
+  <data name="Freq0" xml:space="preserve"><value>Once</value></data>
+  <data name="Freq1" xml:space="preserve"><value>Every</value></data>
+  <data name="Freq2" xml:space="preserve"><value>Daily</value></data>
+  <data name="Freq3" xml:space="preserve"><value>Weekly</value></data>
+  <data name="Freq4" xml:space="preserve"><value>Cron</value></data>
+  <data name="PlanWhenText" xml:space="preserve"><value>Run</value></data>
+  <data name="PlanDateText" xml:space="preserve"><value>Date</value></data>
+  <data name="PlanTimeText" xml:space="preserve"><value>Time</value></data>
+  <data name="PlanIntervalText" xml:space="preserve"><value>Minutes</value></data>
+  <data name="PlanIntervalDesc" xml:space="preserve"><value>1–1440 minutes from enabling.</value></data>
+  <data name="PlanWeek0" xml:space="preserve"><value>Mo</value></data>
+  <data name="PlanWeek1" xml:space="preserve"><value>Tu</value></data>
+  <data name="PlanWeek2" xml:space="preserve"><value>We</value></data>
+  <data name="PlanWeek3" xml:space="preserve"><value>Th</value></data>
+  <data name="PlanWeek4" xml:space="preserve"><value>Fr</value></data>
+  <data name="PlanWeek5" xml:space="preserve"><value>Sa</value></data>
+  <data name="PlanWeek6" xml:space="preserve"><value>Su</value></data>
+  <data name="PlanWeekdaysText" xml:space="preserve"><value>Days</value></data>
+  <data name="PlanCronText" xml:space="preserve"><value>Cron expression</value></data>
+  <data name="PlanCronDesc" xml:space="preserve"><value>Minute, hour, day, month, weekday. Sunday is 0 or 7.</value></data>
+  <data name="PlanActiveText" xml:space="preserve"><value>Enable schedule</value></data>
+  <data name="PlanActiveDesc" xml:space="preserve"><value>Requires Outman to be running. Missed times are skipped. Model fees may apply.</value></data>
+  <data name="AccessHeading" xml:space="preserve"><value>Permissions</value></data>
+  <data name="AccessHeadingDesc" xml:space="preserve"><value>Choose the tools available to each run.</value></data>
+  <data name="PlanScope0Text" xml:space="preserve"><value>Read only</value></data>
+  <data name="PlanScope0Desc" xml:space="preserve"><value>Read and search project files.</value></data>
+  <data name="PlanScope1Text" xml:space="preserve"><value>Edit project</value></data>
+  <data name="PlanScope1Desc" xml:space="preserve"><value>Allow changes in the worktree.</value></data>
+  <data name="PlanScope2Text" xml:space="preserve"><value>Edit and run commands</value></data>
+  <data name="PlanScope2Desc" xml:space="preserve"><value>Allow shell tools. Sandbox exceptions still require approval.</value></data>
+  <data name="PlanNetworkText" xml:space="preserve"><value>Network access</value></data>
+  <data name="PlanNetworkDesc" xml:space="preserve"><value>Enable web tools and Codex sandbox networking. Model access is separate.</value></data>
+  <data name="PlanAddFolder" xml:space="preserve"><value>＋ Add folder</value></data>
+  <data name="PlanRootsText" xml:space="preserve"><value>Reference folders</value></data>
+  <data name="PlanRootsDesc" xml:space="preserve"><value>Provided as read references without additional write grants.</value></data>
+  <data name="PlanPermissionText" xml:space="preserve"><value>Session permissions</value></data>
+  <data name="PlanPermissionDesc" xml:space="preserve"><value>Override the tool scope for this schedule.</value></data>
+  <data name="PlanChildrenText" xml:space="preserve"><value>Allow subagents</value></data>
+  <data name="PlanChildrenDesc" xml:space="preserve"><value>Enable native agent delegation. May increase usage.</value></data>
+  <data name="PlanLimits" xml:space="preserve"><value>Limits</value></data>
+  <data name="PlanTimeoutText" xml:space="preserve"><value>Time limit</value></data>
+  <data name="PlanTimeoutDesc" xml:space="preserve"><value>Includes time spent waiting for approval.</value></data>
+  <data name="PlanKeepText" xml:space="preserve"><value>Retained sessions</value></data>
+  <data name="PlanKeepDesc" xml:space="preserve"><value>Archive older sessions. Keep pending, modified, pinned, drafted and continued tasks.</value></data>
+  <data name="PlanNameHint" xml:space="preserve"><value>Untitled schedule</value></data>
+  <data name="PlanGoalHint" xml:space="preserve"><value>What should the agent do on each run?</value></data>
+  <data name="ScheduleIntro" xml:space="preserve"><value>Schedules run locally while Outman is open and the schedule is enabled.</value></data>
+  <data name="CancelPlan" xml:space="preserve"><value>‹  Schedule</value></data>
+  <data name="SavePlan" xml:space="preserve"><value>Save</value></data>
 </root>

@@ -11,6 +11,7 @@ function Test-UsageDashboard {
  }
  Assert-UsageClosed
  Wait-Evidence '仅 Outman'
+ Wait-Evidence '未接入账单'
  Save-LayoutShot usage-local
  function Switch-Source([string]$option){
    Press-Control UsageSource
@@ -38,6 +39,8 @@ function Test-UsageDashboard {
  Save-LayoutShot usage-types
  Invoke-TestPicker ExportUsage '合并.csv'
  $data=@(Import-Csv -LiteralPath "$dir/合并.csv")
+ $bill=@($data|Where-Object reconciledAt)
+ if($bill.Count -ne 1 -or $bill[0].microUSD -ne '27000' -or $bill[0].source -ne 'paid' -or $bill[0].estimate -ne '30000' -or $bill[0].paidMinusEstimate -ne '-3000'){throw 'Reconciled CSV amount or estimate lost'}
  $logs=@($data|Where-Object origin -eq 'log')
  if($logs.Count -ne 3 -or ($logs|Measure-Object -Property tokens -Sum).Sum -ne 320 -or ($logs|Where-Object microUSD)){throw 'Merged CSV totals incorrect'}
  Assert-UsageClosed
@@ -54,6 +57,7 @@ function Test-UsageDashboard {
  Save-LayoutShot usage-activity
  Press-Control UsageDetails
  $null=Wait-Control UsageRow39
+ Wait-Evidence '原估算  USD 0.030000.*差额  USD -0.003000'
  if(Find-Control UsageRow40){throw 'First page fetched more than 40 records'}
  $null=Wait-Control UsageMore
  Press-Control UsageMore

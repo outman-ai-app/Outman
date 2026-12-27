@@ -18,18 +18,20 @@ const server = createServer(async (req, res) => {
     { role: "user", content: "你好" },
     { role: "assistant", content: "你好！有什么可以帮你的？" },
     { role: "user", content: "我刚才说了什么？" },
+    { role: "assistant", content: "你刚才说了“你好”。" },
+    { role: "user", content: "切换后继续" },
   ];
   if (
     req.url !== "/v1/responses" ||
-    body.model !== "gpt-6.3-astra" ||
+    body.model !== (calls === 2 ? "local-alternate" : "gpt-6.3-astra") ||
     body.tools?.length !== 0 ||
     (calls === 0 && body.reasoning?.effort !== "high") ||
-    calls >= 2 ||
+    calls >= 3 ||
     JSON.stringify(body.input) !==
       JSON.stringify(history.slice(0, calls * 2 + 1))
   )
     return res.writeHead(400).end();
-  const reply = ++calls === 1 ? history[1].content : "你刚才说了“你好”。";
+  const reply = ++calls === 3 ? "已用新模型接续历史" : history[calls * 2 - 1].content;
   if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 4300));
   const item = {
     type: "message",
@@ -79,6 +81,7 @@ try {
       version: 0,
       name: "本机测试",
       model: "gpt-6.3-astra",
+      models: ["local-alternate"],
       base: "http://127.0.0.1:" + server.address().port + "/v1",
       protocol: "responses",
       options: { auth: "none" },

@@ -1,4 +1,8 @@
-export function streamResponse(res) {
+export function streamResponse(
+  res,
+  id = "resp_local",
+  usage = { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
+) {
   res.writeHead(200, { "content-type": "text/event-stream" });
   const item = {
     id: "msg_local",
@@ -9,7 +13,7 @@ export function streamResponse(res) {
   for (const event of [
     {
       type: "response.created",
-      response: { id: "resp_local", status: "in_progress", output: [] },
+      response: { id, status: "in_progress", output: [] },
     },
     {
       type: "response.output_item.added",
@@ -27,10 +31,10 @@ export function streamResponse(res) {
     {
       type: "response.completed",
       response: {
-        id: "resp_local",
+        id,
         status: "completed",
         output: [item],
-        usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
+        usage,
       },
     },
   ])

@@ -72,6 +72,20 @@ export async function claude(
       "--setting-sources",
       "",
     );
+  const plan = input.schedule;
+  const planTools = ["Read", "Glob", "Grep"];
+  if (plan) {
+    if (plan.scope >= 1) planTools.push("Edit", "Write", "NotebookEdit");
+    if (plan.scope === 2) planTools.push("Bash");
+    if (plan.network) planTools.push("WebFetch", "WebSearch");
+    if (plan.children) planTools.push("Agent");
+    args.push("--tools",planTools.join(","));
+    // Never turn an external read allowance into a writable working directory.
+    if (plan.roots.length) {
+      if (plan.scope === 0) for (const path of plan.roots) args.push("--add-dir",path);
+      args.push("--append-system-prompt","Read-only reference directories (JSON paths). Never modify their contents. " + JSON.stringify(plan.roots));
+    }
+  }
   if (input.session) args.push("--resume", input.session);
   if (provider) args.push("--model", provider.model);
   const child = spawn(exe, args, {
@@ -113,6 +127,7 @@ export async function claude(
       !input.signal.aborted &&
       request?.subtype === "can_use_tool" &&
       typeof request.tool_name === "string" &&
+      (!plan || planTools.includes(request.tool_name)) &&
       request.input &&
       typeof request.input === "object" &&
       !Array.isArray(request.input)

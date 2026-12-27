@@ -58,6 +58,26 @@
           <SolidColorBrush x:Key="OnAction" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+      <Style x:Key="PreferenceGroup" TargetType="StackPanel">
+        <Setter Property="Background" Value="{ThemeResource Surface}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource Line}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="14"/>
+      </Style>
+      <Style x:Key="PreferenceHeading" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{ThemeResource Ink}"/>
+        <Setter Property="Margin" Value="0,12,0,0"/>
+      </Style>
+      <Style x:Key="PreferenceSwitch" TargetType="ToggleSwitch">
+        <Setter Property="OffContent" Value=""/>
+        <Setter Property="OnContent" Value=""/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Width" Value="46"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+      </Style>
       <Style x:Key="UsageSourcePresenter" TargetType="FlyoutPresenter">
         <Setter Property="Background" Value="{ThemeResource Surface}" />
         <Setter Property="BorderBrush" Value="{ThemeResource Line}" />
@@ -171,6 +191,17 @@
       <FontIcon Glyph="&#xE711;" FontSize="13" />
     </Button>
   </Grid>
+  <Border x:Name="NotificationBanner" Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,14,0,0" Padding="16,12" CornerRadius="12" BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" MaxWidth="620" Visibility="Collapsed" Translation="0,0,16">
+    <Border.Shadow><ThemeShadow/></Border.Shadow>
+    <Grid ColumnSpacing="14">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel Spacing="3">
+        <TextBlock x:Name="BannerTitle" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="BannerBody" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+      <Button x:Name="NotificationDismiss" Grid.Column="1" Style="{StaticResource IconButton}" VerticalAlignment="Center"><FontIcon Glyph="&#xE711;" FontSize="12"/></Button>
+    </Grid>
+  </Border>
   <Grid Grid.Row="2" Background="{ThemeResource Surface}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition x:Name="LeftWidth" Width="242" />
@@ -407,7 +438,8 @@
                     <TextBlock x:Name="ApprovalLabel" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" FontSize="16" />
                   </StackPanel>
                   <TextBlock x:Name="ApprovalSource" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
-                  <Border CornerRadius="8" Background="{ThemeResource Surface}" Padding="12"><TextBlock x:Name="Summary" LineHeight="22" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" /></Border>
+                  <Border CornerRadius="8" Background="{ThemeResource Surface}" Padding="12"><TextBlock x:Name="Summary" LineHeight="22" IsTextSelectionEnabled="True" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" /></Border>
+                  <StackPanel x:Name="ApprovalInfo" Spacing="6"/>
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <Button x:Name="Allow" Style="{StaticResource PrimaryButton}" />
                     <Button x:Name="Deny" Style="{StaticResource PanelButton}" />
@@ -427,11 +459,31 @@
             </ScrollViewer>
             <Button x:Name="Latest" Style="{StaticResource PanelButton}" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="16" Margin="0,0,0,5" Visibility="Collapsed" Content="↓  回到最新" />
             <Grid x:Name="OtherPane" Grid.Column="1" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,0,0" Padding="14,0" RowSpacing="10" Visibility="Collapsed">
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Button x:Name="SwitchPane" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource PanelButton}">
-                <TextBlock x:Name="OtherTitle" TextTrimming="CharacterEllipsis" />
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Button x:Name="SwitchPane" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Style="{StaticResource PanelButton}">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="2">
+                    <TextBlock x:Name="OtherTitle" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="OtherState" Foreground="{ThemeResource Sub}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="OtherRoute" Foreground="{ThemeResource Sub}" FontSize="12" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SwitchLabel" Grid.Column="1" Foreground="{ThemeResource AccentInk}" VerticalAlignment="Center" FontSize="12"/>
+                </Grid>
               </Button>
-              <ScrollViewer x:Name="OtherFlow" Grid.Row="1">
+              <StackPanel x:Name="OtherActions" Grid.Row="1" Spacing="6" Visibility="Collapsed">
+                <TextBlock x:Name="OtherApprovalLabel" FontSize="12" Foreground="{ThemeResource Ink}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                <ScrollViewer x:Name="OtherInfoScroll" VerticalScrollBarVisibility="Auto" MaxHeight="124" Visibility="Collapsed">
+                  <StackPanel x:Name="OtherApprovalInfo" Spacing="4"/>
+                </ScrollViewer>
+                <Grid ColumnSpacing="6">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <Button x:Name="OtherAllow" Style="{StaticResource PrimaryButton}" Padding="9,4" MinHeight="28"/>
+                  <Button x:Name="OtherDeny" Grid.Column="1" Style="{StaticResource PanelButton}" Padding="9,4" MinHeight="28"/>
+                  <Button x:Name="OtherStop" Grid.Column="2" HorizontalAlignment="Right" Style="{StaticResource PanelButton}" Padding="9,4" MinHeight="28"/>
+                </Grid>
+              </StackPanel>
+              <ScrollViewer x:Name="OtherFlow" Grid.Row="2">
                 <TextBlock x:Name="OtherLog" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource Sub}" />
               </ScrollViewer>
             </Grid>
@@ -475,6 +527,16 @@
                 <Grid.Shadow><ThemeShadow/></Grid.Shadow>
                 <Border x:Name="Composer" CornerRadius="20" BorderThickness="1" Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}">
                   <StackPanel>
+                    <Grid x:Name="SplitBar" MinHeight="28" Margin="18,9,12,0" Visibility="Collapsed" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <TextBlock x:Name="SplitTarget" AutomationProperties.LiveSetting="Polite" FontSize="12" Foreground="{ThemeResource AccentInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      <Button Grid.Column="1" x:Name="CompactSwitch" Style="{StaticResource QuietButton}" Foreground="{ThemeResource AccentInk}" Padding="8,4" MinHeight="28" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <FontIcon Glyph="&#xE8AB;" FontSize="13"/>
+                          <TextBlock x:Name="CompactPeer" FontSize="12" MaxWidth="134" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                      </Button>
+                    </Grid>
                     <TextBox x:Name="Goal" Background="Transparent" BorderThickness="0" CornerRadius="19" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="142" Padding="19,17,19,12" FontSize="16">
                       <TextBox.Resources>
                         <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
@@ -484,6 +546,7 @@
                     </TextBox>
                     <TextBlock x:Name="SubmitHelp" Visibility="Collapsed" Foreground="{ThemeResource Muted}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
                     <TextBlock x:Name="RetryHint" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Foreground="{ThemeResource Sub}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DraftSendError" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Foreground="{ThemeResource Bad}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="ModelFeedback" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Foreground="{ThemeResource Sub}" FontSize="12" Margin="19,0,18,6" TextWrapping="Wrap"/>
                     <TextBlock x:Name="DraftSize" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" HorizontalAlignment="Right" Margin="16,0,18,5" FontSize="12" Foreground="{ThemeResource Muted}"/>
                     <Grid x:Name="RunSettings" Margin="12,0,12,7" Visibility="Collapsed" ColumnSpacing="2">
@@ -986,7 +1049,7 @@
         </ScrollViewer>
         <ScrollViewer x:Name="ScheduleView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="36,18,36,36">
           <StackPanel Spacing="22">
-            <Grid ColumnSpacing="12">
+            <Grid x:Name="ScheduleHeading" ColumnSpacing="12">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -994,7 +1057,7 @@
               <Grid Grid.Column="0">
                 <StackPanel Spacing="6">
                   <TextBlock x:Name="ScheduleTitle" AutomationProperties.HeadingLevel="Level1" Text="定时任务" Foreground="{ThemeResource Ink}" FontSize="28" TextWrapping="Wrap" FontWeight="SemiBold" />
-                  <TextBlock x:Name="ScheduleIntro" Text="草稿保存在本机，按本地时间预览，不会自动运行。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                  <TextBlock x:Name="ScheduleIntro" Text="计划保存在本机。启用后，Outman 会在运行期间按本地时间创建任务。" Foreground="{ThemeResource Muted}" FontSize="14" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
               <Grid Grid.Column="1">
@@ -1075,38 +1138,165 @@
               </Grid>
             </StackPanel>
             <StackPanel x:Name="PlanList" Spacing="10" />
-            <StackPanel Background="{ThemeResource Box}" BorderBrush="{ThemeResource Line}" BorderThickness="1" CornerRadius="16" Padding="20" Spacing="10" x:Name="PlanEditor" Visibility="Collapsed">
-              <StackPanel Spacing="10">
-                <TextBlock x:Name="EditorTitle" Text="编辑计划" Foreground="{ThemeResource Ink}" FontSize="20" TextWrapping="Wrap" FontWeight="SemiBold" />
-                <Grid x:Name="PlanFields" ColumnSpacing="12">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <Grid Grid.Column="0">
-                    <TextBox x:Name="PlanName" Header="名称" MaxLength="60" />
-                  </Grid>
-                  <Grid Grid.Column="1">
-                    <ComboBox x:Name="Frequency" Header="重复" SelectedIndex="0" HorizontalAlignment="Stretch">
-                      <ComboBoxItem x:Name="Freq0" Content="每天" />
-                      <ComboBoxItem x:Name="Freq1" Content="工作日" />
-                      <ComboBoxItem x:Name="Freq2" Content="每周一" />
-                      <ComboBoxItem x:Name="Freq3" Content="每周五" />
-                    </ComboBox>
-                  </Grid>
-                  <Grid Grid.Column="2">
-                    <TextBox x:Name="PlanTime" Header="本地时间" PlaceholderText="09:00" MaxLength="5" />
-                  </Grid>
-                </Grid>
-                <TextBox x:Name="PlanGoal" Header="任务内容" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="82" MaxHeight="150" />
-                <TextBlock x:Name="PlanError" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="13" TextWrapping="Wrap" />
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <Button x:Name="SavePlan" KeyboardAcceleratorPlacementMode="Hidden" ToolTipService.ToolTip="Ctrl+S" Style="{StaticResource PrimaryButton}" Content="保存草稿" />
-                  <Button x:Name="CancelPlan" Style="{StaticResource QuietButton}" Content="取消" />
-                </StackPanel>
-              </StackPanel>
+            <StackPanel x:Name="PlanEditor" MaxWidth="820" HorizontalAlignment="Stretch" Spacing="10" Visibility="Collapsed">
+            <Grid ColumnSpacing="8" Padding="0,0,0,12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button x:Name="CancelPlan" Style="{StaticResource QuietButton}" Padding="6,5" Content="‹  定时任务"/>
+            <Grid Grid.Column="1" Padding="12,0,0,0" BorderBrush="{ThemeResource Line}" BorderThickness="1,0,0,0" ColumnSpacing="6">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Border Width="24" Height="24" CornerRadius="9" Background="{ThemeResource Tint}"><FontIcon Glyph="&#xE823;" FontSize="14" Foreground="{ThemeResource Blue}"/></Border>
+            <TextBox Grid.Column="1" x:Name="PlanName" MaxLength="60" MinWidth="0" Background="Transparent" BorderThickness="0" Padding="5,5" FontSize="15" PlaceholderText="未命名定时任务" AutomationProperties.Name="任务名称"/>
+            <Button Grid.Column="2" x:Name="RenamePlan" Style="{StaticResource QuietButton}" Padding="5" AutomationProperties.Name="修改名称"><FontIcon Glyph="&#xE70F;" FontSize="13"/></Button>
+            </Grid>
+            <TextBlock Grid.Column="2" x:Name="EditorTitle" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource Muted}"/>
+            <Button Grid.Column="3" x:Name="SavePlan" Style="{StaticResource PrimaryButton}" KeyboardAcceleratorPlacementMode="Hidden" Content="保存"/>
+            </Grid>
+            <TextBlock x:Name="PlanError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="13" TextWrapping="Wrap"/>
+            <StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="PlanTask" Text="任务" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/></StackPanel>
+            <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
+            <StackPanel Padding="16,14" Spacing="5"><TextBlock x:Name="PromptHeading" Text="提示词" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PromptDesc" Text="每次运行时，智能体都会收到这段提示词。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="13" />
+            <TextBox x:Name="PlanGoal" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="128" MaxHeight="260" Padding="12,10" Margin="0,6,0,3" BorderThickness="1" BorderBrush="{ThemeResource Line}" Background="{ThemeResource Box}" CornerRadius="10" PlaceholderText="每次运行时，智能体要做什么？" AutomationProperties.Name="提示词"/>
+            <TextBlock x:Name="PlanMarkdown" Text="支持 Markdown 格式" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanProjectRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanProjectText" Text="项目" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanProjectDesc" Text="每次运行使用独立的 Git 工作目录。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="PlanProject" MinWidth="0" Width="212" CornerRadius="8" /></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanAgentRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanAgentText" Text="智能体和模型" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanAgentDesc" Text="选择智能体、服务商渠道和模型。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Grid x:Name="PlanRoute" ColumnSpacing="6" RowSpacing="6">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <ComboBox x:Name="PlanAgent" MinWidth="0" Width="126" CornerRadius="8" /><ComboBox x:Name="PlanChannel" MinWidth="0" Width="168" CornerRadius="8" Grid.Column="1"/><ComboBox x:Name="PlanModel" MinWidth="0" Width="300" CornerRadius="8" Grid.Row="1" Grid.ColumnSpan="2" IsEditable="True" IsTextSearchEnabled="False" MaxDropDownHeight="240"/></Grid></Grid>
+            </Grid>
             </StackPanel>
+            <StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="TimingHeading" Text="计划" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/><TextBlock x:Name="TimingHeadingDesc" Text="按本地时间" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="13" /></StackPanel>
+            <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
+            <Grid x:Name="PlanWhenRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanWhenText" Text="运行" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Background="{ThemeResource Box}" Padding="2" CornerRadius="9" BorderBrush="{ThemeResource Line}" BorderThickness="1"><Button x:Name="Freq0" Style="{StaticResource QuietButton}" Content="一次" Padding="9,5" MinWidth="0" CornerRadius="7"/><Button x:Name="Freq1" Style="{StaticResource QuietButton}" Content="每隔" Padding="9,5" MinWidth="0" CornerRadius="7"/><Button x:Name="Freq2" Style="{StaticResource QuietButton}" Content="每天" Padding="9,5" MinWidth="0" CornerRadius="7"/><Button x:Name="Freq3" Style="{StaticResource QuietButton}" Content="每周" Padding="9,5" MinWidth="0" CornerRadius="7"/><Button x:Name="Freq4" Style="{StaticResource QuietButton}" Content="Cron" Padding="9,5" MinWidth="0" CornerRadius="7"/></StackPanel></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanDateRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanDateText" Text="日期" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><CalendarDatePicker x:Name="PlanDate" Width="210" CornerRadius="8"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanTimeRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanTimeText" Text="时间" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="6"><TextBox x:Name="PlanTime" Width="108" MaxLength="5" PlaceholderText="09:00" CornerRadius="8" HorizontalContentAlignment="Center"/><Button x:Name="PickTime" Style="{StaticResource PanelButton}" Width="34" Height="34" Padding="0" AutomationProperties.Name="选择时间"><FontIcon Glyph="&#xE823;" FontSize="14"/></Button></StackPanel></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanIntervalRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanIntervalText" Text="间隔分钟数" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanIntervalDesc" Text="启用后开始计时，范围为 1 至 1440 分钟。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBox x:Name="PlanInterval" Width="118" MaxLength="4" PlaceholderText="60" CornerRadius="8" HorizontalContentAlignment="Center"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanWeekdaysRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanWeekdaysText" Text="运行日" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="3"><Button x:Name="PlanWeek0" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="一"/><Button x:Name="PlanWeek1" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="二"/><Button x:Name="PlanWeek2" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="三"/><Button x:Name="PlanWeek3" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="四"/><Button x:Name="PlanWeek4" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="五"/><Button x:Name="PlanWeek5" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="六"/><Button x:Name="PlanWeek6" Style="{StaticResource PanelButton}" MinWidth="0" Width="34" Padding="0,6" CornerRadius="8" Content="日"/></StackPanel></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanCronRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanCronText" Text="Cron 表达式" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanCronDesc" Text="分、时、日、月、周，周日为 0 或 7。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBox x:Name="PlanCron" Width="210" MaxLength="100" PlaceholderText="0 9 * * 1-5" CornerRadius="8" HorizontalContentAlignment="Center"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanActiveRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanActiveText" Text="启用定时运行" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanActiveDesc" Text="仅在 Outman 运行时触发，错过不补跑。启用后可能产生模型费用。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><CheckBox x:Name="PlanEnabled" MinWidth="0" Width="32" AutomationProperties.Name="启用定时运行"/></Grid>
+            </Grid>
+            </StackPanel>
+            <StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="AccessHeading" Text="权限" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/><TextBlock x:Name="AccessHeadingDesc" Text="设置每次运行时可使用的工具。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="13" /></StackPanel>
+            <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
+            <Grid x:Name="PlanScope0Row" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanScope0Text" Text="只读" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanScope0Desc" Text="读取和搜索项目。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><RadioButton x:Name="PlanScope0" MinWidth="0" Width="32" GroupName="PlanScope" AutomationProperties.Name="只读"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanScope1Row" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanScope1Text" Text="编辑项目" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanScope1Desc" Text="允许在工作区内修改文件。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><RadioButton x:Name="PlanScope1" MinWidth="0" Width="32" GroupName="PlanScope" AutomationProperties.Name="编辑项目"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanScope2Row" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanScope2Text" Text="编辑并运行命令" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanScope2Desc" Text="允许使用命令工具。超出沙箱权限仍需审批。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><RadioButton x:Name="PlanScope2" MinWidth="0" Width="32" GroupName="PlanScope" AutomationProperties.Name="编辑并运行命令"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanNetworkRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanNetworkText" Text="使用网络" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanNetworkDesc" Text="允许网页工具和 Codex 沙箱联网，不影响模型连接。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ToggleSwitch x:Name="PlanNetwork" OnContent="" OffContent="" MinWidth="0" Width="48"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanRootsRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanRootsText" Text="额外可读文件夹" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanRootsDesc" Text="仅作读取参考，不授予额外写权限。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><Button x:Name="PlanAddFolder" Style="{StaticResource QuietButton}" Content="＋ 添加文件夹" Padding="9,5" MinWidth="0" CornerRadius="7"/></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <StackPanel x:Name="PlanFolders" Spacing="4" Padding="16,8" Visibility="Collapsed"/>
+            </StackPanel>
+            <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
+            <Grid x:Name="PlanPermissionRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanPermissionText" Text="会话权限模式" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanPermissionDesc" Text="默认遵循上方范围，可单独覆盖本计划的工具权限。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="PlanPermission" MinWidth="0" Width="212" CornerRadius="8" /></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanChildrenRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanChildrenText" Text="允许派生子会话" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanChildrenDesc" Text="允许使用智能体内置的委派工具，可能增加用量。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ToggleSwitch x:Name="PlanChildren" OnContent="" OffContent="" MinWidth="0" Width="48"/></Grid>
+            </Grid>
+            </StackPanel><TextBlock x:Name="PlanContext" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" Margin="4,0"/><StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="PlanLimits" Text="限制" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/></StackPanel>
+            <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
+            <Grid x:Name="PlanTimeoutRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanTimeoutText" Text="时间限制" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanTimeoutDesc" Text="到时自动停止，等待审批的时间也计入。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="PlanTimeout" MinWidth="0" Width="212" CornerRadius="8" /></Grid>
+            </Grid>
+            <Border Height="1" Background="{ThemeResource Line}"/>
+            <Grid x:Name="PlanKeepRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanKeepText" Text="保留的运行会话" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanKeepDesc" Text="超出数量的旧会话自动归档。保留待处理、有改动、已固定、有草稿和已续聊的任务。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="PlanKeep" MinWidth="0" Width="212" CornerRadius="8" /></Grid>
+            </Grid>
+            </StackPanel>
+            <StackPanel x:Name="PlanHistory" Spacing="5"/></StackPanel>
             <TextBlock x:Name="ExamplesTitle" Text="从示例开始" Foreground="{ThemeResource Ink}" FontSize="18" TextWrapping="Wrap" FontWeight="SemiBold" />
             <StackPanel x:Name="PlanExamples" Spacing="12">
               <Grid x:Name="PlanTop" ColumnSpacing="12">
@@ -1484,6 +1674,9 @@
                   </StackPanel>
                 </Button>
               </Grid>
+              <AutoSuggestBox x:Name="SettingsSearch" CornerRadius="9" MaxSuggestionListHeight="260">
+                <AutoSuggestBox.QueryIcon><SymbolIcon Symbol="Find"/></AutoSuggestBox.QueryIcon>
+              </AutoSuggestBox>
               <Grid x:Name="SettingsNav" ColumnSpacing="3" RowSpacing="4">
               <Button x:Name="Pref0" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
                 <StackPanel Orientation="Horizontal" Spacing="10">
@@ -1515,13 +1708,95 @@
                   <TextBlock x:Name="Pref3Label" FontSize="14"/>
                 </StackPanel>
               </Button>
+              <Button x:Name="Pref5" Style="{StaticResource QuietButton}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <FontIcon x:Name="PrefIcon5" Glyph="&#xE7F4;" FontSize="16"/>
+                  <TextBlock x:Name="Pref5Label" FontSize="14"/>
+                </StackPanel>
+              </Button>
               </Grid>
             </StackPanel>
           </Border>
           <ScrollViewer x:Name="Settings" Grid.Column="1" Grid.Row="1" Padding="28,24,28,32">
           <StackPanel>
             <StackPanel x:Name="GeneralSection" Spacing="15">
-              <TextBlock x:Name="AppearanceTitle" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold"/>
+              <StackPanel Spacing="6">
+                <TextBlock x:Name="GeneralTitle" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" AutomationProperties.HeadingLevel="Level1"/>
+                <TextBlock x:Name="GeneralDescription" TextWrapping="Wrap" Foreground="{ThemeResource Sub}"/>
+              </StackPanel>
+              <TextBlock x:Name="LanguageHeading" Style="{StaticResource PreferenceHeading}" AutomationProperties.HeadingLevel="Level2"/>
+              <StackPanel Style="{StaticResource PreferenceGroup}">
+                <Grid x:Name="UiLanguageRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="UiLanguageLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="UiLanguageHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ComboBox x:Name="UiLanguage" Grid.Column="1" Width="216" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+              </StackPanel>
+              <TextBlock x:Name="StartupHeading" Style="{StaticResource PreferenceHeading}" AutomationProperties.HeadingLevel="Level2"/>
+              <StackPanel Style="{StaticResource PreferenceGroup}">
+                <Grid x:Name="StartAtLoginRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="StartAtLoginLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="StartAtLoginHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="StartAtLogin" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="RestoreSessionsRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="RestoreSessionsLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="RestoreSessionsHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="RestoreSessions" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="ContinueUpdateRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="ContinueUpdateLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ContinueUpdateHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="ContinueUpdate" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+              </StackPanel>
+              <TextBlock x:Name="WindowHeading" Style="{StaticResource PreferenceHeading}" AutomationProperties.HeadingLevel="Level2"/>
+              <StackPanel Style="{StaticResource PreferenceGroup}">
+                <Grid x:Name="StayOnTopRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="StayOnTopLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="StayOnTopHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="StayOnTop" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="CloseActionRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="CloseActionLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="CloseActionHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ComboBox x:Name="CloseAction" Grid.Column="1" Width="216" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid x:Name="ConfirmExitRow" ColumnSpacing="18" RowSpacing="8" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock x:Name="ConfirmExitLabel" FontSize="15" Foreground="{ThemeResource Ink}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ConfirmExitHelp" FontSize="13" Foreground="{ThemeResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="ConfirmExit" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+              </StackPanel>
+              <TextBlock x:Name="AppearanceTitle" Margin="0,16,0,0" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold"/>
               <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Button x:Name="SetLight" Grid.Column="0" Style="{StaticResource QuietButton}" BorderThickness="1.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="12" Padding="6">
@@ -1610,16 +1885,6 @@
                 </Button>
               </Grid>
               <StackPanel Spacing="12" Padding="16,12" CornerRadius="14" Background="{ThemeResource Box}">
-              <Grid Padding="0,0,0,12" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <FontIcon Glyph="&#xE774;" FontSize="16" Foreground="{ThemeResource Sub}"/>
-                  <TextBlock x:Name="LangTitle" Foreground="{ThemeResource Ink}" FontSize="15"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Padding="3" Spacing="3" CornerRadius="9" Background="{ThemeResource Box}" HorizontalAlignment="Right">
-                  <Button x:Name="SetZh" Style="{StaticResource QuietButton}" Content="简体中文" MinWidth="84"/>
-                  <Button x:Name="SetLang" Style="{StaticResource QuietButton}" Content="English" MinWidth="84"/>
-                </StackPanel>
-              </Grid>
               <Grid ColumnSpacing="12" Padding="0,0,0,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <FontIcon Glyph="&#xE943;" FontSize="16" Foreground="{ThemeResource Sub}" VerticalAlignment="Center"/>
@@ -1704,6 +1969,74 @@
                 </Grid>
               </Grid>
               <TextBlock x:Name="ShortcutNote" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Sub}"/>
+            </StackPanel>
+            <StackPanel x:Name="NotificationSection" Spacing="16" Margin="0,8,0,0" Visibility="Collapsed">
+              <StackPanel Spacing="5">
+                <TextBlock x:Name="NotificationTitle" FontSize="28" FontWeight="SemiBold" Foreground="{ThemeResource Ink}" AutomationProperties.HeadingLevel="Level1"/>
+                <TextBlock x:Name="NotificationDescription" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Border Padding="18" Background="{ThemeResource Box}" CornerRadius="14">
+                <Grid ColumnSpacing="20">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Border Background="{ThemeResource Surface}" BorderBrush="{ThemeResource Line}" BorderThickness="1" Padding="14" CornerRadius="14" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <FontIcon Glyph="&#xE7F4;" FontSize="20" Foreground="{ThemeResource AccentInk}" VerticalAlignment="Center"/>
+                      <StackPanel Spacing="3">
+                        <TextBlock x:Name="NotificationPreviewTitle" Foreground="{ThemeResource Ink}" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="NotificationPreviewBody" Foreground="{ThemeResource Sub}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                  <Button x:Name="TestNotification" Grid.Column="1" Style="{StaticResource PanelButton}" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+              <TextBlock x:Name="NotificationPrivacy" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="4,0,4,10"/>
+              <TextBlock x:Name="RemindersHeading" Style="{StaticResource PreferenceHeading}" AutomationProperties.HeadingLevel="Level2"/>
+              <StackPanel Style="{StaticResource PreferenceGroup}">
+                <Grid x:Name="NotifyApprovalRow" ColumnSpacing="18" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="NotifyApprovalLabel" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                    <TextBlock x:Name="NotifyApprovalHelp" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="NotifyApproval" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="NotifyCompleteRow" ColumnSpacing="18" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="NotifyCompleteLabel" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                    <TextBlock x:Name="NotifyCompleteHelp" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="NotifyComplete" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="NotifyErrorRow" ColumnSpacing="18" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="NotifyErrorLabel" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                    <TextBlock x:Name="NotifyErrorHelp" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="NotifyError" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+                <Grid x:Name="NotifyBudgetRow" ColumnSpacing="18" Padding="18,14" BorderBrush="{ThemeResource Line}" BorderThickness="0,1,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="NotifyBudgetLabel" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                    <TextBlock x:Name="NotifyBudgetHelp" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="NotifyBudget" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+              </StackPanel>
+              <TextBlock x:Name="SoundHeading" Style="{StaticResource PreferenceHeading}" AutomationProperties.HeadingLevel="Level2"/>
+              <StackPanel Style="{StaticResource PreferenceGroup}">
+                <Grid x:Name="NotificationSoundRow" ColumnSpacing="18" Padding="18,14">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel Spacing="3">
+                    <TextBlock x:Name="NotificationSoundLabel" Foreground="{ThemeResource Ink}" FontSize="15"/>
+                    <TextBlock x:Name="NotificationSoundHelp" Foreground="{ThemeResource Muted}" FontSize="13" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="NotificationSound" Grid.Column="1" Style="{StaticResource PreferenceSwitch}"/>
+                </Grid>
+              </StackPanel>
             </StackPanel>
             <StackPanel x:Name="ProjectSection" Spacing="14" Margin="0,8,0,0">
               <TextBlock x:Name="ProjectHeading" Text="项目与检查" Foreground="{ThemeResource Ink}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -1879,10 +2212,13 @@
                     </Grid>
                     <Grid x:Name="ChannelFields" ColumnSpacing="12">
                       <TextBox x:Name="ChannelName" MaxLength="100" CornerRadius="8"/>
-                      <ComboBox x:Name="ChannelProtocol" HorizontalAlignment="Stretch" CornerRadius="8" SelectedIndex="0">
-                        <ComboBoxItem Content="Claude Code · Anthropic"/>
-                        <ComboBoxItem Content="Codex · Responses"/>
-                      </ComboBox>
+                      <StackPanel x:Name="ChannelProtocols" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="ChannelProtocolsLabel" Foreground="{ThemeResource Ink}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                          <CheckBox x:Name="SupportsClaude" Content="Claude Code · Anthropic" IsChecked="True"/>
+                          <CheckBox x:Name="SupportsCodex" Content="Codex · Responses" IsChecked="True"/>
+                        </StackPanel>
+                      </StackPanel>
                     </Grid>
                     <TextBox x:Name="Endpoint" FontFamily="Consolas" MaxLength="500" CornerRadius="8" PlaceholderText="https://api.example.com/v1" IsSpellCheckEnabled="False"/>
                     <TextBlock x:Name="EndpointIssue" Margin="0,-6,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource Bad}" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>

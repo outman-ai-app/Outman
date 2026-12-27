@@ -87,6 +87,7 @@ test("Codex per-turn options and permission downgrade handling (simulated)", asy
         signal: new AbortController().signal,
         session: plan ? undefined : "session",
         message: "fixture",
+        ...(fault === "schedule" ? {schedule:{scope:1,children:false,network:true,roots:["C:/Reference"]}}:{}),
         permissionMode,
         collaborationMode: plan ? "plan" : "default",
         fastMode: plan,
@@ -113,6 +114,7 @@ test("Codex per-turn options and permission downgrade handling (simulated)", asy
     "full-access",
   ])
     await run(mode);
+  await run("workspace-write", "schedule");
   await assert.rejects(run("read-only", "tier"), /FAST_MODE_UNAVAILABLE/);
   await assert.rejects(
     run("read-only", "permission"),

@@ -525,7 +525,7 @@ wstring usageCsvText(JsonArray const &records)
 {
     wstring csv =
         L"\uFEFFutc,runId,agent,tokens,cacheRead,microUSD,source,projectId,taskId,model,provider,repair,input,output,"
-        L"cacheWrite,estimate,paid,cli,origin\r\n";
+        L"cacheWrite,estimate,paid,cli,origin,providerVersion,reconciledAt,paidMinusEstimate\r\n";
     for (auto value : records)
     {
         auto e = value.GetObject();
@@ -562,7 +562,13 @@ wstring usageCsvText(JsonArray const &records)
             csv += L"," + (e.HasKey(k) && e.GetNamedValue(k).ValueType() == JsonValueType::Number
                                ? wstring(e.GetNamedValue(k).Stringify())
                                : L""s);
-        csv += external ? L",log\r\n" : L",outman\r\n";
+        csv += external ? L",log," : L",outman,";
+        if (e.HasKey(L"providerVersion"))
+            csv += wstring(e.GetNamedValue(L"providerVersion").Stringify());
+        csv += L"," + usageCell(get(e, L"reconciledAt")) + L",";
+        if (source == L"paid" && e.GetNamedValue(L"estimate").ValueType() == JsonValueType::Number)
+            csv += std::to_wstring(cost - (long long)e.GetNamedNumber(L"estimate"));
+        csv += L"\r\n";
     }
     return csv;
 }
@@ -625,6 +631,14 @@ void appendUsageRows(JsonArray const &records)
                         (english ? L"    Cache read " : L"    缓存读取 ") + std::to_wstring(cache) +
                         (english ? L"    Cache write " : L"    缓存写入 ") +
                         std::to_wstring((long long)u.GetNamedNumber(L"write"));
+            }
+            if (source == L"paid" && e.GetNamedValue(L"estimate").ValueType() == JsonValueType::Number)
+            {
+                auto estimate = (long long)e.GetNamedNumber(L"estimate");
+                auto difference = cost - estimate;
+                split += (english ? L"\nOriginal estimate  USD "s : L"\n原估算  USD "s) + std::to_wstring(estimate / 1e6) +
+                         (english ? L"    Difference  USD " : L"    差额  USD ") +
+                         (difference > 0 ? L"+" : L"") + std::to_wstring(difference / 1e6);
             }
             wstring caption = agentName + L"    " + id.substr(0, 8) + L"    " +
                               (known ? std::to_wstring(n) + L" tokens" : (english ? L"Unknown usage" : L"用量未知"));
@@ -907,6 +921,8 @@ void drawUsage()
                           std::to_wstring(bad);
         }
     }
+    if (!demo)
+        status += english ? L"  ·  No billing connection" : L"  ·  未接入账单";
     text(L"UsageNote",
          status + (english
                        ? L"  ·  Local time. Records may differ from API requests. Unpriced entries excluded from cost."

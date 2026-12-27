@@ -122,7 +122,12 @@ void highlightResult(int index)
     else
         X::Automation::AutomationProperties::SetItemStatus(search, L"");
 }
-bool submittingMessage = false;
+std::set<wstring> pendingSends;
+std::map<wstring, wstring> draftSendErrors;
+bool submittingDraft()
+{
+    return pendingSends.contains(draftKey());
+}
 wstring chatHint()
 {
     if (agent().SelectedIndex() < 0 && !selected)
@@ -135,7 +140,7 @@ wstring chatHint()
 }
 bool canSubmit()
 {
-    if (historyOnly() || submittingMessage || !ready || (!isChat() && (!project || !gitReady)))
+    if ((selected && selected.GetNamedBoolean(L"archived")) || historyOnly() || submittingDraft() || !ready || (!isChat() && (!project || !gitReady)))
         return false;
     if (demo)
         return true;
@@ -150,6 +155,16 @@ wstring retryDraft;
 void updateDraft()
 {
     auto draft = goal().Text();
+    auto sendError = draftSendErrors.find(draftKey());
+    bool showSendError = sendError != draftSendErrors.end() && !draft.empty();
+    show(L"DraftSendError", showSendError);
+    if (showSendError)
+    {
+        auto message = (english ? L"Send failed. "s : L"发送失败。 "s) + actionErrorMessage(sendError->second);
+        auto notice = control<C::TextBlock>(L"DraftSendError");
+        if (notice.Text() != message)
+            notice.Text(message);
+    }
     if (ready && isChat())
         text(L"Hint", chatHint());
     if (!retryDraft.empty() && (retryDraft != draftKey() || draft.empty()))
@@ -217,10 +232,8 @@ struct ModelOptions
 ModelOptions activeOptions()
 {
     ModelOptions result;
-    result.model = selected ? get(selected, L"model") :
-        pick(L"ComposerChannel") > 0 ? wstring(control<C::ComboBox>(L"ComposerModel").Text()) : cliModel;
-    if (selected && get(selected, L"provider").empty())
-        result.model = cliModel;
+    result.model = pick(L"ComposerChannel") > 0 || (selected && !get(selected, L"provider").empty())
+        ? wstring(control<C::ComboBox>(L"ComposerModel").Text()) : cliModel;
     if (result.model.empty())
         return result;
     for (auto entry : installed)
@@ -262,6 +275,8 @@ wstring effortName(int i)
 void updateRunSettings()
 {
     bool visible = codexComposer();
+    for (auto key : {L"PermissionPicker", L"CollaborationPicker", L"RunOptions"})
+        button(key).IsEnabled(!submittingDraft());
     show(L"RunSettings", visible || isChat());
     show(L"ChatBadge", isChat());
     text(L"ChatLabel", english ? L"Chat" : L"普通对话");
@@ -297,7 +312,7 @@ void updateRunSettings()
 }
 void showRunMenu(hstring id)
 {
-    if (!codexComposer() || (isChat() && id != L"RunOptions"))
+    if (!codexComposer() || submittingDraft() || (isChat() && id != L"RunOptions"))
         return;
     auto key = draftKey();
     auto model = activeOptions();
@@ -403,9 +418,10 @@ static JsonObject requestOptions(ComposerSettings opts)
 }
 void connectInput()
 {
+    connectPlanEditor();
     using Key = winrt::Windows::System::VirtualKey;
     for (auto id :
-         {L"Goal", L"Line", L"Search", L"PlanName", L"PlanTime", L"PlanGoal", L"MarketSearch", L"BaseRef",
+         {L"Goal", L"Line", L"Search", L"PlanName", L"PlanTime", L"PlanGoal", L"PlanCron", L"PlanInterval", L"MarketSearch", L"BaseRef",
           L"ChannelName", L"Endpoint", L"Model", L"TaskName", L"Seconds", L"Cap", L"Rates"})
     {
         auto box = control<C::TextBox>(id);
@@ -440,7 +456,7 @@ void connectInput()
         button(id).Click([this, id](auto &&, auto &&) { showRunMenu(id); });
     control<C::ComboBox>(L"ComposerModel").RegisterPropertyChangedCallback(
         C::ComboBox::TextProperty(), [this](auto &&, auto &&) {
-            if (ready && !selected && codexComposer())
+            if (ready && !updatingRoute && codexComposer())
                 updateRunSettings();
         });
     agent().SelectionChanged([this](auto &&, auto &&) { fitComposer(); updateDraft(); });
@@ -449,7 +465,7 @@ void connectInput()
     // Keep this binding local so terminal, dialog and IME input cannot submit a task.
     goal().PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
         if (args.Key() == Key::Tab && GetKeyState(VK_SHIFT) < 0 && GetKeyState(VK_CONTROL) >= 0 &&
-            GetKeyState(VK_MENU) >= 0 && page == L"Workspace" && !inputBusy() && !isChat() && codexComposer())
+            GetKeyState(VK_MENU) >= 0 && page == L"Workspace" && !inputBusy() && !isChat() && !submittingDraft() && codexComposer())
         {
             args.Handled(true);
             if (!args.KeyStatus().WasKeyDown)
@@ -506,7 +522,7 @@ void connectInput()
         show(L"SearchKey", field.Text().empty() && field.FocusState() == X::FocusState::Unfocused);
         if (!field.Text().empty())
             historyOpen = true;
-        searchIndex = -1;
+        highlightResult(-1);
         render();
     });
     search.KeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {

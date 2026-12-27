@@ -1,3 +1,4 @@
+import { parseSchedulePolicy, type SchedulePolicy } from "../../core/src/schedule.ts";
 import { parentPort, workerData } from "node:worker_threads";
 import {
   mkdirSync,
@@ -61,8 +62,10 @@ import {
   settings,
   runGateway,
   validModel,
+  validResponseId,
 } from "../../adapters/src/provider.ts";
 type Provider = {
+  catalogId?: string;
   options?: Record<string, string>;
   id: string;
   version: number;
@@ -71,8 +74,17 @@ type Provider = {
   model: string;
   models?: string[];
   protocol: string;
+  protocols?: string[];
 };
 const providers = () => store.list<Provider>("providers");
+function protocolsOf(provider: Provider) {
+  return provider.protocols ?? [provider.protocol];
+}
+function supportsAgent(provider: Provider, agent: string) {
+  return protocolsOf(provider).includes(
+    agent === "codex" ? "responses" : "anthropic",
+  );
+}
 function taskProvider(t: Task): Provider | undefined {
   if (!t.provider || !t.providerVersion) return;
   const current = providers().find((p) => p.id === t.provider);
@@ -90,6 +102,7 @@ import {
   budget,
   valid,
   record,
+  reconcile,
   totals,
   summarizeRuns,
   delta,
@@ -142,15 +155,36 @@ function balance(t: Task, c = config()) {
     now(),
   );
 }
+function runRoute(t: Task) {
+  const { provider, providerVersion, model } = t;
+  return { provider, providerVersion, model: model ?? taskProvider(t)?.model };
+}
+function resumeSession(t: Task) {
+  // An agent thread belongs to one continuous channel revision, even after A → B → A.
+  for (let i = t.runs.length - 1; i >= 0; i--) {
+    const { route, session } = t.runs[i]!;
+    if (
+      route &&
+      (route.provider !== t.provider ||
+        route.providerVersion !== t.providerVersion)
+    )
+      break;
+    if (session) return session;
+  }
+}
+type TakeReceipt = Awaited<ReturnType<typeof runGateway>>["takeReceipt"];
+const receiptHash = (provider: string, version: number, id: string) =>
+  hash(JSON.stringify([provider, version, id]));
 function cost(
   t: Task,
   runId: string,
   key: string,
   raw: Record<string, number>,
-  takeBill?: (input: number, output: number) => number | undefined,
+  takeReceipt?: TakeReceipt,
 ) {
   const c = config();
   const run = t.runs.find((x) => x.id === runId)!;
+  const route = run.route ?? runRoute(t);
   const codex = t.agent === "codex";
   const cumulative = normalize(raw, codex);
   const scope = [t.agent, t.projectId, run.session ?? runId].join("/");
@@ -165,7 +199,14 @@ function cost(
       : cumulative;
   const entryId =
     scope + "/" + key + (codex ? "/" + hash(JSON.stringify(raw)) : "");
-  if (!units || Object.values(units).some(Boolean) || demo)
+  if (!units || Object.values(units).some(Boolean) || demo) {
+    const receipt = units
+      ? takeReceipt?.(units.input + units.read + units.write, units.output)
+      : undefined;
+    const requestHash =
+      receipt?.responseId && route.provider && route.providerVersion
+        ? receiptHash(route.provider, route.providerVersion, receipt.responseId)
+        : undefined;
     record(c.ledger, {
       id: entryId,
       runId,
@@ -174,15 +215,16 @@ function cost(
       taskId: t.id,
       units,
       agent: t.agent,
-      provider: t.provider ?? "default",
-      model: t.model ?? taskProvider(t)?.model ?? "default",
+      provider: route.provider ?? "default",
+      model: route.model ?? "default",
       price: run.price,
-      paid: units
-        ? takeBill?.(units.input + units.read + units.write, units.output)
-        : undefined,
+      providerVersion: route.providerVersion,
+      requestHash,
+      paid: receipt?.micros,
       repair: run.repair,
       cli: demo ? (run.repair ? 50000 : 800000) : undefined,
     });
+  }
   const status = balance(t, c);
   store.save("settings", c);
   if (status.alerts.length) {
@@ -405,7 +447,7 @@ function hooks(
   id: string,
   runId: string,
   signal: AbortSignal,
-  takeBill?: (input: number, output: number) => number | undefined,
+  takeReceipt?: TakeReceipt,
 ): AgentHooks {
   return {
     text: (s) => {
@@ -442,7 +484,7 @@ function hooks(
       );
       (r.usage ??= []).push({ key, raw });
       const blocked = store.transaction(() => {
-        const exceeded = cost(t, runId, key, raw, takeBill);
+        const exceeded = cost(t, runId, key, raw, takeReceipt);
         store.save("tasks", t);
         store.event(t, runId, "usage.raw", { key, raw });
         return exceeded;
@@ -547,7 +589,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     if (!checksOnly && run) {
       let gateway: Awaited<ReturnType<typeof runGateway>> | undefined;
       const h = hooks(id, run.id, signal, (input, output) =>
-        gateway?.takeBill(input, output),
+        gateway?.takeReceipt(input, output),
       );
       let answered = false;
       if (chat) {
@@ -563,11 +605,10 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
           cwd: scratch ?? t.worktree,
           chat,
           message: run.message,
-          session: chat
-            ? undefined
-            : t.runs.findLast((r) => r.session)?.session,
+          session: chat ? undefined : resumeSession(t),
           signal,
           ...run.options,
+          schedule: run.schedule,
           ...(chat ? { permissionMode: "read-only" as const } : {}),
         };
         const provider = taskProvider(t);
@@ -576,12 +617,19 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
             provider && provider.version === t.providerVersion,
             "CHANNEL_CHANGED",
           );
-        gateway = provider
+        const agentProvider = provider
+          ? {
+              ...provider,
+              protocol: t.agent === "codex" ? "responses" : "anthropic",
+            }
+          : undefined;
+        gateway = agentProvider
           ? await runGateway(
-              provider,
-              provider.options?.auth === "none" && !provider.options.headerNames
+              agentProvider,
+              agentProvider.options?.auth === "none" &&
+                !agentProvider.options.headerNames
                 ? ""
-                : await requestKey(t, provider, signal),
+                : await requestKey(t, agentProvider, signal),
               signal,
               chat
                 ? {
@@ -661,7 +709,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
     }
     // Do not execute project checks or schedule automatic edits for an inspection turn.
     const inspectOnly =
-      !checksOnly && run?.options?.permissionMode === "read-only";
+      !checksOnly && (run?.options?.permissionMode === "read-only" || run?.schedule?.scope === 0);
     const report = await check(t, dir, signal, inspectOnly, (pending) => {
       // Persist recovery data without invalidating the Stop button between commands.
       const current = task(id);
@@ -677,6 +725,7 @@ async function work(id: string, signal: AbortSignal, checksOnly: boolean) {
       const id = uuid();
       t.runs.push({
         id,
+        route: runRoute(t),
         price: t.price,
         at: now(),
         message: repairMessage(t),
@@ -793,6 +842,31 @@ function str(value: unknown, max = 16000) {
   return value.trim();
 }
 type Body = Record<string, unknown>;
+function switchRoute(t: Task, value: unknown) {
+  const route = value as Body;
+  ensure(route && typeof route === "object" && !Array.isArray(route));
+  const { provider, providerVersion, model } = route;
+  ensure(validModel(model), "INVALID_MODEL");
+  const changed =
+    provider !== t.provider || providerVersion !== t.providerVersion;
+  const profile = changed
+    ? providers().find((p) => p.id === provider)
+    : taskProvider(t);
+  ensure(
+    profile && supportsAgent(profile, t.agent),
+    "CHANNEL_UNAVAILABLE",
+  );
+  ensure(profile.version === providerVersion, "STALE_VERSION");
+  if (changed) ensure(route.confirmChannel === true, "CONFIRM_CHANNEL");
+  if (t.price && (changed || model !== t.model))
+    ensure(route.confirmPrice === true, "CONFIRM_PRICE");
+  // Old databases stored the route only on the task.
+  const previous = runRoute(t);
+  for (const run of t.runs) run.route ??= previous;
+  t.provider = profile.id;
+  t.providerVersion = profile.version;
+  t.model = model;
+}
 function runOptions(b: Body, t: Task, repair: boolean): RunOptions | undefined {
   if (b.options === undefined) return;
   ensure(t.agent === "codex" && !repair, "UNSUPPORTED_OPTIONS");
@@ -997,7 +1071,12 @@ async function route(path: string, method: string, b: Body) {
       if (action === "provider") {
         const provider = taskProvider(t);
         ensure(provider, "PROVIDER_NOT_FOUND");
-        return { provider };
+        return {
+          provider: {
+            ...provider,
+            protocol: t.agent === "codex" ? "responses" : "anthropic",
+          },
+        };
       }
       if (action === "conversation") {
         const before = Number(b.before ?? Number.MAX_SAFE_INTEGER);
@@ -1053,6 +1132,106 @@ async function route(path: string, method: string, b: Body) {
         JSON.stringify(result),
       );
       return result;
+    });
+  }
+  if (path === "usage/reconcile" && method === "POST") {
+    const { provider, providerVersion, responseId, billLineId, micros } = b;
+    ensure(
+      b.confirmed === true &&
+        b.currency === "USD" &&
+        valid(micros) &&
+        typeof provider === "string" &&
+        valid(providerVersion) &&
+        providerVersion > 0 &&
+        validResponseId(responseId) &&
+        validResponseId(billLineId) &&
+        valid(b.inputTokens) &&
+        valid(b.outputTokens),
+      "INVALID_BILL",
+    );
+    const c = config();
+    const request = receiptHash(provider, providerVersion, responseId);
+    const line = receiptHash(provider, providerVersion, billLineId);
+    // A duplicated upstream ID is ambiguous even if the caller supplies a run.
+    const matches = c.ledger.entries.filter((e) => e.requestHash === request);
+    const row = matches[0];
+    ensure(
+      matches.length === 1 &&
+        row.provider === provider &&
+        row.providerVersion === providerVersion &&
+        row.runId === b.runId &&
+        row.taskId === b.taskId &&
+        row.units &&
+        row.units.input + row.units.read + row.units.write === b.inputTokens &&
+        row.units.output === b.outputTokens,
+      "UNKNOWN_BILL",
+    );
+    const t = task(row.taskId);
+    ensure(t.version === b.version, "STALE_VERSION");
+    ensure(
+      t.runs.some((run) => run.id === row.runId),
+      "UNKNOWN_BILL",
+    );
+    ensure(
+      (!row.billHash || row.billHash === line) &&
+        !c.ledger.entries.some((e) => e !== row && e.billHash === line),
+      "BILL_CONFLICT",
+    );
+    const result = commit(() => {
+      reconcile(c.ledger, row.id, micros);
+      if (!row.billHash) {
+        row.billHash = line;
+        row.reconciledAt = now();
+        const status = balance(t, c);
+        store.save("settings", c);
+        if (status.alerts.length) {
+          (t.notices ??= []).push(...status.alerts);
+          store.save("tasks", t);
+          store.event(t, row.runId, "budget.alert", status);
+        }
+        store.event(t, row.runId, "usage.reconciled", {
+          requestHash: request,
+          paid: micros,
+          estimate: row.estimate,
+        });
+      }
+      return {
+        paid: micros,
+        estimate: row.estimate,
+        reconciledAt: row.reconciledAt,
+        difference: row.estimate === null ? null : micros - row.estimate,
+      };
+    });
+    enforceBudgets();
+    return result;
+  }
+  // Archive conservatively. Never remove a Git tree or its evidence.
+  if (path === "schedules/retain" && method === "POST") {
+    const latest = task(str(b.taskId));
+    const policy = latest.runs[0]?.schedule;
+    ensure(policy && policy.keep > 0 && Array.isArray(b.protected) &&
+      b.protected.every(x => typeof x === "string"), "INVALID_SCHEDULE");
+    const protectedIds = new Set(b.protected);
+    const candidates = tasks().filter(t => t.projectId === latest.projectId &&
+      t.runs[0]?.schedule?.id === policy.id && t.runs.length === 1 && !t.archived &&
+      !protectedIds.has(t.id) && !t.notices?.length && !active.has(t.id) &&
+      ["accepted","cancelled","failed"].includes(t.status) && !t.pendingReport &&
+      !t.approvals?.some(a=>!a.decision)).sort((a,b)=>b.runs[0]!.at.localeCompare(a.runs[0]!.at));
+    const safe: Task[] = [];
+    for (const t of candidates) {
+      try {
+        if (!(await inspectTree(dir,treeProject(t),t)).risks.length) safe.push(t);
+      } catch { /* Keep unverified worktrees. */ }
+    }
+    return commit(() => {
+      let archived=0;
+      for (const t of safe.slice(policy.keep)) {
+        if (task(t.id).version !== t.version || active.has(t.id) || cleaning.has(t.id)) continue;
+        t.archived = true;
+        save(t,"schedule.archived");
+        archived++;
+      }
+      return {archived};
     });
   }
   if (kind === "tasks" && action === "budget" && method === "PUT") {
@@ -1140,6 +1319,21 @@ async function route(path: string, method: string, b: Body) {
     );
     const suggestions = models ? { models: [...new Set<string>(models)] } : {};
     const previous = providers().find((p) => p.id === id);
+    const protocols = b.protocols === undefined
+      ? previous
+        ? protocolsOf(previous)
+        : [String(b.protocol)]
+      : b.protocols;
+    ensure(
+      Array.isArray(protocols) &&
+        protocols.length >= 1 &&
+        protocols.length <= 2 &&
+        protocols.every(
+          (value) => value === "anthropic" || value === "responses",
+        ) &&
+        new Set(protocols).size === protocols.length,
+      "CHANNEL_UNAVAILABLE",
+    );
     // Updating suggestions alone never changes the channel or credential version.
     if (
       previous &&
@@ -1161,6 +1355,7 @@ async function route(path: string, method: string, b: Body) {
       /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
         !action &&
         (b.protocol === "anthropic" || b.protocol === "responses") &&
+        protocols.includes(b.protocol) &&
         !demo,
     );
     ensure(
@@ -1172,7 +1367,9 @@ async function route(path: string, method: string, b: Body) {
           "base",
           "model",
           "models",
+          "catalogId",
           "protocol",
+          "protocols",
           "options",
         ].includes(k),
       ),
@@ -1180,14 +1377,32 @@ async function route(path: string, method: string, b: Body) {
     const model = b.model === undefined ? "" : b.model;
     ensure(model === "" || validModel(model), "INVALID_MODEL");
     ensure((previous?.version ?? 0) === b.version, "STALE_VERSION");
+    const base = endpoint(str(b.base, 500));
+    // A matching URL alone never links an imported channel to a catalog card.
+    const catalogId = previous
+      ? previous.base === base
+        ? previous.catalogId
+        : undefined
+      : b.catalogId;
+    if (catalogId !== undefined && !previous)
+      ensure(
+        typeof catalogId === "string" &&
+          catalog(dir, store).catalogs.some(
+            (card) => card.id === catalogId && card.baseURL === base,
+          ),
+        "CHANNEL_UNAVAILABLE",
+      );
+    ensure(b.catalogId === undefined || b.catalogId === catalogId);
     const p = {
       id,
+      ...(catalogId ? { catalogId } : {}),
       version: (previous?.version ?? 0) + 1,
       name: str(b.name, 100),
       model,
       ...suggestions,
       protocol: b.protocol,
-      base: endpoint(str(b.base, 500)),
+      protocols,
+      base,
       ...(b.options !== undefined
         ? { options: settings(endpoint(str(b.base, 500)), b.options) }
         : {}),
@@ -1306,7 +1521,8 @@ async function route(path: string, method: string, b: Body) {
         "PROJECT_REQUIRED",
       );
     }
-    const goal = str(b.goal),
+    const trimmedGoal = str(b.goal),
+      goal = !chat && !demo && b.preservePrompt === true ? b.goal as string : trimmedGoal,
       taskId = uuid();
     const mode = chat
       ? "chat"
@@ -1329,9 +1545,7 @@ async function route(path: string, method: string, b: Body) {
       : undefined;
     if (b.provider)
       ensure(
-        provider &&
-          ((agent === "claude" && provider.protocol === "anthropic") ||
-            (agent === "codex" && provider.protocol === "responses")),
+        provider && supportsAgent(provider, agent),
         "CHANNEL_UNAVAILABLE",
       );
     ensure(
@@ -1353,7 +1567,7 @@ async function route(path: string, method: string, b: Body) {
       projectId: chat ? "chat" : id,
       limits: demo && mode === "billing" ? { task: 1000000 } : {},
       goal,
-      title: goal.slice(0, 50),
+      title: trimmedGoal.slice(0, 50),
       mode,
       agent,
       status: "draft",
@@ -1546,7 +1760,8 @@ async function route(path: string, method: string, b: Body) {
     }
     ensure(b.decision === "accepted" || b.decision === "rejected");
     Object.assign(r, reviewItems(r, b));
-    r.review = b.decision + " · " + now() + " · " + clean(str(b.reason, 500));
+    const reason = b.reason === "" ? "" : clean(str(b.reason, 500));
+    r.review = b.decision + " · " + now() + (reason ? " · " + reason : "");
     t.status = b.decision === "accepted" ? "accepted" : "check_failed";
     if (b.decision === "accepted") t.notices = [];
     return commit(() => {
@@ -1619,7 +1834,28 @@ async function route(path: string, method: string, b: Body) {
         t.runs.filter((r) => r.repair).length < t.limits.retries,
         "RETRY_LIMIT",
       );
+    if (b.route !== undefined) {
+      ensure(!demo && !repair, "CHANNEL_UNAVAILABLE");
+      switchRoute(t, b.route);
+    }
     const options = runOptions(b, t, repair);
+    let schedule: SchedulePolicy | undefined;
+    if (b.schedule !== undefined) {
+      ensure(!demo && !repair && t.mode !== "chat" && !t.runs.length && t.status === "draft" &&
+        !b.preparation && !b.route && !b.message && !t.specs.length, "INVALID_SCHEDULE");
+      schedule = parseSchedulePolicy(b.schedule);
+      if (t.agent === "codex") {
+        ensure(options?.permissionMode === (schedule.scope === 0 ? "read-only" : "workspace-write")
+          && options.collaborationMode === "default", "INVALID_SCHEDULE");
+      }
+      schedule.roots = schedule.roots.map(path => {
+        const root = canonical(path);
+        ensure(lstatSync(root).isDirectory() && !within(t.worktree,root) &&
+          !within(root,t.worktree) && !within(dir,root) && !within(root,dir), "INVALID_ROOT");
+        return root;
+      });
+      if (schedule.seconds) t.limits = {...t.limits, seconds:schedule.seconds};
+    }
     const setup =
       b.preparation === undefined
         ? undefined
@@ -1641,8 +1877,10 @@ async function route(path: string, method: string, b: Body) {
       );
     const runId = uuid();
     t.runs.push({
+      schedule,
       setup,
       options,
+      route: runRoute(t),
       price: t.price,
       id: runId,
       at: now(),
@@ -1733,6 +1971,7 @@ parentPort!.on("message", ({ path, body, method, id }) => {
                   "STALE_VERSION",
                   "TASK_BUSY",
                   "COMMAND_CONFLICT",
+                  "BILL_CONFLICT",
                   "REPORT_STALE",
                   "BUDGET_BLOCKED",
                 ].includes(code)

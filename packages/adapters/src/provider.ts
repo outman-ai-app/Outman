@@ -290,6 +290,15 @@ export async function inspectProvider(
 // Only explicit USD charges qualify as paid. A quota change, a rate or a
 // currency-less cost field cannot be attributed to this request.
 type Receipt = { input: number; output: number; micros: number };
+type ResponseReceipt = Omit<Receipt, "micros"> & {
+  micros?: number;
+  responseId?: string;
+};
+export function validResponseId(id: unknown): id is string {
+  return (
+    typeof id === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(id)
+  );
+}
 export function billedUsage(raw: unknown): Receipt | undefined {
   const usage = raw as Fields | null;
   const amount = number(usage?.billed_cost_usd ?? usage?.actual_cost_usd);
@@ -309,10 +318,27 @@ export function billedUsage(raw: unknown): Receipt | undefined {
   const micros = Math.round(amount * 1e6);
   if (Number.isSafeInteger(micros)) return { input, output, micros };
 }
-// Forward the original chunks unchanged. Keep only typed amounts and error codes.
+// Keep the response ID only until the corresponding usage delta arrives.
+function responseReceipt(response: Fields): ResponseReceipt | undefined {
+  const usage = response?.usage as Fields;
+  const bill = billedUsage(usage);
+  if (!validResponseId(response?.id)) return bill;
+  const input = usage?.input_tokens,
+    output = usage?.output_tokens;
+  if (
+    typeof input !== "number" ||
+    !Number.isSafeInteger(input) ||
+    input < 0 ||
+    typeof output !== "number" ||
+    !Number.isSafeInteger(output) ||
+    output < 0
+  )
+    return;
+  return { input, output, responseId: response.id, micros: bill?.micros };
+}
 function observeResponse(
   report: (code: string) => void,
-  complete: (receipt: Receipt | undefined) => void,
+  complete: (receipt: ResponseReceipt | undefined) => void,
 ) {
   let pending = "";
   let overflow = false;
@@ -325,7 +351,7 @@ function observeResponse(
     try {
       const event = JSON.parse(line.slice(5));
       if (event.type === "response.completed")
-        return complete(billedUsage(event.response?.usage));
+        return complete(responseReceipt(event.response));
       if (event.type === "response.incomplete") return report("INCOMPLETE");
       if (event.type !== "response.failed" && event.type !== "error") return;
       const error = event.response?.error ?? event.error ?? event;
@@ -384,7 +410,20 @@ export async function runGateway(
   const token = randomUUID(),
     anthropic = p.protocol === "anthropic";
   let failure = "";
-  let receipt: Receipt | undefined;
+  let receipt: ResponseReceipt | undefined;
+  let inFlight = 0,
+    ambiguous = false;
+  function takeReceipt(input: number, output: number) {
+    const current = receipt;
+    receipt = undefined;
+    if (
+      !ambiguous &&
+      current &&
+      current.input === input &&
+      current.output === output
+    )
+      return current;
+  }
   const server = createServer(async (req, res) => {
     const path = req.url?.split("?")[0];
     const allowed = anthropic
@@ -410,7 +449,11 @@ export async function runGateway(
       }
       sent = true;
     }
+    let completed = false;
     if (generation) {
+      // CLI usage has no request ID. Never guess when generations overlap
+      // or a previous response has not yet been consumed in this run.
+      if (inFlight++ || receipt) ambiguous = true;
       failure = "";
       receipt = undefined;
     }
@@ -489,7 +532,9 @@ export async function runGateway(
               failure = code;
             },
             (value) => {
-              if (!anthropic) receipt = value;
+              if (completed) ambiguous = true;
+              completed = true;
+              if (!anthropic && !ambiguous) receipt = value;
             },
           ),
           res,
@@ -505,6 +550,8 @@ export async function runGateway(
         failure = "NETWORK";
       if (!res.headersSent) res.writeHead(502);
       res.end();
+    } finally {
+      if (generation) --inFlight;
     }
   });
   server.listen(0, "127.0.0.1");
@@ -514,11 +561,9 @@ export async function runGateway(
   return {
     base: "http://127.0.0.1:" + address.port,
     key: token,
+    takeReceipt,
     takeBill(input: number, output: number) {
-      const current = receipt;
-      receipt = undefined;
-      if (current && current.input === input && current.output === output)
-        return current.micros;
+      return takeReceipt(input, output)?.micros;
     },
     get failure() {
       return failure;

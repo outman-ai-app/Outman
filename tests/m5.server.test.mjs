@@ -91,6 +91,15 @@ test("T14 T15 automatic repair, stale snapshot, recheck and approval", async (t)
   assert.equal(returned.status, "check_failed");
   assert.equal(returned.runs.length, a.runs.length);
   assert.match(repairMessage(returned), /补充测试/);
+  for (const review of [
+    "rejected · date",
+    "rejected · date · 未填写意见",
+    "rejected · date · No notes added",
+  ])
+    assert.doesNotMatch(
+      repairMessage({ ...returned, reports: [{ review, checks: [] }] }),
+      /人工退回意见/,
+    );
   assert.doesNotMatch(JSON.stringify(returned), /private-placeholder/);
   const fail = a.reports[0];
   assert.equal(canRepair({ ...a, reports: [fail, fail] }, false), false);

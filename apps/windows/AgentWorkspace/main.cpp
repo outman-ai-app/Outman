@@ -38,11 +38,12 @@
 #include "CredentialStore.h"
 #include "CodexModel.h"
 #include "Tray.h"
+#include "Startup.h"
 namespace X = winrt::Microsoft::UI::Xaml;
 namespace C = X::Controls;
 using namespace std::literals;
 using winrt::Microsoft::UI::Dispatching::DispatcherQueue;
-static bool demo = false, isolatedProfile = false;
+static bool demo = false, isolatedProfile = false, allowSavedTestCredentials = false;
 static fs::path dataDir;
 static HWND hwnd;
 #include "Diagnostics.h"
@@ -56,6 +57,7 @@ static wstring get(JsonObject const &o, hstring key)
     return wstring(o.GetNamedString(key, L""));
 }
 #include "Channel.h"
+#include "Approval.h"
 #include "Transcript.h"
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <sstream>
@@ -225,6 +227,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (ready)
             syncProjectPicker(true);
         button(L"BranchMenu").Content(box_value(hstring(english ? L"Branches" : L"选择分支")));
+        tray.english = english;
         labelInputs();
         for (auto id : {L"Send", L"Start"})
             C::ToolTipService::SetToolTip(
@@ -381,15 +384,21 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         // The offline and error banners take space from the content area.
         auto available = control<C::Grid>(L"MainPanel").ActualHeight();
         auto width = control<C::Grid>(L"MainPanel").ActualWidth();
-        bool chooseChannel = !demo && !selected && channels && channels.Size() > 0;
+        bool chooseChannel = !demo && !historyOnly() && channels && (channels.Size() || offerCodeProxy());
+        bool editable = editableRoute();
+        control<C::ComboBox>(L"ComposerChannel").IsEnabled(editable);
+        control<C::ComboBox>(L"ComposerModel").IsEnabled(editable);
         updateRunSettings();
         bool wrap = chooseChannel && width < 760;
+        auto modelBox = control<C::ComboBox>(L"ComposerModel");
+        modelBox.Width(std::clamp(width - 276., 126., 184.));
         auto route = control<C::Grid>(L"ComposerRoute");
         show(L"ComposerRoute", chooseChannel);
-        bool chooseModel = chooseChannel && pick(L"ComposerChannel") > 0;
+        bool chooseModel = chooseChannel && (pick(L"ComposerChannel") > 0 ||
+                           (selected && !get(selected, L"provider").empty()));
         show(L"ComposerModel", chooseModel);
-        show(L"RefreshModels", chooseModel);
-        button(L"RefreshModels").IsEnabled(ready && !refreshingModels);
+        show(L"RefreshModels", chooseModel && pick(L"ComposerChannel") > 0);
+        button(L"RefreshModels").IsEnabled(editable && !modelListPending());
         show(L"ModelFeedback", chooseModel && !control<C::TextBlock>(L"ModelFeedback").Text().empty());
         C::Grid::SetColumn(route, wrap ? 0 : 1);
         C::Grid::SetColumnSpan(route, wrap ? 4 : 1);
@@ -412,7 +421,24 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         for (auto id : {L"IdeaExplainHint", L"IdeaTestHint", L"IdeaDocHint"})
             show(id, hints);
         control<C::TextBlock>(L"Prompt").FontSize(available >= 485 ? 30 : 24);
-        goal().MaxHeight(available < 360 ? 84 : available < 495 ? 106 : 142);
+        bool shortSplit = selected && !pinned.empty() && available < 455;
+        bool tiny = shortSplit && available < 360;
+        goal().Padding({19, shortSplit ? 3. : 17., 19, shortSplit ? 3. : 12.});
+        goal().MinHeight(shortSplit ? 32 : selected ? 50 : 82);
+        goal().MaxHeight(tiny ? 32 : shortSplit ? 54 : available < 360 ? 84 : available < 495 ? 106 : 142);
+        control<C::Grid>(L"MainPanel").RowSpacing(tiny ? 4 : 9);
+        stack(L"ThreadBody").Padding({5, tiny ? 2. : 8., 14, tiny ? 2. : 14.});
+    }
+    void fitSplit()
+    {
+        auto stream = control<C::Grid>(L"Stream");
+        auto height = stream.ActualHeight();
+        bool paired = selected && !pinned.empty() && pinned != sessionId();
+        bool wide = paired && stream.ActualWidth() >= 526 && height >= 250;
+        show(L"OtherPane", wide);
+        show(L"CompactSwitch", paired && !wide);
+        control<C::ScrollViewer>(L"OtherInfoScroll").MaxHeight(std::clamp(height - 192., 54., 124.));
+        control<C::ColumnDefinition>(L"OtherColumn").Width({wide ? 1.0 : 0.0, X::GridUnitType::Star});
     }
     void layout()
     {
@@ -475,15 +501,23 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         control<C::TextBlock>(L"Location").MaxWidth(std::clamp(content - 465., 104., 212.));
         bool branchVisible = content >= 510 && !isChat() && (selected || project) &&
-                             (selected || demo || !channels || !channels.Size() || content < 710);
+                             (demo || !channels || !channels.Size() || content < 760);
         show(L"BaseInfo", branchVisible);
         control<C::TextBlock>(L"BaseName").MaxWidth(content < 625 ? 78. : 135.);
         show(L"ModeBadge", content > (english ? 660 : 580));
-        show(L"Split", page == L"Workspace" && selected && !isChat() && content >= 570);
-        bool sideBySide = selected && !pinned.empty() && pinned != sessionId() && content >= 570;
-        show(L"OtherPane", sideBySide);
-        control<C::ColumnDefinition>(L"OtherColumn")
-            .Width({sideBySide ? 1.0 : 0.0, X::GridUnitType::Star});
+        show(L"Split", page == L"Workspace" && selected && !isChat());
+        bool paired = selected && !pinned.empty() && pinned != sessionId();
+        fitSplit();
+        show(L"SplitBar", selected && !pinned.empty());
+        auto split = pinned.empty() ? (english ? L"Pin task for comparison" : L"固定任务并排查看")
+                                    : (english ? L"Unpin task" : L"取消固定任务");
+        X::Automation::AutomationProperties::SetName(button(L"Split"), split);
+        C::ToolTipService::SetToolTip(button(L"Split"), box_value(hstring(split)));
+        if (paired)
+            text(L"SplitTarget", (english ? L"Send to · "s : L"发送给 · "s) + get(selected, L"title"));
+        else if (selected && sessionId() == pinned)
+            text(L"SplitTarget", english ? L"Pinned · Open or start another task in this project"
+                                        : L"已固定 · 请选择同一项目的另一项任务，或新建任务并发送");
         if (page != L"Workspace")
             adaptPages(content);
     }
@@ -590,12 +624,18 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         X::Automation::AutomationProperties::SetName(button(L"ToggleHistory"), name);
         C::ToolTipService::SetToolTip(button(L"ToggleHistory"), box_value(hstring(name)));
     }
+    struct RecentRow
+    {
+        wstring id, title, status, color;
+        bool english, ready, cleanupFree;
+        double version;
+    };
+    std::vector<RecentRow> recent;
     void render()
     {
         wstring names;
         rendering = true;
         auto items = list().Items();
-        items.Clear();
         visible.clear();
         wstring filter = control<C::TextBox>(L"Search").Text().c_str();
         int index = -1;
@@ -619,56 +659,106 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 index = (int)visible.size();
                 selected = t;
             }
+            const auto pos = static_cast<uint32_t>(visible.size());
             visible.push_back(t);
-            C::StackPanel row;
             bool chatRow = get(t, L"mode") == L"chat";
-            row.Orientation(C::Orientation::Horizontal);
-            C::StackPanel lines;
-            lines.Spacing(3);
-            if (chatRow)
-                lines.Width(128);
-            X::Automation::AutomationProperties::SetName(row, title + L" · " + taskLabel(t));
-            row.ContextFlyout(taskMenu(t));
-            row.Padding({0, 6, 0, 6});
-            C::TextBlock name;
-            name.Text(title);
-            name.MaxWidth(chatRow ? 128 : 159);
-            C::ToolTipService::SetToolTip(name, box_value(hstring(title)));
-            name.TextTrimming(X::TextTrimming::CharacterEllipsis);
-            lines.Children().Append(name);
-            C::TextBlock status;
-            status.FontSize(12);
-            status.Text(L"●  " + taskLabel(t));
             auto color = t.HasKey(L"cleanedAt") ? L"History"
-                         : state == L"accepted"                             ? L"PassColor"
+                         : state == L"accepted"                         ? L"PassColor"
                          : state == L"check_failed" || state == L"failed" ? L"FailColor"
-                         : needs                                          ? L"Mode"
-                                                                          : L"History";
-            status.Foreground(control<C::TextBlock>(color).Foreground());
-            lines.Children().Append(status);
-            row.Children().Append(lines);
+                         : needs ? L"Mode" : L"History";
+            RecentRow next{get(t, L"id"), title, taskLabel(t), color, english, ready, treeOperation.empty(),
+                           t.GetNamedNumber(L"version")};
+            // Preserve containers, focus and scroll position across navigation and streaming events.
+            if (pos < recent.size() && recent[pos].id != next.id)
+            {
+                auto match = std::find_if(recent.begin() + pos, recent.end(),
+                                          [&](auto const &r) { return r.id == next.id; });
+                auto count = match == recent.end() ? 0 : match - (recent.begin() + pos);
+                while (count-- > 0)
+                {
+                    items.RemoveAt(pos);
+                    recent.erase(recent.begin() + pos);
+                }
+            }
+            bool create = pos == recent.size() || recent[pos].id != next.id;
+            if (create)
+            {
+                C::StackPanel row, lines;
+                row.Orientation(C::Orientation::Horizontal);
+                row.Padding({0, 6, 0, 6});
+                lines.Spacing(3);
+                C::TextBlock name, status;
+                name.MaxWidth(chatRow ? 128 : 159);
+                name.TextTrimming(X::TextTrimming::CharacterEllipsis);
+                status.FontSize(12);
+                lines.Children().Append(name);
+                lines.Children().Append(status);
+                row.Children().Append(lines);
+                if (chatRow)
+                {
+                    lines.Width(128);
+                    C::Button more;
+                    more.Style(button(L"More").Style());
+                    more.Width(30);
+                    more.Height(30);
+                    more.Padding({0, 0, 0, 0});
+                    more.VerticalAlignment(X::VerticalAlignment::Center);
+                    C::FontIcon dots;
+                    dots.Glyph(L"\uE712");
+                    dots.FontSize(15);
+                    more.Content(dots);
+                    row.Children().Append(more);
+                }
+                items.InsertAt(pos, row);
+                recent.insert(recent.begin() + pos, RecentRow{});
+            }
+            auto &prev = recent[pos];
+            auto row = items.GetAt(pos).as<C::StackPanel>();
+            auto lines = row.Children().GetAt(0).as<C::StackPanel>().Children();
+            if (prev.title != title)
+            {
+                auto name = lines.GetAt(0).as<C::TextBlock>();
+                name.Text(title);
+                C::ToolTipService::SetToolTip(name, box_value(hstring(title)));
+            }
+            if (prev.status != next.status || prev.color != color)
+            {
+                auto status = lines.GetAt(1).as<C::TextBlock>();
+                status.Text(L"●  " + next.status);
+                status.Foreground(control<C::TextBlock>(color).Foreground());
+            }
+            using A = X::Automation::AutomationProperties;
+            if (prev.title != title || prev.status != next.status)
+                A::SetName(row, title + L" · " + next.status);
+            bool menuChanged = create || prev.version != next.version || prev.english != english ||
+                               prev.ready != ready || prev.cleanupFree != next.cleanupFree;
+            if (menuChanged)
+                row.ContextFlyout(taskMenu(t));
             if (chatRow)
             {
-                C::Button more;
-                more.Style(button(L"More").Style());
-                more.Width(30);
-                more.Height(30);
-                more.Padding({0, 0, 0, 0});
-                more.VerticalAlignment(X::VerticalAlignment::Center);
-                C::FontIcon dots;
-                dots.Glyph(L"\uE712");
-                dots.FontSize(15);
-                more.Content(dots);
-                more.Flyout(taskMenu(t));
-                X::Automation::AutomationProperties::SetName(more, (english ? L"Chat actions · "s : L"对话操作 · "s) + title);
-                X::Automation::AutomationProperties::SetAutomationId(more, L"ChatActions" + std::to_wstring(visible.size()-1));
-                row.Children().Append(more);
+                auto more = row.Children().GetAt(1).as<C::Button>();
+                if (menuChanged)
+                {
+                    more.Flyout(taskMenu(t));
+                    A::SetName(more, (english ? L"Chat actions · "s : L"对话操作 · "s) + title);
+                }
+                auto key = L"ChatActions" + std::to_wstring(pos);
+                if (A::GetAutomationId(more) != key)
+                    A::SetAutomationId(more, key);
             }
-            items.Append(row);
+            prev = std::move(next);
+        }
+        while (recent.size() > visible.size())
+        {
+            items.RemoveAtEnd();
+            recent.pop_back();
         }
         tray.update(names);
-        list().SelectedIndex(index);
-        highlightResult(searchIndex < (int)visible.size() ? searchIndex : -1);
+        storeWorkspace();
+        if (list().SelectedIndex() != index)
+            list().SelectedIndex(index);
+        if (searchIndex >= 0)
+            highlightResult(searchIndex < (int)visible.size() ? searchIndex : -1);
         rendering = false;
         text(L"InboxKey", pending ? std::to_wstring(pending) : L"");
         text(L"Count", std::to_wstring(visible.size()));
@@ -723,11 +813,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             idea(L"IdeaDoc", english ? L"Draft docs" : L"起草文档", english ? L"Write a setup guide" : L"根据代码写上手指南");
         }
         show(L"Welcome", !has);
+        syncRoute();
         fitComposer();
-        show(L"Location", has || !!project);
+        show(L"Location", !!project || (has && demo));
         show(L"Stream", has);
         updateWait();
-        goal().MinHeight(has ? 50 : 82);
         show(L"Hint", !has || !demo);
         show(L"Choose", chat && !has);
         show(L"Start", !has);
@@ -890,22 +980,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         button(L"Auto").Content(box_value(hstring(autoLabel)));
         X::Automation::AutomationProperties::SetName(button(L"Auto"),autoLabel);
         button(L"Repair").IsEnabled(ready && !cleaned && state == L"check_failed");
-        button(L"Stop").IsEnabled(ready && (state == L"preparing" || state == L"running" || state == L"queued" ||
-                                            state == L"verifying" || state == L"waiting_approval"));
+        button(L"Stop").IsEnabled(ready && canStopTask(t) && !pendingActions.contains(sessionId()));
         button(L"Accept").IsEnabled(ready && !cleaned && state == L"needs_review");
-        if (!pinned.empty() && pinned != sessionId())
-            for (auto item : tasks)
-            {
-                auto other = item.GetObject();
-                if (get(other, L"id") == pinned)
-                {
-                    auto heading = get(other, L"title") + L" · " + taskLabel(other);
-                    text(L"OtherTitle", heading);
-                    X::Automation::AutomationProperties::SetName(button(L"SwitchPane"),
-                        (english ? L"Switch to "s : L"切换到 "s) + heading);
-                    drawPreview(other);
-                }
-            }
+        if (auto other = pinnedTask())
+            drawOther(other);
         if (tab == L"Console")
         {
             paintShell(get(t, L"id"));
@@ -919,6 +997,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     }
     int64_t lastSnapshot = -1;
 #include "Views/Connection.inl"
+#include "Views/OtherPane.inl"
     void refresh(wstring select = L"")
     {
         if (!ready)
@@ -1017,6 +1096,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             selected = item.GetObject();
                             changeProject(get(selected, L"projectId"));
                         }
+                    if (firstSnapshot)
+                        restoreWorkspace();
+                    observeTaskChanges();
                     render();
                     if (view == L"Diff" && tab == view && key == sessionId() && selected)
                     {
@@ -1053,9 +1135,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }).detach();
     }
     JsonArray channels;
-    void restoreModel(hstring const &value)
+    void restoreModel(hstring const &value, hstring id=L"ComposerModel")
     {
-        auto box = control<C::ComboBox>(L"ComposerModel");
+        auto box = control<C::ComboBox>(id);
         auto items = box.Items();
         for (uint32_t i = 0; i < items.Size(); ++i)
             if (unbox_value<hstring>(items.GetAt(i)) == value)
@@ -1066,9 +1148,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         box.SelectedIndex(-1);
         box.Text(value);
     }
-    void loadModels(int index)
+    void loadModels(int index, hstring name=L"ComposerModel")
     {
-        auto model = control<C::ComboBox>(L"ComposerModel");
+        auto model = control<C::ComboBox>(name);
         model.Items().Clear();
         model.Text(L"");
         if (index <= 0 || index > (int)channels.Size())
@@ -1100,13 +1182,108 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         if (!get(channel, L"model").empty())
             model.SelectedIndex(0);
     }
-    void loadChannels(JsonArray items)
+    struct DraftRoute
     {
-        channels = items;
+        wstring provider, model;
+        double version = 0;
+    };
+    std::map<wstring, DraftRoute> draftRoutes;
+    wstring routeOwner;
+    bool updatingRoute = false;
+    int routeIndex = 0;
+    bool editableRoute()
+    {
+        return ready && !submittingDraft() && (!selected || (!busy(get(selected, L"status")) &&
+               !selected.GetNamedBoolean(L"archived") && !historyOnly()));
+    }
+    void syncSetupOption()
+    {
+        auto items = control<C::ComboBox>(L"ComposerChannel").Items();
+        if (items.Size() < channels.Size() + 1)
+            return;
+        bool offered = items.Size() > channels.Size() + 1;
+        if (offerCodeProxy() && !offered)
+            items.Append(box_value(hstring(english ? L"Set up CodeProxy…" : L"配置 CodeProxy…")));
+        else if (offered && !offerCodeProxy())
+            items.RemoveAtEnd();
+    }
+    void rememberRoute()
+    {
+        if (routeOwner.empty())
+            return;
+        auto model = wstring(control<C::ComboBox>(L"ComposerModel").Text());
+        if (routeIndex > 0 && routeIndex <= (int)channels.Size())
+        {
+            auto p = channels.GetAt(routeIndex - 1).GetObject();
+            draftRoutes[routeOwner] = {get(p, L"id"), model, p.GetNamedNumber(L"version")};
+        }
+        else if (!originalRoute.provider.empty())
+            draftRoutes[routeOwner] = {originalRoute.provider, model, originalRoute.version};
+        else
+            draftRoutes.erase(routeOwner);
+    }
+    int findRoute(DraftRoute const &r)
+    {
+        for (uint32_t i = 0; i < channels.Size(); ++i)
+        {
+            auto p = channels.GetAt(i).GetObject();
+            if (get(p, L"id") == r.provider && p.GetNamedNumber(L"version") == r.version)
+                return int(i + 1);
+        }
+        return 0;
+    }
+    bool usableRoute(DraftRoute const &r, wstring const &provider, double version)
+    {
+        return findRoute(r) || (r.provider == provider && r.version == version);
+    }
+    bool supportsProviderProtocol(JsonObject const &channel, wstring const &protocol)
+    {
+        if (channel.HasKey(L"protocols") &&
+            channel.GetNamedValue(L"protocols").ValueType() == JsonValueType::Array)
+            for (auto item : channel.GetNamedArray(L"protocols"))
+                if (item.GetString() == protocol)
+                    return true;
+        return get(channel, L"protocol") == protocol;
+    }
+    DraftRoute originalRoute;
+    void syncRoute(bool force = false)
+    {
+        if (demo || updatingRoute || !ready)
+            return;
+        auto owner = draftKey();
+        if (!force && routeOwner == owner)
+            return;
         auto picker = control<C::ComboBox>(L"ComposerChannel");
+        if (!force)
+            rememberRoute();
+        routeOwner = owner;
+        updatingRoute = true;
+        text(L"ModelFeedback", L"");
         picker.Items().Clear();
-        auto label = hstring(english ? L"Default CLI login" : L"CLI 默认认证");
-        picker.Items().Append(box_value(label));
+        DraftRoute target;
+        if (selected)
+            target = {get(selected, L"provider"), get(selected, L"model"), selected.GetNamedNumber(L"providerVersion", 0)};
+        originalRoute = target;
+        bool pinnedVersion = !target.provider.empty() && !findRoute(target);
+        if (auto it = draftRoutes.find(owner); it != draftRoutes.end() &&
+            usableRoute(it->second, target.provider, target.version))
+            target = it->second;
+        routeIndex = findRoute(target);
+        auto append = [&](wstring label, bool available) {
+            if (available)
+                picker.Items().Append(box_value(hstring(label)));
+            else
+            {
+                C::ComboBoxItem hidden;
+                hidden.IsEnabled(false);
+                hidden.Visibility(X::Visibility::Collapsed);
+                hidden.Content(box_value(hstring(label)));
+                picker.Items().Append(hidden);
+            }
+        };
+        append(pinnedVersion ? (english ? L"Original channel" : L"原渠道（旧版）")
+                             : (english ? L"Default CLI login" : L"CLI 默认认证"),
+               !selected || pinnedVersion || get(selected, L"provider").empty());
         std::map<wstring, int> counts;
         for (auto value : channels)
             ++counts[get(value.GetObject(), L"name")];
@@ -1114,14 +1291,51 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         {
             auto p = value.GetObject();
             auto name = get(p, L"name");
-            auto label = name;
-            if (!get(p, L"model").empty())
-                label += L" · " + get(p, L"model");
             if (counts[name] > 1)
-                name = label;
-            picker.Items().Append(box_value(hstring(name)));
+                name += get(p, L"catalogId") == L"codeproxy" ? (english ? L" · Official" : L" · 官方")
+                        : L" · " + get(p, L"model") + L" · " + get(p, L"id").substr(0, 6);
+            auto supported = !selected || supportsProviderProtocol(
+                p, get(selected, L"agent") == L"codex" ? L"responses" : L"anthropic");
+            append(name, supported);
         }
-        picker.SelectedIndex(0);
+        syncSetupOption();
+        picker.SelectedIndex(routeIndex);
+        C::ToolTipService::SetToolTip(picker, picker.SelectedItem());
+        loadModels(routeIndex);
+        if (routeIndex || pinnedVersion)
+            restoreModel(hstring(target.model));
+        updatingRoute = false;
+        if (!selected)
+            matchAgent(routeIndex);
+    }
+    void matchAgent(int index)
+    {
+        if (demo || selected || index <= 0 || index > (int)channels.Size())
+            return;
+        auto channel = channels.GetAt(index - 1).GetObject();
+        auto protocol = get(channel, L"protocol");
+        if (channel.HasKey(L"protocols") &&
+            channel.GetNamedValue(L"protocols").ValueType() == JsonValueType::Array)
+        {
+            auto supported = channel.GetNamedArray(L"protocols");
+            if (agent().SelectedIndex() >= 0)
+            {
+                auto current = unbox_value<hstring>(agent().SelectedItem());
+                auto wanted = current == L"codex" ? L"responses" : L"anthropic";
+                for (auto item : supported)
+                    if (item.GetString() == wanted)
+                        return;
+            }
+        }
+        auto target = protocol == L"responses" ? L"codex" : L"claude";
+        for (uint32_t i = 0; i < agent().Items().Size(); ++i)
+            if (unbox_value<hstring>(agent().Items().GetAt(i)) == target)
+                agent().SelectedIndex(i);
+    }
+    void loadChannels(JsonArray items)
+    {
+        channels = items;
+        syncRoute(true);
         drawProviders();
         fitComposer();
     }
@@ -1141,6 +1355,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     api->start(dataDir, demo);
                 auto health = api->call(L"health");
                 auto availableChannels = api->call(L"providers").GetNamedArray(L"providers");
+                JsonArray availableCatalog;
+                if (!demo)
+                    try { availableCatalog = api->call(L"catalog").GetNamedArray(L"catalogs"); }
+                    catch (hresult_error const &) {}
                 if (!demo && !resume)
                     std::thread(broker, api, !isolatedProfile).detach();
                 auto agents = api->call(L"agents").GetNamedArray(L"agents");
@@ -1187,6 +1405,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     if (!demo)
                         cliModel = to_hstring(localCodexModel(L"")).c_str();
                     installed = agents;
+                    rememberRoute();
+                    catalogItems = availableCatalog;
                     loadChannels(availableChannels);
                     catalogLoading = false;
                     if (pref == L"Pref4")
@@ -1201,7 +1421,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         channelControls();
                     }
                     for (uint32_t i = 0; i < channels.Size(); ++i)
-                        if (get(channels.GetAt(i).GetObject(), L"id") == channelId)
+                        if (!selected && get(channels.GetAt(i).GetObject(), L"id") == channelId)
                         {
                             control<C::ComboBox>(L"ComposerChannel").SelectedIndex(i + 1);
                             restoreModel(previousModel);
@@ -1232,11 +1452,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                               : L"请安装 Git for Windows 后重启。");
                     if (isChat() && !selected && channels.Size() == 1 && previousChannel < 0)
                         control<C::ComboBox>(L"ComposerChannel").SelectedIndex(1);
+                    matchAgent(routeIndex);
                     auto initialTask = restoreProject == activeProjectId() ? restoreTask : L""s;
-                    if (!restoreProject.empty() && initialTask.empty())
+                    if (firstSnapshot && (!restoreSessions || (!restoreProject.empty() && initialTask.empty())))
                         newTask = true;
-                    restoreTask.clear();
-                    restoreProject.clear();
                     refresh(initialTask);
                 });
                 api->call(L"events?after=" + std::to_wstring(cursor), nullptr, [=, this](JsonObject) {
@@ -1281,6 +1500,24 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             if (inputBusy() || (command != L"Dismiss" &&
                                 control<C::TextBox>(L"Line").FocusState() != X::FocusState::Unfocused))
                 return;
+            if (command == L"FindSetting")
+            {
+                if (page != L"Options" || channelEditing)
+                    return;
+                args.Handled(true);
+                auto box = control<C::AutoSuggestBox>(L"SettingsSearch");
+                box.Focus(X::FocusState::Keyboard);
+                return;
+            }
+            if (command == L"ToggleTopmost")
+            {
+                args.Handled(true);
+                setTopmost(!topmost);
+                savePreferences();
+                if (page == L"Options")
+                    drawGeneral();
+                return;
+            }
             auto search = control<C::TextBox>(L"Search");
             if (smallNav && command == L"Stop")
                 return;
@@ -1379,7 +1616,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             focusEditor();
             return;
         }
-        if (!lastError.empty() && name != L"Language" && name != L"SetLang")
+        if (!lastError.empty() && name != L"Language")
             actionError(L"");
         if ((name == L"Send" || name == L"Start") && goal().Text().size() > 16000)
         {
@@ -1486,25 +1723,10 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
 
         if (name == L"Language")
         {
-            english = !english;
-            savePreferences();
-            localize();
-            auto channelsBox = control<C::ComboBox>(L"ComposerChannel");
-            if (channelsBox.Items().Size())
-            {
-                auto index = channelsBox.SelectedIndex();
-                auto label = hstring(english ? L"Default CLI login" : L"CLI 默认认证");
-                channelsBox.Items().SetAt(0, box_value(label));
-                channelsBox.SelectedIndex(index);
-                drawProviders();
-            }
-            actionError(lastError);
-            showConnection();
-            render();
-            refresh();
+            changeLanguage(false, !english);
             return;
         }
-        if (name == L"SwitchPane" && selected)
+        if ((name == L"SwitchPane" || name == L"CompactSwitch") && selected && page == L"Workspace")
         {
             for (auto item : tasks)
                 if (get(item.GetObject(), L"id") == pinned)
@@ -1603,26 +1825,41 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             refresh();
             return;
         }
-        if (name == L"Allow" || name == L"Deny")
+        const bool side = name == L"OtherAllow" || name == L"OtherDeny" || name == L"OtherStop";
+        auto t = side ? pinnedTask() : selected;
+        const bool taskControl = side || name == L"Stop" || name == L"Allow" || name == L"Deny";
+        const auto generation = connectionGeneration;
+        if (taskControl)
         {
-            auto a = pendingApproval();
-            if (!submittingApproval.empty())
+            if (!ready || !t || pendingActions.contains(get(t, L"id")) || (side && page != L"Workspace"))
                 return;
-            if (!a || !stillPending(a) || (!approvalId.empty() && get(a, L"id") != approvalId))
+            if (side)
+                name.erase(0, 5);
+            if (name == L"Stop")
             {
-                actionError(L"STALE_APPROVAL");
-                return;
+                if (!canStopTask(t))
+                    return;
             }
-            if (name == L"Allow" && approvalId.empty())
+            else
             {
-                confirmApproval(a);
-                return;
+                auto a = pendingApproval(t);
+                if (!a || !stillPending(a, side) || (!approvalId.empty() && get(a, L"id") != approvalId))
+                {
+                    actionError(L"STALE_APPROVAL");
+                    return;
+                }
+                if (approvalId.empty() && (side || name == L"Allow"))
+                {
+                    confirmApproval(a, side, name == L"Deny");
+                    return;
+                }
+                approvalId = get(a, L"id");
             }
-            approvalId = get(a, L"id");
-            submittingApproval = approvalId;
-            renderApproval();
+            // Send the exact task version and run shown to the user. A newer run must not be stopped.
+            pendingActions.insert(get(t, L"id"));
+            for (auto key : {L"Allow", L"Deny", L"Stop"})
+                button(hstring((side ? L"Other"s : L""s) + key)).IsEnabled(false);
         }
-        auto t = selected;
         auto p = project;
         wstring value = goal().Text().c_str(), path, adapter;
         if (agent().SelectedIndex() >= 0)
@@ -1637,27 +1874,68 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         };
         double channelVersion = 0;
         wstring channelId, chosenModel, expectedTarget, rates = read(L"Rates");
+        JsonObject routeChange{nullptr}, destination{nullptr};
+        bool followUp = name == L"Send" && !demo && t;
         auto idx = control<C::ComboBox>(L"ComposerChannel").SelectedIndex();
+        if (followUp && (!editableRoute() || routeOwner != get(t, L"id") || idx < 0 || idx > (int)channels.Size()))
+            return actionError(L"CHANNEL_UNAVAILABLE");
         if (idx > 0 && idx <= (int)channels.Size())
         {
             auto chosen = channels.GetAt(idx - 1).GetObject();
-            if (name == L"Start" && (get(chosen,L"protocol") == L"responses" ? L"codex" : L"claude") != adapter)
+            if ((name == L"Start" || followUp) && (get(chosen,L"protocol") == L"responses" ? L"codex" : L"claude") !=
+                (followUp ? get(t, L"agent") : adapter))
             {
                 actionError(L"CHANNEL_UNAVAILABLE");
                 return;
             }
             channelId = get(chosen, L"id");
             channelVersion = chosen.GetNamedNumber(L"version");
-            if (name == L"Start")
-            {
-                auto model = control<C::ComboBox>(L"ComposerModel");
+            if (name == L"Start" || followUp)
                 expectedTarget = CredentialStore::target(chosen);
-                chosenModel = model.Text();
-                if (!codexModel::valid(to_string(hstring(chosenModel))))
+        }
+        else if (followUp)
+        {
+            channelId = get(t, L"provider");
+            channelVersion = t.GetNamedNumber(L"providerVersion", 0);
+        }
+        if ((name == L"Start" || followUp) && !channelId.empty())
+        {
+            auto model = control<C::ComboBox>(L"ComposerModel");
+            chosenModel = model.Text();
+            if (!codexModel::valid(to_string(hstring(chosenModel))))
+            {
+                actionError(L"INVALID_MODEL");
+                model.Focus(X::FocusState::Keyboard);
+                return;
+            }
+            if (followUp)
+            {
+                bool changed = channelId != get(t, L"provider") || channelVersion != t.GetNamedNumber(L"providerVersion", 0);
+                if (changed || chosenModel != get(t, L"model"))
                 {
-                    actionError(L"INVALID_MODEL");
-                    model.Focus(X::FocusState::Keyboard);
-                    return;
+                    routeChange = JsonObject();
+                    field(routeChange, L"provider", channelId);
+                    field(routeChange, L"model", chosenModel);
+                    routeChange.SetNamedValue(L"providerVersion", JsonValue::CreateNumberValue(channelVersion));
+                    wstring warning;
+                    if (changed)
+                    {
+                        destination = channels.GetAt(idx - 1).GetObject();
+                        warning = get(destination, L"name") + L" · " + chosenModel + L"\n" + get(destination, L"base") + L"\n\n";
+                        warning += isChat()
+                            ? (english ? L"Send this message and chat history to this channel?" : L"将本条消息和对话历史发给这个渠道？")
+                            : (english ? L"Start a new agent thread in the same worktree? The new channel may receive project files. The old thread stays here."
+                                       : L"在原工作目录开启新的 Agent 会话？新渠道可能接收项目文件。旧消息仍保留在这里，Agent 不会自动接续原对话。");
+                        routeChange.SetNamedValue(L"confirmChannel", JsonValue::CreateBooleanValue(true));
+                    }
+                    if (t.HasKey(L"price"))
+                    {
+                        warning += english ? L"\nKeep the task’s current rates for this model? This affects budget estimates."
+                                           : L"\n继续用当前任务的单价估算该模型费用？这会影响预算判断。";
+                        routeChange.SetNamedValue(L"confirmPrice", JsonValue::CreateBooleanValue(true));
+                    }
+                    if (!warning.empty() && MessageBoxW(hwnd, warning.c_str(), L"Outman", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                        return;
                 }
             }
         }
@@ -1746,9 +2024,12 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         else if (!t)
             return;
+        const auto source = draftKey();
         if (name == L"Start" || name == L"Send")
         {
-            submittingMessage = true;
+            draftSendErrors.erase(source);
+            pendingSends.insert(source);
+            fitComposer();
             updateDraft();
         }
         auto api = service;
@@ -1994,29 +2275,38 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             b.SetNamedValue(L"confirmFullAccess", JsonValue::CreateBooleanValue(true));
                     }
                     if (name == L"Send")
+                    {
                         field(b, L"message", value);
+                        if (routeChange)
+                            b.SetNamedValue(L"route", routeChange);
+                    }
                 }
                 else
                     return;
-                if (url.ends_with(L"/runs") && !get(t, L"provider").empty())
-                    submitRun(*api, t, b, expectedTarget);
+                if (url.ends_with(L"/runs") && (routeChange || !get(t, L"provider").empty()))
+                    submitRun(*api, t, b, expectedTarget, destination);
                 else
                     api->call(url, b);
                 q.TryEnqueue([=, this] {
                     if (api != service || !ready)
                         return;
-                    if (!approvalId.empty())
+                    if (taskControl)
                     {
-                        if (submittingApproval == approvalId)
-                            submittingApproval.clear();
+                        if (generation != connectionGeneration)
+                            return;
+                        pendingActions.erase(id);
                         refresh();
                         return;
                     }
                     if (name == L"Start" || name == L"Send")
                     {
-                        submittingMessage = false;
+                        if (generation != connectionGeneration)
+                            return;
+                        pendingSends.erase(source);
+                        fitComposer();
                         updateDraft();
-                        if (name == L"Start" && !channelId.empty() && pick(L"ComposerChannel") == idx &&
+                        if (draftKey() == source && name == L"Start" && !channelId.empty() &&
+                            idx > 0 && idx <= (int)channels.Size() && pick(L"ComposerChannel") == idx &&
                             get(channels.GetAt(idx - 1).GetObject(), L"id") == channelId)
                         {
                             auto models = control<C::ComboBox>(L"ComposerModel").Items();
@@ -2027,7 +2317,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             if (!found)
                                 models.Append(box_value(hstring(chosenModel)));
                         }
-                        auto source = name == L"Start" ? L"new/" + get(t, L"projectId") : id;
+                        if (routeChange)
+                            draftRoutes[id] = {channelId, chosenModel, channelVersion};
                         if (configureRun)
                         {
                             auto next = options;
@@ -2074,27 +2365,34 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     pane = true;
                     newTask = false;
                     tab = L"Checks";
-                    for (auto item : tasks)
-                        if (get(item.GetObject(), L"id") == id)
-                            selected = item.GetObject();
-                    selected = t;
+                    if (name != L"Send")
+                        selected = t;
                     refresh(id);
                 });
             }
             catch (hresult_error const &e)
             {
-                q.TryEnqueue([this, api, approvalId, name, m = e.message()] {
+                q.TryEnqueue([this, api, taskControl, generation, source, t, name, m = e.message()] {
                     if (api != service || !ready)
                         return;
                     if (name == L"Start" || name == L"Send")
                     {
-                        submittingMessage = false;
+                        if (generation != connectionGeneration)
+                            return;
+                        pendingSends.erase(source);
+                        draftSendErrors[source] = wstring(m);
+                        fitComposer();
                         updateDraft();
+                        if (!submittingDraft())
+                            text(L"Status", english ? L"Ready" : L"就绪");
+                        return;
                     }
-                    if (!approvalId.empty() && submittingApproval == approvalId)
+                    if (taskControl)
                     {
-                        submittingApproval.clear();
-                        renderApproval();
+                        if (generation != connectionGeneration)
+                            return;
+                        pendingActions.erase(get(t, L"id"));
+                        render();
                         refresh();
                     }
                     actionError(wstring(m));
@@ -2144,6 +2442,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             }
             using Key = winrt::Windows::System::VirtualKey;
             using Mods = winrt::Windows::System::VirtualKeyModifiers;
+            connectGeneral();
+            shortcut(Key::P, L"ToggleTopmost", Mods::Control | Mods::Shift);
+            shortcut(Key::F, L"FindSetting");
             shortcut(Key::F6, L"Stop", Mods::Control | Mods::Shift);
             shortcut(Key::B, L"Sidebar");
             shortcut(Key::Left, L"GoBack", Mods::Menu);
@@ -2155,9 +2456,31 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             shortcut(static_cast<Key>(188), L"Options");
             localize();
             root.ActualThemeChanged([this](auto &&, auto &&) {
-                updateChrome();
-                render();
+                // WinUI applies theme resources and relayouts the tree here. Do not
+                // synchronously redraw the page from this callback. A second layout
+                // pass during CoreMessaging's theme transaction can terminate the app.
+                if (!ready || themeUpdateQueued)
+                    return;
+                themeUpdateQueued = true;
+                queue.TryEnqueue([this] {
+                    themeUpdateQueued = false;
+                    if (!ready)
+                        return;
+                    // Give WinUI one more dispatcher turn to finish applying the
+                    // resource dictionary, then refresh only direct brush owners.
+                    queue.TryEnqueue([this] {
+                        if (!ready)
+                            return;
+                        updateChrome();
+                        for (auto n : {L"New", L"Overview", L"Inbox", L"Artifacts", L"Schedule", L"Market", L"Usage", L"Options"})
+                            this->mark(n, (page == L"Overview" && filterMode == L"Inbox" ? wstring(n) == L"Inbox" : page == n) ||
+                                        (page == L"Workspace" && wstring(n) == L"New" && !selected));
+                        if (page == L"Options")
+                            this->group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref4", L"Pref3", L"Pref5"});
+                    });
+                });
             });
+            control<C::Grid>(L"Stream").SizeChanged([this](auto &&, auto &&) { fitSplit(); });
             root.SizeChanged([this](auto &&, auto &&) { layout(); });
             control<C::Grid>(L"MainPanel").SizeChanged([this](auto &&, auto &&) { fitComposer(); });
             stack(L"CatalogCards").SizeChanged([this](auto &&, auto &&) {
@@ -2175,11 +2498,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"CancelChannel", L"ReloadProviders", L"EmptyAction",   L"FilesAll",     L"FilesLocal",   L"FilesChanges",
                   L"EmptyPlan",     L"WeekReset",     L"WeekDay0",     L"WeekDay1",     L"WeekDay2",
                   L"WeekDay3",      L"WeekDay4",      L"WeekDay5",     L"WeekDay6",     L"ResetMarket",
-                  L"Pref0",         L"Pref1",         L"Pref2", L"Pref4", L"Pref3",        L"Earlier",
+                  L"Pref0",         L"Pref1",         L"Pref2", L"Pref4", L"Pref3", L"Pref5", L"Earlier",
                   L"ToggleHistory", L"Latest",        L"New",          L"Overview",     L"Inbox",
                   L"Artifacts",     L"Schedule",      L"Market",       L"Usage",        L"Open",
                   L"Options",       L"Refresh",       L"Sidebar",      L"GoBack",       L"GoForward",
-                  L"Split", L"SwitchPane", L"Console", L"More", L"Inspector", L"Language",
+                  L"Split", L"SwitchPane", L"CompactSwitch", L"OtherAllow", L"OtherDeny", L"OtherStop", L"Console", L"More", L"Inspector", L"Language",
                   L"Theme",         L"Allow",         L"Deny",         L"Stop",         L"Start",
                   L"Send",          L"Choose",        L"IdeaExplain",  L"IdeaTest",     L"IdeaDoc",
                   L"CreateTask",    L"AllTasks",      L"Pending",      L"ActiveFilter", L"Finished",
@@ -2191,7 +2514,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"Favorite",      L"CloseTemplate", L"ExportUsage",  L"Day",          L"Week",
                   L"Month",         L"Quarter",       L"Year",         L"AnyTime",      L"ByAgent",
                   L"ByModel",       L"ByProject", L"ByType", L"UsageDates", L"QuotaLink", L"UsageMore",     L"Done",         L"SetLight",     L"SetDark",
-                  L"SetSystem",     L"SetLang",       L"SetZh",        L"CLI",          L"CodexLogin",
+                  L"SetSystem",     L"CLI",          L"CodexLogin",
                   L"CodexApiKeyLogin", L"CodexAuthRefresh", L"AddChannel",
                   L"Rename",        L"Budget",        L"Checks",       L"Diff",         L"ShellTab",
                   L"HidePane",      L"Enter",         L"Break",        L"EndShell",     L"Auto",
@@ -2209,6 +2532,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                     catch (hresult_error const &e)
                     {
+                        auto stage = "Button " + to_string(hstring(name));
+                        diagnostic(stage.c_str(), e.code());
                         actionError(wstring(e.message()));
                     }
                 });
@@ -2229,21 +2554,32 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             connectPane();
             control<C::ComboBox>(L"ComposerChannel").SelectionChanged([this](auto &&, auto &&) {
                 auto picker = control<C::ComboBox>(L"ComposerChannel");
+                if (updatingRoute)
+                    return;
                 auto index = picker.SelectedIndex();
+                if (index > (int)channels.Size())
+                {
+                    updatingRoute = true;
+                    picker.SelectedIndex(routeIndex);
+                    updatingRoute = false;
+                    navigate(L"Options", true, L"Pref4");
+                    addPreset(L"CodeProxy", codeproxyEndpoint, L"codeproxy");
+                    return;
+                }
+                routeIndex = index;
                 if (index >= 0)
                     C::ToolTipService::SetToolTip(picker, picker.SelectedItem());
                 show(L"ChannelFeedback", false);
                 text(L"ModelFeedback", L"");
+                updatingRoute = true;
                 loadModels(index);
+                if (selected && !get(selected, L"provider").empty() && (index == 0 ||
+                    (index > 0 && get(channels.GetAt(index - 1).GetObject(), L"id") == get(selected, L"provider") &&
+                     channels.GetAt(index - 1).GetObject().GetNamedNumber(L"version") == selected.GetNamedNumber(L"providerVersion"))))
+                    restoreModel(hstring(get(selected, L"model")));
+                updatingRoute = false;
                 fitComposer();
-                if (!demo && index>0 && index<=(int)channels.Size())
-                {
-                    auto protocol = get(channels.GetAt(index-1).GetObject(), L"protocol");
-                    auto target = protocol==L"responses" ? L"codex" : L"claude";
-                    for(uint32_t i=0; i<agent().Items().Size(); ++i)
-                        if(unbox_value<hstring>(agent().Items().GetAt(i))==target)
-                            agent().SelectedIndex(i);
-                }
+                matchAgent(index);
                 channelControls();
                 updateDraft();
             });
@@ -2259,6 +2595,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     }
                 });
             setupLogView();
+            connectNotifications();
             list().SelectionChanged([this](auto &&, auto &&) {
                 auto i = list().SelectedIndex();
                 if (!rendering && i >= 0 && i < (int)visible.size())
@@ -2267,7 +2604,23 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     selectTask(t);
                 }
             });
-            tray.saveWindow = [this] { savePreferences(); };
+            tray.saveWindow = [this] {
+                savePreferences();
+            };
+            tray.playSound = [this] { return notifySound; };
+            tray.terminalWork = [this] {
+                wstring work;
+                for (auto const &[id, shell] : terminals)
+                    if (shell && shell->hasCommand())
+                    {
+                        auto label = id.substr(0, 8);
+                        for (auto t : tasks)
+                            if (get(t.GetObject(), L"id") == id)
+                                label = get(t.GetObject(), L"title");
+                        work += (english ? L"Terminal · " : L"终端 · ") + label + L"\n";
+                    }
+                return work;
+            };
             tray.attach(hwnd, [this] { shutdown(); });
             MONITORINFO monitor{sizeof(MONITORINFO)};
             GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
@@ -2279,6 +2632,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                          work.top + (work.bottom - work.top - height) / 2, width, height, SWP_NOZORDER);
             updateChrome();
             window.Activate();
+            if (topmost) setTopmost(true);
             goal().Focus(X::FocusState::Programmatic);
             if (restoreMaximized)
                 ShowWindow(hwnd, SW_MAXIMIZE);
@@ -2301,7 +2655,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int)
     if (auto test = wcsstr(command, L"--ui-test"))
     {
         isolatedProfile = true;
+        allowSavedTestCredentials = wcsstr(command, L"--allow-saved-test-credentials") != nullptr;
         wstring id(test + 9);
+        if (auto end = id.find_first_of(L" \t"); end != wstring::npos)
+            id.resize(end);
         if (id.size() != 33 || id[0] != L'=' || id.find_first_not_of(L"0123456789abcdef", 1) != wstring::npos)
             id = L"=" + randomHex();
         dataDir = fs::temp_directory_path() / (L"AW-UI-" + id.substr(1));

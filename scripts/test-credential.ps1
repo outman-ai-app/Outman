@@ -105,6 +105,17 @@ function Test-CredentialFlow {
   Press-Control DiffMode
   Wait-Evidence $marker
   Press-Control Checks
+  if($server){
+   Press-Control Accept
+   $null=Wait-Control ReviewNotes
+   Press-Control PrimaryButton
+   Wait-Evidence '人工已通过'
+   if(Find-Control '未填写意见' -ByName){throw 'Empty feedback rendered'}
+   $selection=(Wait-Control ComposerChannel).GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()
+   if($selection.Count -ne 1 -or $selection[0].Current.Name -ne 'Smoke' -or
+      (Get-Field ComposerModel).Current.Value -ne 'gpt-6.3-astra'){throw 'Cannot choose provider/model after acceptance'}
+   Write-Output 'Accepted project retained editable provider and model, with no empty feedback'
+  }
   (Get-Field Goal).SetValue('Read outman-smoke.txt from disk using Get-Content exactly once. No changes, no other actions, no subagents. Reply only with the file contents.')
   Press-Control Send
   $two=Wait-SmokeTurn 2

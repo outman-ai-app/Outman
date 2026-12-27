@@ -169,12 +169,16 @@ void switchProject(wstring const &id, bool carryDraft = false)
 {
     recordPage();
     auto source = draftKey();
+    rememberRoute();
     setSession(nullptr, id);
     if (carryDraft && source == L"new/chat" && drafts[draftKey()].empty())
     {
         drafts[draftKey()] = std::move(drafts[source]);
+        if (draftRoutes.contains(source) && !draftRoutes.contains(draftKey()))
+            draftRoutes[draftKey()] = draftRoutes[source];
         goal().Text(drafts[draftKey()]);
     }
+    syncRoute();
     if (isChat() && pick(L"ComposerChannel") <= 0 && channels.Size() == 1)
         control<C::ComboBox>(L"ComposerChannel").SelectedIndex(1);
     control<C::TextBox>(L"Search").Text(L"");

@@ -25,10 +25,9 @@ public static class TestWindowKeys {
 }
 "@
 function Press-Key([int]$k){
- if($k -notin 9,13,27,36,37,38,39,40 -or ![TestWindowKeys]::Press($proc.MainWindowHandle,$k)){throw "No focused test control for key $k"}
+ if($k -notin 9,13,27,32,36,37,38,39,40 -or ![TestWindowKeys]::Press($proc.MainWindowHandle,$k)){throw "No focused test control for key $k"}
  Start-Sleep -Milliseconds 200
 }
-
 function Get-ScrollView([string]$key){
  (Wait-Control $key).GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
 }

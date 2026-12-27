@@ -7,6 +7,26 @@ int providerColumns()
     auto width = stack(L"CatalogCards").ActualWidth();
     return width >= 750 ? 3 : width >= 524 ? 2 : 1;
 }
+wstring presetId;
+bool linkedProfile(JsonObject const &p, JsonObject const &card)
+{
+    return get(p, L"catalogId") == get(card, L"id") && get(p, L"base") == get(card, L"baseURL");
+}
+bool offerCodeProxy()
+{
+    for (auto entry : catalogItems)
+    {
+        auto card = entry.GetObject();
+        if (get(card, L"id") != L"codeproxy" || get(card, L"baseURL") != codeproxyEndpoint ||
+            get(card, L"category") != L"official")
+            continue;
+        for (auto saved : channels)
+            if (linkedProfile(saved.GetObject(), card))
+                return false;
+        return true;
+    }
+    return false;
+}
 void editSavedChannel(wstring const &id)
 {
     if (!ready || channelEditing || channelSaving)
@@ -15,7 +35,7 @@ void editSavedChannel(wstring const &id)
         if (get(channels.GetAt(i).GetObject(), L"id") == id)
             return channelForm(true, true, int(i + 1));
 }
-void addPreset(wstring const &name, wstring const &address)
+void addPreset(wstring const &name, wstring const &address, wstring const &id)
 {
     if (!ready || channelEditing || channelSaving)
         return;
@@ -23,8 +43,12 @@ void addPreset(wstring const &name, wstring const &address)
     control<C::TextBox>(L"ChannelName").Text(name);
     control<C::TextBox>(L"Endpoint").Text(address);
     presetName = name;
+    presetId = id;
     if (address == codeproxyEndpoint)
-        control<C::ComboBox>(L"ChannelProtocol").SelectedIndex(1);
+    {
+        control<C::CheckBox>(L"SupportsClaude").IsChecked(false);
+        control<C::CheckBox>(L"SupportsCodex").IsChecked(true);
+    }
     channelControls();
     control<C::PasswordBox>(L"Secret").Focus(X::FocusState::Keyboard);
     revealChannel();
@@ -37,21 +61,17 @@ C::Button providerCard(JsonObject item)
     std::vector<JsonObject> matches;
     if (!saved)
     {
-        // Only exact endpoint matches may open a saved profile. Never match by brand or host.
-        auto endpoint = address;
-        while (endpoint.ends_with(L"/"))
-            endpoint.pop_back();
         for (auto value : channels)
-            if (get(value.GetObject(), L"base") == endpoint)
+            if (linkedProfile(value.GetObject(), item))
                 matches.push_back(value.GetObject());
     }
     auto target = saved ? id : matches.size() == 1 ? get(matches.front(), L"id") : L""s;
     auto card = tile((saved ? L"EditSaved_" : L"Provider_") + id, name, L"",
-                     [this, target, name, address, multiple = matches.size() > 1] {
+                     [this, target, name, address, id, multiple = matches.size() > 1] {
         if (!target.empty())
             editSavedChannel(target);
         else if (!multiple)
-            addPreset(name, address);
+            addPreset(name, address, id);
     });
     if (matches.size() > 1)
     {
@@ -59,7 +79,10 @@ C::Button providerCard(JsonObject item)
         for (auto const &profile : matches)
         {
             C::MenuFlyoutItem option;
-            auto agentName = get(profile, L"protocol") == L"responses" ? L"Codex" : L"Claude Code";
+            auto supported = providerProtocols(profile);
+            auto agentName = supported.size() > 1
+                                 ? L"Codex + Claude Code"s
+                                 : get(profile, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
             option.Text(get(profile, L"name") + L" · " + agentName + L" · " + get(profile, L"model"));
             option.Click([this, key = get(profile, L"id")](auto &&, auto &&) { editSavedChannel(key); });
             menu.Items().Append(option);
@@ -81,7 +104,7 @@ C::Button providerCard(JsonObject item)
     logo.Width(40);
     logo.Height(40);
     logo.CornerRadius({10, 10, 10, 10});
-    bool codeproxy = (saved || id == L"codeproxy") && address == codeproxyEndpoint;
+    bool codeproxy = (!saved && id == L"codeproxy") && address == codeproxyEndpoint;
     if (codeproxy)
     {
         C::Image image;
@@ -145,7 +168,11 @@ C::Button providerCard(JsonObject item)
                                 : (english ? L"Model API at "s : L"模型接入服务  ·  "s) +
                                       address.substr(8, address.find(L'/', 8) - 8);
     if (!matches.empty())
+    {
         description += english ? L"  ·  Edit" : L"  ·  编辑";
+        if (matches.size() == 1 && get(matches.front(), L"name") != name)
+            description += L" " + get(matches.front(), L"name");
+    }
     auto summary = note(description, 13, true);
     summary.MaxLines(2);
     summary.TextTrimming(X::TextTrimming::CharacterEllipsis);
@@ -154,6 +181,8 @@ C::Button providerCard(JsonObject item)
     row.Children().Append(copy);
     card.Content(row);
     auto hint = name + L" · " + address;
+    if (matches.size() == 1)
+        hint = (english ? L"Edit "s : L"编辑 "s) + get(matches.front(), L"name");
     X::Automation::AutomationProperties::SetName(card, saved ? (english ? L"Edit "s : L"编辑 "s) + name : hint);
     X::Automation::AutomationProperties::SetHelpText(card, description + L" · " + badge);
     C::ToolTipService::SetToolTip(card, box_value(hstring(hint + L"\n" + description + L" · " + badge)));
@@ -195,8 +224,17 @@ void drawProviders()
     for (auto value : channels)
     {
         auto p = value.GetObject();
+        bool represented = false;
+        for (auto entry : catalogItems)
+            if (linkedProfile(p, entry.GetObject()) && get(entry.GetObject(), L"category") == L"official")
+                represented = true;
+        if (represented)
+            continue;
         auto count = p.HasKey(L"models") ? p.GetNamedArray(L"models").Size() : 0;
-        auto info = get(p, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
+        auto supported = providerProtocols(p);
+        auto info = supported.size() > 1
+                        ? L"Codex + Claude Code"s
+                        : get(p, L"protocol") == L"responses" ? L"Codex"s : L"Claude Code"s;
         if (!get(p, L"model").empty())
             info += L" · " + get(p, L"model");
         if (count)
@@ -206,7 +244,7 @@ void drawProviders()
         field(item, L"name", get(p, L"name"));
         field(item, L"baseURL", get(p, L"base"));
         field(item, L"category", L"saved");
-        field(item, L"icon", get(p, L"protocol") == L"responses" ? L"CX" : L"CC");
+        field(item, L"icon", supported.size() > 1 ? L"AI" : get(p, L"protocol") == L"responses" ? L"CX" : L"CC");
         field(item, L"description", info);
         field(item, L"badge", english ? L"Edit" : L"编辑");
         entries.Append(item);
@@ -299,6 +337,7 @@ void reloadProviders()
             catalogLoading = false;
             catalogFailed = !items;
             catalogItems = items ? items : JsonArray();
+            syncSetupOption();
             drawProviders();
         });
     }).detach();

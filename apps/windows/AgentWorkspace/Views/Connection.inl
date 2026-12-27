@@ -1,12 +1,8 @@
 // Service lifetime is independent of the event stream. Only replace a dead process.
 bool recovering = false, mismatch = false, streamOnly = false;
 wstring lastError;
-void actionError(wstring code)
+wstring actionErrorMessage(wstring const &code)
 {
-    lastError = code;
-    show(L"ActionError", ready && !code.empty());
-    if (!ready || code.empty())
-        return;
     static const std::map<wstring, std::pair<wstring, wstring>> messages{
         {L"WORKTREE_OPEN_FAILED", {L"无法打开工作目录，请核对目录路径和 Git 登记。",L"Check the worktree path and Git registration."}},
         {L"WORKTREE_CLEANED", {L"工作目录已清理，当前任务只读。",L"Worktree removed. This task is read-only."}},
@@ -54,13 +50,26 @@ void actionError(wstring code)
          {L"请按输入、缓存读取、缓存写入、输出的顺序填写四个单价。",
           L"Enter four rates for input, cache reads, cache writes and output."}},
         {L"保存失败", {L"无法保存文件，请检查保存位置。", L"Could not save the file. Check the destination."}},
+        {L"NOTIFICATION_PREFERENCES_SAVE_FAILED",
+         {L"无法保存通知设置。已恢复上次的状态，请重试。", L"Could not save notification settings. The previous value was restored."}},
         {L"NO_PROJECT",
          {L"请选择项目、Agent 并填写目标。", L"Choose a project and agent, then enter a task."}}};
     auto i = messages.find(code);
-    text(L"ErrorText", i == messages.end() ? (english ? L"Could not complete the action. Refresh and try again."
-                                                      : L"操作未完成，请刷新后再试。")
-                                           : (english ? i->second.second : i->second.first));
-    text(L"Status", english ? L"Ready" : L"就绪");
+    if (i != messages.end())
+        return english ? i->second.second : i->second.first;
+    return english ? L"Could not complete the action. Refresh and try again."
+                   : L"操作未完成，请刷新后再试。";
+}
+void actionError(wstring code)
+{
+    lastError = code;
+    bool visible = !code.empty() && (ready || code == L"NOTIFICATION_PREFERENCES_SAVE_FAILED");
+    show(L"ActionError", visible);
+    if (!visible)
+        return;
+    text(L"ErrorText", actionErrorMessage(code));
+    if (ready)
+        text(L"Status", english ? L"Ready" : L"就绪");
 }
 
 bool serviceAlive() const
@@ -82,7 +91,7 @@ void showConnection()
     control<C::ComboBox>(L"ProjectPicker").IsEnabled(ready);
     updateDraft();
     if (!ready)
-        for (auto name : {L"Auto", L"Repair", L"Accept", L"Waive", L"Stop", L"Export", L"AddChannel", L"Earlier"})
+        for (auto name : {L"Auto", L"Repair", L"Accept", L"Waive", L"Stop", L"OtherAllow", L"OtherDeny", L"OtherStop", L"Export", L"AddChannel", L"Earlier"})
             button(name).IsEnabled(false);
     control<C::Border>(L"Dot").Background(tone(ready ? L"PassColor" : connecting ? L"History" : L"FailColor"));
     if (ready)
@@ -105,7 +114,7 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
         return;
     connecting = ready = false;
     ++connectionGeneration;
-    refreshingModels = false;
+    refreshingModels.clear();
     text(L"ModelFeedback", L"");
     if (!demo && channelEditing)
     {
@@ -115,8 +124,8 @@ void offline(std::shared_ptr<ServiceHost> const &api, bool incompatible)
         control<C::PasswordBox>(L"Secret").Password(L"");
         channelIssue(L"interrupted");
     }
-    submittingApproval.clear();
-    submittingMessage = false;
+    pendingActions.clear();
+    pendingSends.clear();
     recovering = true;
     mismatch = incompatible;
     streamOnly = !incompatible && api->port && serviceAlive();
@@ -147,6 +156,7 @@ void reconnect()
 // A full snapshot includes every event before its cursor. Coalesce bursts instead of
 // creating one worker and redrawing the entire transcript for each output fragment.
 winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer updates{nullptr};
+winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer scheduleTimer{nullptr};
 bool refreshing = false;
 void scheduleRefresh()
 {
@@ -165,4 +175,9 @@ void connectUpdates()
         else if (ready)
             refresh();
     });
+    scheduleTimer = queue.CreateTimer();
+    scheduleTimer.Interval(std::chrono::seconds(15));
+    scheduleTimer.IsRepeating(true);
+    scheduleTimer.Tick([this](auto &&, auto &&) { checkSchedules(); });
+    scheduleTimer.Start();
 }

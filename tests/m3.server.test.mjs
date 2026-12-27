@@ -129,6 +129,7 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
     name: "本地开发",
     model: "sample",
     protocol: "anthropic",
+    protocols: ["anthropic", "responses"],
     base: "http://127.0.0.1:8111/",
     version: 0,
   };
@@ -136,10 +137,12 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
     api(path, { ...draft, ...fields }, status, "PUT");
   assert.equal((await put({ base: "https://" }, 400)).code, "INVALID_ENDPOINT");
   await put({ key: "reject-this-field" }, 400);
+  await put({ catalogId: "codeproxy" }, 400);
   assert.deepEqual((await api("providers")).providers, []);
   const first = (await put({})).provider;
   assert.equal(first.base, "http://127.0.0.1:8111");
   assert.equal(first.version, 1);
+  assert.deepEqual(first.protocols, ["anthropic", "responses"]);
   const edited = (await put({ model: "new-model", version: 1 })).provider;
   assert.equal(edited.version, 2);
   assert.equal((await put({ version: 1 }, 409)).code, "STALE_VERSION");
@@ -177,6 +180,14 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
   });
   assert.equal(task.providerVersion, edited.version);
   assert.equal(task.model, "new-model");
+  const codexTask = (await next.api("projects/" + project.id + "/tasks", {
+    version: project.version,
+    goal: "pin the same channel for Codex",
+    agent: "codex",
+    provider: edited.id,
+  })).task;
+  assert.equal(codexTask.provider, edited.id);
+  assert.equal(codexTask.providerVersion, edited.version);
   const make = (body, status = 200) =>
     next.api(
       "projects/" + project.id + "/tasks",
@@ -221,6 +232,7 @@ test("T08 provider validation, edit version, stale write and restart", async (t)
   );
   const cached = (await next.api("providers")).providers[0];
   assert.deepEqual(cached.models, ["a", "b"]);
+  assert.deepEqual(cached.protocols, ["anthropic", "responses"]);
   const updated = (
     await next.api(
       path,

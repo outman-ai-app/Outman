@@ -1,3 +1,4 @@
+import type { SchedulePolicy } from "./schedule.ts";
 import type { Price, Limits } from "./cost.ts";
 import { randomUUID } from "node:crypto";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -69,6 +70,8 @@ export type Preparation = {
   }[];
 };
 export type Run = {
+  schedule?: SchedulePolicy;
+  route?: { provider?: string; providerVersion?: number; model?: string };
   setup?: Spec[];
   options?: RunOptions;
   price?: Price;

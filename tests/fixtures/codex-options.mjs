@@ -13,6 +13,11 @@ for await (const line of createInterface({ input: process.stdin })) {
     assert.equal(params.capabilities.experimentalApi, true);
     reply({ id, result: { userAgent: "fixture" } });
   } else if (method?.startsWith("thread/")) {
+    if (fault === "schedule") {
+      assert.equal(params.config.features.multi_agent,false);
+      assert.equal(params.config.web_search,"live");
+      assert.match(params.developerInstructions,/C:\/Reference/);
+    }
     assert.equal(method, plan ? "thread/start" : "thread/resume");
     if (!plan) assert.equal(params.threadId, threadId);
     assert.equal(
@@ -47,6 +52,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       },
     });
   } else if (method === "turn/start") {
+    if(fault === "schedule") {
+      assert.equal(params.sandboxPolicy.networkAccess,true);
+      assert.equal(params.sandboxPolicy.type,"workspaceWrite");
+      assert.deepEqual(params.sandboxPolicy.writableRoots,[]);
+    }
     if (plan)
       assert.match(
         params.collaborationMode.settings.developer_instructions,

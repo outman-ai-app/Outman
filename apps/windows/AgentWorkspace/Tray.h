@@ -9,7 +9,12 @@ struct Tray
 {
     NOTIFYICONDATAW icon{sizeof(icon)};
     bool installed = false, leaving = false;
+    enum class Close { Auto, Hide, Exit };
+    Close close = Close::Auto;
+    bool ask = true, stopping = false, english = false;
+    std::function<bool()> playSound;
     wstring active;
+    std::function<wstring()> terminalWork;
     std::function<void()> stop, saveWindow;
     void remove()
     {
@@ -36,6 +41,58 @@ struct Tray
         if (!installed)
             installed = Shell_NotifyIconW(NIM_ADD, &icon);
     }
+    void requestExit(bool fromTray)
+    {
+        if (stopping || leaving)
+            return;
+        auto work = active + (terminalWork ? terminalWork() : L"");
+        if (!fromTray && (close == Close::Hide || (close == Close::Auto && !work.empty())))
+        {
+            if (!installed)
+                installed = Shell_NotifyIconW(NIM_ADD, &icon);
+            if (installed)
+                ShowWindow(icon.hWnd, SW_HIDE);
+            else
+                MessageBoxW(icon.hWnd, english ? L"Cannot hide Outman. Check the notification area."
+                                                : L"无法隐藏 Outman，请检查系统通知区域。", L"Outman", MB_ICONWARNING);
+            return;
+        }
+        if (!work.empty())
+        {
+            auto question = (english ? L"Stop the following work and exit?\n\n" : L"停止以下任务并退出？\n\n") + work;
+            if (ask && MessageBoxW(icon.hWnd, question.c_str(), L"Outman",
+                                   MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
+                return;
+            stopping = true;
+            stop();
+            return;
+        }
+        leaving = true;
+        PostMessageW(icon.hWnd, WM_CLOSE, 0, 0);
+    }
+    void notify(wstring title, wstring body)
+    {
+        if (!installed)
+            installed = Shell_NotifyIconW(NIM_ADD, &icon);
+        if (!installed)
+            return;
+        title.resize(std::min<size_t>(title.size(), 63));
+        body.resize(std::min<size_t>(body.size(), 255));
+        icon.uFlags = NIF_INFO;
+        // Use Outman's own icon in the balloon instead of Windows' generic blue info glyph.
+        icon.hBalloonIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_OUTMAN), IMAGE_ICON,
+                                       GetSystemMetricsForDpi(SM_CXICON, GetDpiForWindow(icon.hWnd)),
+                                       GetSystemMetricsForDpi(SM_CYICON, GetDpiForWindow(icon.hWnd)), LR_SHARED));
+        icon.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
+        icon.uTimeout = 8000;
+        wcscpy_s(icon.szInfoTitle, title.c_str());
+        wcscpy_s(icon.szInfo, body.c_str());
+        Shell_NotifyIconW(NIM_MODIFY, &icon);
+        icon.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+        SetTimer(icon.hWnd, 0x4157, 9000, nullptr);
+        if (playSound && playSound())
+            MessageBeep(MB_ICONASTERISK);
+    }
     static LRESULT CALLBACK callback(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR ref)
     {
         auto &tray = *reinterpret_cast<Tray *>(ref);
@@ -48,12 +105,28 @@ struct Tray
             minimum.y = std::max<LONG>(minimum.y, workspaceLayout::pixels(workspaceLayout::minHeight, dpi));
             return result;
         }
+        if (message == WM_TIMER && w == 0x4157)
+        {
+            KillTimer(window, 0x4157);
+            if (tray.active.empty() && IsWindowVisible(window))
+                tray.remove();
+            return 0;
+        }
         if (message == WM_CLOSE && tray.saveWindow)
             tray.saveWindow();
-        if (message == WM_CLOSE && tray.installed && !tray.leaving && !tray.active.empty())
+        if (message == WM_CLOSE && !tray.leaving)
         {
-            ShowWindow(window, SW_HIDE);
+            tray.requestExit(false);
             return 0;
+        }
+        static const UINT explorerRestart = RegisterWindowMessageW(L"TaskbarCreated");
+        if (explorerRestart && message == explorerRestart)
+        {
+            tray.installed = false;
+            if (!IsWindowVisible(window) || !tray.active.empty())
+                tray.installed = Shell_NotifyIconW(NIM_ADD, &tray.icon);
+            if (!tray.installed && !IsWindowVisible(window))
+                tray.show();
         }
         if (message == WM_APP + 71)
         {
@@ -73,19 +146,7 @@ struct Tray
                 if (id == 1)
                     tray.show();
                 if (id == 2)
-                {
-                    if (!tray.active.empty() &&
-                        MessageBoxW(window, (L"停止以下任务并退出？ / Stop and exit?\n" + tray.active).c_str(),
-                                    L"Outman", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
-                        return 0;
-                    if (!tray.active.empty())
-                        tray.stop();
-                    else
-                    {
-                        tray.leaving = true;
-                        PostMessageW(window, WM_CLOSE, 0, 0);
-                    }
-                }
+                    tray.requestExit(true);
             }
             return 0;
         }

@@ -48,11 +48,28 @@
   <data name="Pref1" xml:space="preserve"><value>项目</value></data>
   <data name="Pref2" xml:space="preserve"><value>智能体</value></data>
   <data name="Pref4" xml:space="preserve"><value>模型服务商</value></data>
+  <data name="Pref5" xml:space="preserve"><value>通知</value></data>
   <data name="ReloadProviders" xml:space="preserve"><value>刷新目录</value></data>
   <data name="Pref3" xml:space="preserve"><value>当前任务</value></data>
   <data name="SetLight" xml:space="preserve"><value>浅色</value></data>
   <data name="SetDark" xml:space="preserve"><value>深色</value></data>
   <data name="SetSystem" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="GeneralTitle" xml:space="preserve"><value>通用</value></data>
+  <data name="GeneralDescription" xml:space="preserve"><value>设置界面语言、启动方式和窗口行为。</value></data>
+  <data name="LanguageHeading" xml:space="preserve"><value>语言</value></data>
+  <data name="StartupHeading" xml:space="preserve"><value>启动</value></data>
+  <data name="WindowHeading" xml:space="preserve"><value>窗口</value></data>
+  <data name="UiLanguageLabel" xml:space="preserve"><value>界面语言</value></data>
+  <data name="UiLanguageHelp" xml:space="preserve"><value>用于菜单、设置和应用提示。智能体仍按你提问的语言回复。</value></data>
+  <data name="StartAtLoginLabel" xml:space="preserve"><value>开机自启动</value></data>
+  <data name="StartAtLoginHelp" xml:space="preserve"><value>登录 Windows 后自动打开 Outman。</value></data>
+  <data name="RestoreSessionsLabel" xml:space="preserve"><value>启动时恢复上次的会话</value></data>
+  <data name="RestoreSessionsHelp" xml:space="preserve"><value>重新打开上次的项目和会话，双栏工作区会一并恢复。</value></data>
+  <data name="ContinueUpdateLabel" xml:space="preserve"><value>更新重启后准备继续会话</value></data>
+  <data name="ContinueUpdateHelp" xml:space="preserve"><value>自动准备续聊草稿，但不会发送或重试任务。</value></data>
+  <data name="StayOnTopLabel" xml:space="preserve"><value>窗口置顶</value></data>
+  <data name="CloseActionLabel" xml:space="preserve"><value>关闭窗口时</value></data>
+  <data name="ConfirmExitLabel" xml:space="preserve"><value>退出前先询问</value></data>
   <data name="AppearanceTitle" xml:space="preserve"><value>工作区外观</value></data>
   <data name="ShortcutTitle" xml:space="preserve"><value>键盘快捷键</value></data>
   <data name="KeyLabel0" xml:space="preserve"><value>新建会话</value></data>
@@ -102,19 +119,7 @@
   <data name="CodeHint" xml:space="preserve"><value>实现与单元测试</value></data>
   <data name="RecentTitle" xml:space="preserve"><value>最近的文件</value></data>
   <data name="ScheduleTitle" xml:space="preserve"><value>定时任务</value></data>
-  <data name="ScheduleIntro" xml:space="preserve"><value>草稿保存在本机，按本地时间预览，不会自动运行。</value></data>
   <data name="AddPlan" xml:space="preserve"><value>＋  新建计划</value></data>
-  <data name="EditorTitle" xml:space="preserve"><value>编辑计划</value></data>
-  <data name="PlanName" xml:space="preserve"><value>名称</value></data>
-  <data name="Frequency" xml:space="preserve"><value>重复</value></data>
-  <data name="Freq0" xml:space="preserve"><value>每天</value></data>
-  <data name="Freq1" xml:space="preserve"><value>工作日</value></data>
-  <data name="Freq2" xml:space="preserve"><value>每周一</value></data>
-  <data name="Freq3" xml:space="preserve"><value>每周五</value></data>
-  <data name="PlanTime" xml:space="preserve"><value>本地时间</value></data>
-  <data name="PlanGoal" xml:space="preserve"><value>任务内容</value></data>
-  <data name="SavePlan" xml:space="preserve"><value>保存草稿</value></data>
-  <data name="CancelPlan" xml:space="preserve"><value>取消</value></data>
   <data name="ExamplesTitle" xml:space="preserve"><value>从示例开始</value></data>
   <data name="PresetTitle0" xml:space="preserve"><value>早间简报</value></data>
   <data name="PresetGoal0" xml:space="preserve"><value>整理近期提交，列出需要关注的变更。</value></data>
@@ -256,4 +261,63 @@
   <data name="QuotaV1" xml:space="preserve"><value>外部额度 v1 · 只读 GET</value></data>
   <data name="QuotaUrl" xml:space="preserve"><value>套餐额度接口地址</value></data>
   <data name="QuotaHelp" xml:space="preserve"><value>查询只读取模型、余额和套餐信息，不发起对话。</value></data>
+  <data name="PlanTask" xml:space="preserve"><value>任务</value></data>
+  <data name="PromptHeading" xml:space="preserve"><value>提示词</value></data>
+  <data name="PromptDesc" xml:space="preserve"><value>每次运行时，智能体都会收到这段提示词。</value></data>
+  <data name="PlanMarkdown" xml:space="preserve"><value>支持 Markdown 格式</value></data>
+  <data name="PlanProjectText" xml:space="preserve"><value>项目</value></data>
+  <data name="PlanProjectDesc" xml:space="preserve"><value>每次运行使用独立的 Git 工作目录。</value></data>
+  <data name="PlanAgentText" xml:space="preserve"><value>智能体和模型</value></data>
+  <data name="PlanAgentDesc" xml:space="preserve"><value>选择智能体、服务商渠道和模型。</value></data>
+  <data name="TimingHeading" xml:space="preserve"><value>计划</value></data>
+  <data name="TimingHeadingDesc" xml:space="preserve"><value>按本地时间</value></data>
+  <data name="Freq0" xml:space="preserve"><value>一次</value></data>
+  <data name="Freq1" xml:space="preserve"><value>每隔</value></data>
+  <data name="Freq2" xml:space="preserve"><value>每天</value></data>
+  <data name="Freq3" xml:space="preserve"><value>每周</value></data>
+  <data name="Freq4" xml:space="preserve"><value>Cron</value></data>
+  <data name="PlanWhenText" xml:space="preserve"><value>运行</value></data>
+  <data name="PlanDateText" xml:space="preserve"><value>日期</value></data>
+  <data name="PlanTimeText" xml:space="preserve"><value>时间</value></data>
+  <data name="PlanIntervalText" xml:space="preserve"><value>间隔分钟数</value></data>
+  <data name="PlanIntervalDesc" xml:space="preserve"><value>启用后开始计时，范围为 1 至 1440 分钟。</value></data>
+  <data name="PlanWeek0" xml:space="preserve"><value>一</value></data>
+  <data name="PlanWeek1" xml:space="preserve"><value>二</value></data>
+  <data name="PlanWeek2" xml:space="preserve"><value>三</value></data>
+  <data name="PlanWeek3" xml:space="preserve"><value>四</value></data>
+  <data name="PlanWeek4" xml:space="preserve"><value>五</value></data>
+  <data name="PlanWeek5" xml:space="preserve"><value>六</value></data>
+  <data name="PlanWeek6" xml:space="preserve"><value>日</value></data>
+  <data name="PlanWeekdaysText" xml:space="preserve"><value>运行日</value></data>
+  <data name="PlanCronText" xml:space="preserve"><value>Cron 表达式</value></data>
+  <data name="PlanCronDesc" xml:space="preserve"><value>分、时、日、月、周，周日为 0 或 7。</value></data>
+  <data name="PlanActiveText" xml:space="preserve"><value>启用定时运行</value></data>
+  <data name="PlanActiveDesc" xml:space="preserve"><value>仅在 Outman 运行时触发，错过不补跑。启用后可能产生模型费用。</value></data>
+  <data name="AccessHeading" xml:space="preserve"><value>权限</value></data>
+  <data name="AccessHeadingDesc" xml:space="preserve"><value>设置每次运行时可使用的工具。</value></data>
+  <data name="PlanScope0Text" xml:space="preserve"><value>只读</value></data>
+  <data name="PlanScope0Desc" xml:space="preserve"><value>读取和搜索项目。</value></data>
+  <data name="PlanScope1Text" xml:space="preserve"><value>编辑项目</value></data>
+  <data name="PlanScope1Desc" xml:space="preserve"><value>允许在工作区内修改文件。</value></data>
+  <data name="PlanScope2Text" xml:space="preserve"><value>编辑并运行命令</value></data>
+  <data name="PlanScope2Desc" xml:space="preserve"><value>允许使用命令工具。超出沙箱权限仍需审批。</value></data>
+  <data name="PlanNetworkText" xml:space="preserve"><value>使用网络</value></data>
+  <data name="PlanNetworkDesc" xml:space="preserve"><value>允许网页工具和 Codex 沙箱联网，不影响模型连接。</value></data>
+  <data name="PlanAddFolder" xml:space="preserve"><value>＋ 添加文件夹</value></data>
+  <data name="PlanRootsText" xml:space="preserve"><value>额外可读文件夹</value></data>
+  <data name="PlanRootsDesc" xml:space="preserve"><value>仅作读取参考，不授予额外写权限。</value></data>
+  <data name="PlanPermissionText" xml:space="preserve"><value>会话权限模式</value></data>
+  <data name="PlanPermissionDesc" xml:space="preserve"><value>默认遵循上方范围，可单独覆盖本计划的工具权限。</value></data>
+  <data name="PlanChildrenText" xml:space="preserve"><value>允许派生子会话</value></data>
+  <data name="PlanChildrenDesc" xml:space="preserve"><value>允许使用智能体内置的委派工具，可能增加用量。</value></data>
+  <data name="PlanLimits" xml:space="preserve"><value>限制</value></data>
+  <data name="PlanTimeoutText" xml:space="preserve"><value>时间限制</value></data>
+  <data name="PlanTimeoutDesc" xml:space="preserve"><value>到时自动停止，等待审批的时间也计入。</value></data>
+  <data name="PlanKeepText" xml:space="preserve"><value>保留的运行会话</value></data>
+  <data name="PlanKeepDesc" xml:space="preserve"><value>超出数量的旧会话自动归档。保留待处理、有改动、已固定、有草稿和已续聊的任务。</value></data>
+  <data name="PlanNameHint" xml:space="preserve"><value>未命名定时任务</value></data>
+  <data name="PlanGoalHint" xml:space="preserve"><value>每次运行时，智能体要做什么？</value></data>
+  <data name="ScheduleIntro" xml:space="preserve"><value>计划保存在本机。启用后，Outman 会在运行期间按本地时间创建任务。</value></data>
+  <data name="CancelPlan" xml:space="preserve"><value>‹  定时任务</value></data>
+  <data name="SavePlan" xml:space="preserve"><value>保存</value></data>
 </root>

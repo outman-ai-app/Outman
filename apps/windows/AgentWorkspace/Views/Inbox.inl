@@ -129,7 +129,7 @@ void openInboxItem(wstring id, double version, wstring target, wstring approval)
         selectTask(t);
         if (target == L"approval")
         {
-            auto a = pendingApproval();
+            auto a = pendingApproval(selected);
             if (!a || get(a, L"id") != approval || !stillPending(a))
             {
                 actionError(L"STALE_APPROVAL");
@@ -244,7 +244,11 @@ int drawInbox(C::StackPanel parent)
             subtitle += L"   " + line;
         };
         if (approval)
-            describe(get(approval, L"summary"));
+        {
+            // The inbox summary is capped at 300 characters. Prefer the matching task payload.
+            auto pending = pendingApproval(t);
+            describe(approvalTitle(pending && get(pending, L"id") == request ? pending : approval));
+        }
         if (card.HasKey(L"failure"))
         {
             auto failed = card.GetNamedObject(L"failure");

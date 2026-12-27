@@ -44,7 +44,34 @@ int pick(hstring id)
 }
 wstring protocolName()
 {
-    return pick(L"ChannelProtocol") ? L"responses" : L"anthropic";
+    return control<C::CheckBox>(L"SupportsCodex").IsChecked().Value() ? L"responses" : L"anthropic";
+}
+std::vector<wstring> selectedProtocols()
+{
+    std::vector<wstring> result;
+    if (control<C::CheckBox>(L"SupportsClaude").IsChecked().Value())
+        result.push_back(L"anthropic");
+    if (control<C::CheckBox>(L"SupportsCodex").IsChecked().Value())
+        result.push_back(L"responses");
+    return result;
+}
+JsonArray protocolArray(std::vector<wstring> const &protocols)
+{
+    JsonArray result;
+    for (auto const &protocol : protocols)
+        result.Append(JsonValue::CreateStringValue(protocol));
+    return result;
+}
+std::vector<wstring> providerProtocols(JsonObject const &provider)
+{
+    std::vector<wstring> result;
+    if (provider && provider.HasKey(L"protocols") &&
+        provider.GetNamedValue(L"protocols").ValueType() == JsonValueType::Array)
+        for (auto item : provider.GetNamedArray(L"protocols"))
+            result.emplace_back(item.GetString());
+    else if (provider)
+        result.push_back(get(provider, L"protocol"));
+    return result;
 }
 wstring trimmed(hstring id)
 {
@@ -241,9 +268,9 @@ void updateProviderFields()
 {
     auto ep = trimmed(L"Endpoint");
     control<C::TextBox>(L"Model").PlaceholderText(
-        pick(L"ChannelProtocol") ? (english ? L"Enter a Responses model" : L"填写 Responses 模型名")
-                                 : (english ? L"Enter a Claude model" : L"填写 Claude 模型名"));
-    show(L"UseCodexModel", pick(L"ChannelProtocol") && trimmed(L"Model").empty());
+        protocolName() == L"responses" ? (english ? L"Enter a Responses model" : L"填写 Responses 模型名")
+                                        : (english ? L"Enter a Claude model" : L"填写 Claude 模型名"));
+    show(L"UseCodexModel", protocolName() == L"responses" && trimmed(L"Model").empty());
     bool cp = ep == codeproxyEndpoint;
     show(L"ChannelMark", cp);
     show(L"GenericMark", !cp);
@@ -293,8 +320,13 @@ void loadOptions()
     auto options = editingProvider && editingProvider.HasKey(L"options")
                        ? editingProvider.GetNamedObject(L"options")
                        : JsonObject();
-    control<C::ComboBox>(L"ChannelProtocol")
-        .SelectedIndex(editingProvider && get(editingProvider, L"protocol") == L"responses" ? 1 : 0);
+    auto supported = providerProtocols(editingProvider);
+    if (!editingProvider)
+        supported = {L"anthropic", L"responses"};
+    control<C::CheckBox>(L"SupportsClaude").IsChecked(
+        std::find(supported.begin(), supported.end(), L"anthropic") != supported.end());
+    control<C::CheckBox>(L"SupportsCodex").IsChecked(
+        std::find(supported.begin(), supported.end(), L"responses") != supported.end());
     control<C::ComboBox>(L"InspectProtocol").SelectedIndex(0);
     for (auto &opt : providerOptions)
     {
@@ -344,13 +376,15 @@ JsonObject readOptions(bool validate = true)
 }
 bool matchesModelProtocol(int kind)
 {
-    return !kind || kind == (pick(L"ChannelProtocol") ? 3 : 1);
+    auto supported = selectedProtocols();
+    return !kind || (kind == 3 && std::find(supported.begin(), supported.end(), L"responses") != supported.end()) ||
+           (kind == 1 && std::find(supported.begin(), supported.end(), L"anthropic") != supported.end());
 }
 bool savedRoute(JsonObject const &options)
 {
     return editingProvider && options && editingId == get(editingProvider, L"id") &&
            trimmed(L"Endpoint") == get(editingProvider, L"base") &&
-           protocolName() == get(editingProvider, L"protocol") && sameOptions(options);
+           selectedProtocols() == providerProtocols(editingProvider) && sameOptions(options);
 }
 bool blankCredentials()
 {
@@ -427,11 +461,17 @@ wstring inspectionError(wstring const &code, bool noKey)
         return english ? L"Provider request failed" : L"服务商请求失败";
     return english ? it->second.second : it->second.first;
 }
-bool refreshingModels = false;
+std::set<wstring> refreshingModels;
 std::set<wstring> attemptedLists;
 wstring modelListId(JsonObject const &provider)
 {
     return get(provider, L"id") + L"/" + std::to_wstring((int)provider.GetNamedNumber(L"version"));
+}
+bool modelListPending()
+{
+    int index = pick(L"ComposerChannel");
+    return index > 0 && index <= (int)channels.Size() &&
+           refreshingModels.contains(modelListId(channels.GetAt(index - 1).GetObject()));
 }
 JsonObject syncModels(std::shared_ptr<ServiceHost> const &api, JsonObject const &provider, JsonObject const &result)
 {
@@ -477,8 +517,11 @@ void applyModelList(JsonObject const &updated)
             }
             else
             {
+                // Transient empty/default values must not reset reasoning or fast mode.
+                updatingRoute = true;
                 loadModels(i + 1);
                 restoreModel(previous);
+                updatingRoute = false;
             }
         }
         drawProviders();
@@ -493,7 +536,7 @@ void modelFeedback(wstring const &message)
 void refreshModelList(bool automatic)
 {
     int index = pick(L"ComposerChannel");
-    if (!ready || demo || selected || refreshingModels || channelSaving || channelEditing ||
+    if (!editableRoute() || demo || modelListPending() || channelSaving || channelEditing ||
         index <= 0 || index > (int)channels.Size())
         return;
     auto provider = channels.GetAt(index - 1).GetObject();
@@ -525,7 +568,8 @@ void refreshModelList(bool automatic)
     field(profile, L"kind", get(provider, L"protocol"));
     profile.SetNamedValue(L"options", options);
     frame.SetNamedValue(L"inspect", profile);
-    refreshingModels = true;
+    auto owner = draftKey();
+    refreshingModels.insert(id);
     modelFeedback(english ? L"Loading models…" : L"正在获取模型列表…");
     auto api = service;
     auto generation = connectionGeneration;
@@ -537,10 +581,10 @@ void refreshModelList(bool automatic)
         q.TryEnqueue([=, this] {
             if (api != service || generation != connectionGeneration)
                 return;
-            refreshingModels = false;
+            refreshingModels.erase(id);
             fitComposer();
             applyModelList(updated);
-            if (pick(L"ComposerChannel") != index || index > (int)channels.Size() ||
+            if (draftKey() != owner || pick(L"ComposerChannel") != index || index > (int)channels.Size() ||
                 modelListId(channels.GetAt(index - 1).GetObject()) != id)
                 return;
             if (updated)
@@ -697,7 +741,8 @@ void importProvider()
         control<C::TextBox>(L"ChannelName").Text(name.empty() ? wstring(uri.Host()) : name);
         control<C::TextBox>(L"Endpoint").Text(url);
         control<C::TextBox>(L"Model").Text(model);
-        control<C::ComboBox>(L"ChannelProtocol").SelectedIndex(protocol == L"responses" ? 1 : 0);
+        control<C::CheckBox>(L"SupportsClaude").IsChecked(protocol != L"responses");
+        control<C::CheckBox>(L"SupportsCodex").IsChecked(protocol != L"anthropic");
     }
     catch (...)
     {
@@ -804,7 +849,8 @@ void connectProviderEditor()
     on(L"RefreshModels", [this] { refreshModelList(false); });
     control<C::ComboBox>(L"ComposerModel").DropDownOpened([this](auto &&, auto &&) { refreshModelList(true); });
     on(L"UseCodexModel", [this] {
-        if (!channelEditing || channelSaving || !pick(L"ChannelProtocol") || !trimmed(L"Model").empty())
+        if (!channelEditing || channelSaving || !control<C::CheckBox>(L"SupportsCodex").IsChecked().Value() ||
+            !trimmed(L"Model").empty())
             return;
         auto url = trimmed(L"ResponsesUrl");
         if (url.empty())
@@ -827,7 +873,7 @@ void connectProviderEditor()
     control<C::TextBox>(L"Model").TextChanged([this](auto &&, auto &&) {
         drawModelTags();
         show(L"LocalModelHint", false);
-        show(L"UseCodexModel", pick(L"ChannelProtocol") && trimmed(L"Model").empty());
+        show(L"UseCodexModel", protocolName() == L"responses" && trimmed(L"Model").empty());
     });
     auto changed = [this](auto &&, auto &&) {
         show(L"LocalModelHint", false);
@@ -851,11 +897,14 @@ void connectProviderEditor()
         if (channelError == L"key")
             channelIssue(L"");
     });
-    control<C::ComboBox>(L"ChannelProtocol").SelectionChanged([this](auto &&, auto &&) {
+    auto protocolChanged = [this](auto &&, auto &&) {
         show(L"LocalModelHint", false);
         invalidateInspection();
+        updateProviderFields();
         channelControls();
-    });
+    };
+    control<C::CheckBox>(L"SupportsClaude").Click(protocolChanged);
+    control<C::CheckBox>(L"SupportsCodex").Click(protocolChanged);
     control<C::ComboBox>(L"InspectProtocol").SelectionChanged(changed);
     on(L"MoreModels", [this] {
         expandedModels = !expandedModels;

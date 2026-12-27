@@ -6,6 +6,8 @@
 
 SQLite 继续保留 Outman 账本。选择「日志 + Outman」时，外部统计只在本机服务内存中合并，不写入账本、历史或 PostgreSQL。切换来源的偏好保存在客户端 window.json。关闭服务后释放扫描缓存。手动导出 CSV 会把当前筛选的用量明细写入用户选择的文件。
 
+本机 settings 的 cost 账本可带 providerVersion、requestHash、billHash 和 reconciledAt。请求与账单行仅保留按渠道版本计算的 SHA-256 摘要，原始标识不另存。对账保留 at、price、estimate，在同一行写 paid。可选字段兼容旧账本，无需迁移。未接入服务商后台，合成记录仅在临时测试库生成。
+
 ## 本机任务数据
 
 检查运行期间，任务 JSON 中的 `pendingReport` 暂存已完成命令的证据及其余检查定义。每条命令启动前、最后一条完成后写入恢复信息，保持停止操作使用的任务版本。正常结束时移除临时信息并写入正式报告。服务意外退出重启后，保留已有证据，其余命令标记为结果未知，不自动补跑。尚未取得初始快照时没有可恢复的检查证据。
@@ -59,4 +61,8 @@ SQLite 继续保留 Outman 账本。选择「日志 + Outman」时，外部统�
 
 本机 Nitro 通过 `GET /api/v1/catalog` 返回只读目录。没有快照时读取 [SQLite 初始目录](../packages/storage/src/migrations/001_model_catalog.sql)。读取旧快照时，满足上述原始条件的 CodeProxy 会显示在官方渠道，不回写快照或数据库。有效空快照表示全部下架。快照损坏时显示刷新提示，可继续手动配置渠道。
 
-目录用于预填公开地址。CodeProxy 默认选中 Codex Responses，Claude Code 需确认 Anthropic Messages 兼容性。个人渠道的高级选项写入本机 providers 文档，额外请求头只保存名称。密钥及请求头值由原生端保管。详见[配置说明](../README.md#添加服务商)。
+目录用于预填公开地址。CodeProxy 预设为 Codex Responses。服务商可声明 Anthropic 和 Responses 中的一种或两种个人渠道接口，任务按所选 Agent 使用对应接口。协议端点可通过本机渠道高级选项分别指定。CodeProxy 是否能为 Claude Code 提供 Anthropic Messages 兼容接口，仍需按实际渠道设置验证。个人渠道的高级选项写入本机 providers 文档，额外请求头只保存名称。密钥及请求头值由原生端保管。详见[配置说明](../README.md#添加服务商)。
+
+## 本机定时计划
+
+Windows 客户端将定时计划和逐项的本地触发标记保存在用户数据目录的 drafts.json 中，旧的版本 1 结构继续兼容。服务端不维护计划计时器。到点创建任务时，首轮运行的 runs.schedule 保存计划 ID、权限范围、网络、派生子会话、额外参考目录、超时和保留数量快照。计划策略字段是任务 JSON 的可选字段，旧任务不需要数据库迁移。保留策略只归档满足安全条件的历史任务，不删除其 SQLite 记录、工作目录或证据。

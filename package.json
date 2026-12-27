@@ -9,7 +9,7 @@
     "doctor": "pwsh -File scripts/doctor.ps1",
     "build:server": "pnpm --filter @agent-workspace/server build && node scripts/stage.mjs",
     "typecheck": "tsc --noEmit",
-    "test:server": "node --test tests/*.server.test.mjs",
+    "test:server": "node --test --test-concurrency=1 tests/*.server.test.mjs",
     "test:contract": "node --test tests/contract.test.mjs",
     "test:windows": "pwsh -File scripts/test-windows.ps1",
     "test:ui": "pwsh -File scripts/test-ui.ps1",

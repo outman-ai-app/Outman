@@ -15,9 +15,28 @@
 - GET /projects/:id/refs
 - POST /chats、/tasks/:id/delete、/projects、/projects/:id/tasks、/tasks/:id/runs、/tasks/:id/checks、/tasks/:id/review、/runs/:id/interrupt、/approvals/:id/decision
 - GET /tasks/:id、/tasks/:id/diff、/tasks/:id/report、/tasks/:id/export、/tasks/:id/terminal
-- POST /scheduler、/projects/:id/checks、/tasks/:id/settings
+- POST /usage/reconcile、/scheduler、/projects/:id/checks、/tasks/:id/settings
 - PUT /tasks/:id/budget、/agents/:id、/providers/:id
 - GET /events?after=seq 返回可重放事件查询，生产 SSE 使用同一事件序列和心跳。
+
+## 本地逐笔对账
+
+`POST /usage/reconcile` 供已核对账单的本机调用方提交单笔美元记录。要求本次服务认证和用户确认。服务不会登录供应商、验证账单真伪或主动下载。示例中的 ID 需分别换成实际任务、运行、渠道及供应商原始单号。
+
+```json
+{
+  "commandId": "example-bill-1", "taskId": "task-1", "version": 5,
+  "runId": "run-1", "provider": "sample", "providerVersion": 1,
+  "responseId": "resp_example", "billLineId": "line_1",
+  "inputTokens": 10000, "outputTokens": 2000,
+  "currency": "USD", "micros": 27000, "confirmed": true
+}
+```
+
+- version 为当前任务版本，providerVersion 取该次运行。responseId 与 billLineId 为 1 到 256 位，以英文字母或数字开头，其余允许英文字母、数字和 `_.:-`。输入含缓存，输出含推理，数量和微美元均为非负安全整数。
+- 服务按渠道、版本及 Responses 完成事件的响应 ID 摘要定位唯一原账，再核对任务、运行和用量。同一渠道版本内每个账单行只能用于一笔。错误或歧义归属返回 UNKNOWN_BILL，格式或币种错误返回 INVALID_BILL，重用账单行或覆盖金额返回 409 BILL_CONFLICT。不能对外部日志、已删除任务或缺少请求标识的旧数据补记。
+- 返回 paid、estimate、difference（实付减估价，无估价时为 null）及 reconciledAt。保留原始发生时间和估价，读取时只采用有效金额。首次入账产生 usage.reconciled，重新核对预算。相同记录重放不增加费用或事件。该操作不更改验收结果。
+- `GET /usage` 的 billing 仍为 not_connected。合成回归位于 `tests/provider.server.test.mjs` 的 T09 T12 用例。
 
 ## 跨项目收件箱
 
@@ -61,7 +80,7 @@
 - 人工条件最多 20 条，每条最多 300 个字符。报告保存当时的 criteria。提交验收时 confirmedCriteria 是本报告从 0 起的已核验下标数组，不能重复或越界。通过时必须核验或明确豁免全部条件，否则返回 INCOMPLETE_REVIEW。退回允许部分确认，重验不继承勾选或豁免。
 - `POST /tasks/:id/cancel-checks` 带 commandId 和当前 version，只在该任务处于 verifying 且控制器存在时受理。返回 stopping 阶段的 id 和 version，待子进程退出后再确认终态。无 Agent Run 时也支持。
 - 报告 `checks` 保留执行结果、起止时间 at/end、证据路径及退出码。额外的 `omitted` 存放未取得执行结果的 `{spec, reason}`。无配置为 unconfigured，只读跳过已配置项为 skipped，取消为 cancelled，丢失服务为 interrupted。stopReason 标明取消、预算或时限。repairStop 可记录自动返工停止原因。旧报告可能缺少新增字段。
-- `POST /tasks/:id/review` 仍要求 version、reportId、snapshotId、decision、reason。若 decision 为 accepted，可另附 `waiver: {criteria: [1], checks: ["node-test"], reason: "本次只验收中文日期"}`。criteria 是未勾选核验的人工条件下标，checks 是本报告中未通过及跳过的检查定义 ID。两个数组均必填，无对应项用空数组。必须明确列全例外，不能重复、越界或与核验项重叠。至少选择一项，单行理由 1–500 字符。非法豁免返回 INVALID_WAIVER。失败报告需明确豁免所有未通过项才能人工接受。取消、中断、已决或过期报告不可豁免。提交前重新验证代码快照，原检查结果不改写。
+- `POST /tasks/:id/review` 仍要求 version、reportId、snapshotId、decision、reason。未填写验收意见时 reason 传空字符串，记录只包含决定和时间，豁免理由仍需单独填写。若 decision 为 accepted，可另附 `waiver: {criteria: [1], checks: ["node-test"], reason: "本次只验收中文日期"}`。criteria 是未勾选核验的人工条件下标，checks 是本报告中未通过及跳过的检查定义 ID。两个数组均必填，无对应项用空数组。必须明确列全例外，不能重复、越界或与核验项重叠。至少选择一项，单行理由 1–500 字符。非法豁免返回 INVALID_WAIVER。失败报告需明确豁免所有未通过项才能人工接受。取消、中断、已决或过期报告不可豁免。提交前重新验证代码快照，原检查结果不改写。
 - `GET /health` 返回 scheduler（含 version、concurrency）。`POST /scheduler` 按 version 设置 concurrency（1–8，默认 2），调低不打断活动任务。任务 settings 的 autoRepair 接受 0–10，0 为关闭，repairLimit 保留上次启用值。
 - `GET /usage` 默认只查询 Outman 账本。本机模式由用户选择合并后传 `logs=1`，手动刷新可追加 `rescan=1`。演示模式忽略两者。返回的 `logs` 包括文件数 files、异常项 bad、合并前去重后新增条数 added、已归属账本的排除条数 excluded 和扫描状态 scanning。这些均为全局扫描信息，不随明细筛选变化。扫描中可能只返回上次快照或本机账本，客户端需等扫描结束再导出。
 - 外部行含 `external: true`、`provider: "external"`、`projectLabel`、脱敏的 runId 和以 log- 开头的 taskId。匹配到项目根目录或工作树时使用本机 projectId。外部行只读，不能当作可打开的任务。费用为未知，计入 missing，micros 仅合计已知金额。Windows CSV 的 origin 列按来源填 log 或 outman。
@@ -94,13 +113,17 @@
 
 ## Agent 渠道
 
-`PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol` 和 `base`。协议为 `anthropic`（Claude Code）或 `responses`（Codex），首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
+`PUT /providers/:id` 接受 `commandId`、`version`、`name`、`model`、`protocol`、`protocols` 和 `base`。`protocol` 是默认接口，协议为 `anthropic`（Claude Code）或 `responses`（Codex）。可选 `protocols` 是该服务商支持的一个或两个接口协议，省略时沿用单协议旧格式。默认接口必须在支持列表中。首次创建传版本 0，编辑传当前版本。服务地址允许 HTTPS 和本机 `http://127.0.0.1`，不接受用户信息、查询或片段。密钥由原生端单独管理，不进入该请求。
+
+通过目录卡片新建渠道时可附带 `catalogId`。服务端检查当前启用的目录项及完整地址。普通导入省略该字段。改名保留关联，更改地址后解除。旧配置不会因地址相同自动关联。
 
 可选的 `models` 是最多 500 项的模型 ID 建议列表。保存后按原顺序去重。已有渠道允许单独发送 `commandId`、`version`、`models` 刷新建议，保持版本与任务绑定不变。模型 ID 长度为 1 至 100，允许 ASCII 字母、数字及 `._-/:@+`，拒绝以 `-` 或 `sk-` 开头。模型列表不代表密钥权限。
 
-`POST /projects/:id/tasks` 选择 `provider` 时可附带 `model`，省略则采用渠道默认模型。任务保存模型和渠道版本，续聊、修复及用量归属使用同一模型。旧任务缺少模型时沿用原渠道默认值。默认 CLI 认证由 CLI 选择模型。渠道可在没有默认模型、没有查询列表时保存，`model` 可为空或省略。发起任务时必须有默认模型或显式指定模型。可附带 `providerVersion`，若编辑过渠道且版本不匹配，返回 409 `STALE_VERSION`。非法组合返回 400 `INVALID_MODEL`。运行失败时可从 `runs[].error` 读取稳定错误码，服务商返回的原始错误内容不写入该字段。
+`POST /projects/:id/tasks` 选择 `provider` 时可附带 `model`，省略则采用渠道默认模型。任务保存当前模型和渠道版本，运行记录的 `route` 快照用于历史显示和用量归属。旧任务缺少模型时沿用原渠道默认值。默认 CLI 认证由 CLI 选择模型。渠道可在没有默认模型、没有查询列表时保存，`model` 可为空或省略。发起任务时必须有默认模型或显式指定模型。可附带 `providerVersion`，若编辑过渠道且版本不匹配，返回 409 `STALE_VERSION`。非法组合返回 400 `INVALID_MODEL`。运行失败时可从 `runs[].error` 读取稳定错误码，服务商返回的原始错误内容不写入该字段。
 
 可选 options 的地址字段为 anthropic、chat、responses、gemini、balanceUrl、quotaUrl，非空地址须与 base 同源。auth 支持 auto、bearer、apikey、google、none。balance 支持 off、auto、sub2api、newapi。currency 支持 auto、USD、CNY、EUR。quota 支持 off 和 v1，启用时必填 quotaUrl。headerNames 是英文逗号分隔的请求头名称，最多 8 个。拒绝未知字段和保留请求头。请求头值不得通过此 API 传入。
+
+`POST /tasks/:id/runs` 可在续聊时附带 `route: {provider, providerVersion, model}`。省略时沿用任务设置。运行时按 Agent 选择服务商声明的 Anthropic 或 Responses 接口，未声明支持的接口返回 `CHANNEL_UNAVAILABLE`。旧版本只允许原绑定继续用。切换渠道或渠道版本时需显式附带 `route.confirmChannel: true`，普通对话带上消息历史，项目使用原工作树并新建 CLI 线程。已设置价格时变更模型或渠道还需 `route.confirmPrice: true` 确认沿用单价。未确认分别返回 CONFIRM_CHANNEL 或 CONFIRM_PRICE。随入队原子提交，演示和修复请求不可指定 route。旧运行在首次切换时补存旧设置。
 
 原生客户端通过已有私有管道发送单次查询帧，包含 id、inspect（base、protocol、kind、options）和 key。存在额外请求头时 key 为按顺序包含密钥及请求头值的 JSON 数组字符串。回复按 id 匹配 inspection，分别返回 models、balance、quota 及各项错误码。此查询不写入命令表，不经过 HTTP API。kind 支持 anthropic、chat、responses、gemini，仅用于模型列表。
 

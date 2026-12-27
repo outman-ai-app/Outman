@@ -9,6 +9,14 @@ function Test-ActivityHistory {
  $null=Wait-Control ReviewTurn1
  Press-Control ReviewTurn1
  Wait-Evidence '入口位于 main.cpp'
+ Wait-Evidence '运行项目测试.*shipping.test.mjs'
+ $operation=(Wait-Control ApprovalHistory_nodecheck).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ if($operation.Current.ExpandCollapseState -ne 'Collapsed'){throw 'Approval command expanded on entry'}
+ $operation.Expand()
+ Wait-Evidence 'pwsh.exe.*node --test shipping.test.mjs'
+ Wait-Evidence '审批末尾标记'
+ $operation.Collapse()
+ Write-Output 'Approval purpose visible and underlying PowerShell command collapsed until expanded'
  Wait-Evidence '已编辑 2 个文件.*已运行 2 条命令'
  Wait-Evidence '1 项失败'
  if(Find-Control CopyCode0){throw 'Tool output expanded by default'}
@@ -158,6 +166,21 @@ function Test-PlainChat {
   $bounds=$window.Current.BoundingRectangle
   if($r.Right -gt $bounds.Right -or $r.Left -lt $bounds.Left){throw 'Message extends outside window'}
   if($Screenshots){Save-LayoutShot chat-followup}
+  $picker=(Wait-Control ComposerModel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+  $picker.Expand()
+  (Wait-Control 'local-alternate' -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  if($picker.Current.ExpandCollapseState -ne 'Collapsed'){$picker.Collapse()}
+  (Get-Field Goal).SetValue('切换后继续')
+  Press-Control Send
+  Wait-Evidence '已用新模型接续历史'
+  Wait-Evidence '已回复'
+  Close-TestWindow
+  Open-TestWindow -Local
+  Wait-Evidence '已用新模型接续历史'
+  if((Get-Field ComposerModel).Current.Value -ne 'local-alternate'){throw 'Lost switched model'}
+  Wait-Evidence 'codex.*gpt-6.3-astra'
+  Wait-Evidence 'codex.*local-alternate'
+  Write-Output 'Changed model reached local upstream with history, persisted across restart and retained original turn labels'
   if(Test-Path "$dir/worktrees"){throw 'Unexpected worktree'}
   Write-Output 'Chat without project: seven efforts plus Auto, high, Shift+Enter, real Codex with local endpoint, restart, context and send button passed'
   Invoke-TaskMenuItem TaskMenuArchive
@@ -435,6 +458,10 @@ function Test-RunOptions {
  Press-Control Effort0
  Write-Output 'Codex composer reasoning, fast, collaboration and permission controls passed'
 }
+function Assert-ProtocolSupport($id,$expected){
+ $state=(Wait-Control $id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+ if($state -ne $expected){throw "Unexpected $id state $state"}
+}
 function Test-ProviderSetup {
  function Select-ProviderOption($id,$value){
   $picker=(Wait-Control $id).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
@@ -669,11 +696,8 @@ function Test-ChannelEditor {
     Save-LayoutShot providers-light
    }
    Press-Control Provider_codeproxy
-   $picker=(Wait-Control ChannelProtocol).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-   $picker.Expand()
-   $option=Wait-Control 'Claude Code · Anthropic' -ByName
-   Save-LayoutShot "provider-protocol-$theme" $option
-   $picker.Collapse()
+   $option=Wait-Control SupportsClaude
+   Save-LayoutShot "provider-protocols-$theme" $option
    Press-Control CloseChannel
    $null=Wait-Control Provider_codeproxy
   }
@@ -683,15 +707,34 @@ function Test-ChannelEditor {
   Set-DemoSize 1360 790
  }
  Test-ProviderSetup
+ # Same endpoint, independent custom and catalog configurations. No discovery or model calls.
+ Press-Control NewChannel
+ Assert-ProtocolSupport SupportsClaude 'On'
+ Assert-ProtocolSupport SupportsCodex 'On'
+ (Get-Field ChannelName).SetValue('Smoke')
+ (Get-Field Endpoint).SetValue('https://codeproxy.dev/v1')
+ (Get-Field Model).SetValue('custom-model')
+ (Get-Field Secret).SetValue('sample-'+[guid]::NewGuid().ToString('N'))
+ Press-Control AddChannel
+ $null=Wait-Control '编辑 Smoke' -ByName
+ Press-Control Done
+ $picker=(Wait-Control ComposerChannel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $picker.Expand()
+ (Wait-Control '配置 CodeProxy…' -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ $null=Wait-Control SupportsClaude
+ if((Get-Field ChannelName).Current.Value -ne 'CodeProxy' -or (Get-Field Model).Current.Value){throw 'Custom channel incorrectly linked to official setup'}
+ Press-Control CloseChannel
  Press-Control Provider_codeproxy
- $null=Wait-Control ChannelProtocol
+ $null=Wait-Control SupportsClaude
+ Assert-ProtocolSupport SupportsClaude 'Off'
+ Assert-ProtocolSupport SupportsCodex 'On'
  $null=Wait-Control ChannelLogo
  Press-Control UseCodexModel
  Wait-Evidence '未找到同地址'
  if((Get-Field Model).Current.Value){throw 'Local model imported from different provider'}
  Press-Control CloseChannel
  Press-Control Provider_codeproxy
- $null=Wait-Control ChannelProtocol
+ $null=Wait-Control SupportsClaude
  if($Screenshots){
   Save-LayoutShot provider-editor
   Press-Control Advanced
@@ -710,9 +753,9 @@ function Test-ChannelEditor {
  $null=Wait-Control ChannelLogo
  Press-Control Pref2
  $null=Wait-Control CLI
- if(Find-Control ChannelProtocol){throw 'Provider editor visible on Agents page'}
+ if(Find-Control SupportsClaude){throw 'Provider editor visible on Agents page'}
  Press-Control Pref4
- $null=Wait-Control ChannelProtocol
+ $null=Wait-Control SupportsClaude
  if((Get-Field ChannelName).Current.Value -ne 'CodeProxy' -or (Get-Field Endpoint).Current.Value -ne 'https://codeproxy.dev/v1'){throw 'Invalid catalog preset'}
  if(Find-Control ConfirmProtocol){throw 'Extra confirmation required'}
  (Get-Field Secret).SetValue('sample-'+[guid]::NewGuid().ToString('N'))
@@ -723,6 +766,24 @@ function Test-ChannelEditor {
  Wait-Evidence '凭据仅本次运行有效'
  Wait-Evidence '✓ 本次有效'
  if((Get-Field ChannelName).Current.Value -ne 'CodeProxy'){throw 'Catalog did not reopen saved CodeProxy'}
+ Press-Control CloseChannel
+ Press-Control Done
+ $picker=(Wait-Control ComposerChannel).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $picker.Expand()
+ foreach($channel in 'Smoke','CodeProxy'){$null=Wait-Control $channel -ByName}
+ if(Find-Control '配置 CodeProxy…' -ByName){throw 'Duplicate CodeProxy setup after save'}
+ $picker.Collapse()
+ Press-Control Options
+ Press-Control Pref4
+ Edit-SavedProvider Smoke
+ Assert-ProtocolSupport SupportsClaude 'On'
+ Assert-ProtocolSupport SupportsCodex 'On'
+ if((Get-Field Model).Current.Value -ne 'custom-model'){throw 'Custom profile overwritten'}
+ Wait-Evidence '凭据仅本次运行有效'
+ Press-Control CloseChannel
+ Press-Control Provider_codeproxy
+ $null=Wait-Control '编辑服务商' -ByName
+ Write-Output 'Official CodeProxy and custom Smoke coexist with separate credentials at the same URL'
  (Get-Field ChannelName).SetValue('My proxy')
  Press-Control AddChannel
  $null=Wait-Control '编辑 My proxy' -ByName
@@ -751,7 +812,7 @@ function Test-ChannelEditor {
  if($Screenshots){Save-LayoutShot provider-groups}
  if(Find-Control Provider_codeproxy){throw 'Removed provider still visible'}
  Press-Control Provider_coding-1
- $null=Wait-Control ChannelProtocol
+ $null=Wait-Control SupportsClaude
  if(Find-Control ChannelLogo){throw 'Unexpected logo for custom provider'}
  if((Get-Field ChannelName).Current.Value -ne 'coding 1'){throw 'Catalog refresh lost provider name'}
  Press-Control CancelChannel
@@ -930,7 +991,8 @@ function Test-LocalLists {
 }
 
 function Test-EventStream {
- # Only the disposable copy has a trigger to close an individual SSE response.
+ . "$PSScriptRoot/test-layout.ps1"
+ # Only the disposable copy can delay a rejected send or close an individual SSE response.
  $copy=Join-Path $dir 'client'
  $null=New-Item -ItemType Directory -Path $copy -Force
  Get-ChildItem -LiteralPath (Split-Path $Executable) -Exclude '*.obj' |
@@ -938,8 +1000,24 @@ function Test-EventStream {
  $script:Executable=Join-Path $copy (Split-Path -Leaf $Executable)
  Add-Content -LiteralPath "$copy/service/boot.mjs" -Value @'
 
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 const signal = new URL("./end-stream", import.meta.url);
+const rejectSend = new URL("./reject-send", import.meta.url);
+const sendWaiting = new URL("./send-waiting", import.meta.url);
+const releaseSend = new URL("./release-send", import.meta.url);
+listener = (req, res) => {
+  if (req.method !== "POST" || !/^\/api\/v1\/tasks\/[^/]+\/runs$/.test(req.url) || !existsSync(rejectSend))
+    return handle(req, res);
+  unlinkSync(rejectSend);
+  req.resume();
+  writeFileSync(sendWaiting, "");
+  const timer = setInterval(() => {
+    if (!existsSync(releaseSend)) return;
+    unlinkSync(releaseSend);
+    res.writeHead(409, { "content-type": "application/json" }).end(JSON.stringify({ code: "STALE_VERSION" }));
+  }, 40);
+  res.on("close", () => clearInterval(timer));
+};
 server.on("request", (req, res) => {
   if (!req.url.startsWith("/api/v1/events?")) return;
   const timer = setInterval(() => {
@@ -951,8 +1029,47 @@ server.on("request", (req, res) => {
 });
 '@
  Open-TestWindow
+ Set-DemoSize 1300 760
+ (Get-Field Goal).SetValue('断流验证 · 开发任务')
  Press-Control Start;Wait-Evidence 'exit 1';$null=Wait-Control Repair
+ Press-Control Split
+ Press-Control New
+ $menu=(Wait-Control Agent).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $menu.Expand()
+ (Wait-Control 'B · 文案' -ByName).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ if($menu.Current.ExpandCollapseState -ne 'Collapsed'){$menu.Collapse()}
+ (Get-Field Goal).SetValue('断流验证 · 文案任务')
+ Press-Control Start
+ $null=Wait-Control Allow
+ Press-Control SwitchPane
+ $null=Wait-Control OtherAllow
  (Get-Field Goal).SetValue('断流期间保留草稿')
+ $null=New-Item -ItemType File -Path "$copy/service/reject-send"
+ Press-Control Send
+ for($attempt=0;$attempt -lt 60 -and !(Test-Path "$copy/service/send-waiting");$attempt++){
+  Start-Sleep -Milliseconds 50
+ }
+ if(!(Test-Path "$copy/service/send-waiting")){throw 'The fixture did not receive the send request'}
+ Press-Control SwitchPane
+ $null=Wait-Control Allow
+ $null=New-Item -ItemType File -Path "$copy/service/release-send"
+ for($attempt=0;$attempt -lt 60 -and (Test-Path "$copy/service/release-send");$attempt++){
+  Start-Sleep -Milliseconds 50
+ }
+ if(Test-Path "$copy/service/release-send"){throw 'The rejection response was not released'}
+ $null=Wait-Control '就绪' -ByName
+ if((Find-Control DraftSendError) -or (Find-Control DismissError)){throw 'Send error appeared on the other task'}
+ Press-Control SwitchPane
+ $null=Wait-Control OtherAllow
+ $failure=(Wait-Control DraftSendError).Current.Name
+ if($failure -notmatch '发送失败.*任务状态已变化'){throw "Wrong send error: $failure"}
+ Assert-Goal '^断流期间保留草稿$'
+ Press-Control SwitchPane
+ $null=Wait-Control Allow
+ if((Find-Control DraftSendError) -or (Find-Control DismissError)){throw 'Send error appeared on the other task'}
+ Press-Control SwitchPane
+ $null=Wait-Control DraftSendError
+ Write-Output 'Delayed send rejection belongs to its original draft across pane switches'
  $service=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'"
  if(@($service).Count -ne 1){throw 'Missing test service'}
  $null=New-Item -ItemType File -Path "$copy/service/end-stream"
@@ -960,6 +1077,14 @@ server.on("request", (req, res) => {
  if((Find-Control Send).Current.IsEnabled){throw 'Send enabled while paused'}
  Press-Control Reconnect; $null=Wait-Control Repair
  Assert-Goal '断流期间保留草稿'
+ $null=Wait-Control OtherAllow
+ $null=Wait-Control DraftSendError
+ Press-Control OtherDeny
+ Press-Control PrimaryButton
+ for($attempt=0;$attempt -lt 60 -and (Find-Control OtherDeny);$attempt++){
+  Start-Sleep -Milliseconds 50
+ }
+ if(Find-Control OtherDeny){throw 'The restored approval did not resolve'}
  Press-Control Repair;Wait-Evidence '(?s)exit 1.*exit 0';Wait-Evidence '检查通过'
  $after=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='node.exe'"
  if(@($after).Count -ne 1 -or $after.ProcessId -ne $service.ProcessId -or $after.CreationDate -ne $service.CreationDate){throw 'Replaced a live service on stream reconnect'}

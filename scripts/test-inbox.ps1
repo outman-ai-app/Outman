@@ -47,6 +47,7 @@ function Test-CrossInbox {
  Press-Control Accept
  Press-Control PrimaryButton
  Wait-Evidence '人工已通过'
+ if(Find-Control '未填写意见' -ByName){throw 'Empty review placeholder visible'}
  Press-Control Inbox
  Assert-InboxValue InboxAll '等我处理\s+2'
  Assert-InboxValue InboxReview '待验收\s+0'
@@ -133,6 +134,7 @@ function Test-Inbox {
  Press-Control Accept
  Press-Control PrimaryButton
  Wait-Evidence '人工已通过'
+ if(Find-Control '未填写意见' -ByName){throw 'Empty review placeholder visible'}
  Press-Control Inbox
  Assert-InboxValue InboxKey '^1$'
  Assert-InboxValue InboxAll '等我处理\s+1'

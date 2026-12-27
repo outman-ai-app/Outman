@@ -69,10 +69,26 @@ try {
     });
     task.reports[2].criteria = ["恢复草稿", "切换项目", "保留本地文件"];
   }
+  task.approvals = [
+    {
+      id: "nodecheck",
+      native: "example",
+      runId: "run0",
+      expires: 1,
+      decision: "allow",
+      summary: JSON.stringify({
+        method: "item/commandExecution/requestApproval",
+        command:
+          "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -Command 'node --test shipping.test.mjs'",
+        reason: "Run outside the sandbox to start a test worker. " + "长审批说明。".repeat(420) + "审批末尾标记",
+      }),
+    },
+  ];
   db.save("tasks", task);
   db.transaction(() => {
     const say = (runId, text) => db.event(task, runId, "run.output", { text });
     say("run0", "入口位于 main.cpp，界面使用 WinUI 3。");
+    db.event(task, "run0", "approval.created", task.approvals[0]);
     const event = (itemId, phase, text, fields = {}) =>
       db.event(task, "run1", "run.activity", {
         name: "commandExecution",

@@ -317,7 +317,7 @@ winrt::fire_and_forget reviewCurrent()
         }
         C::TextBox reason;
         reason.MaxLength(500);
-        reason.Header(box_value(hstring(english ? L"Review notes" : L"验收意见")));
+        reason.Header(box_value(hstring(english ? L"Review notes (optional)" : L"验收意见（选填）")));
         reason.PlaceholderText(english ? L"What did you verify or what needs work?" : L"写下核对结果或需要修改的地方");
         reason.TextWrapping(X::TextWrapping::Wrap);
         X::Automation::AutomationProperties::SetAutomationId(reason, L"ReviewNotes");
@@ -338,7 +338,7 @@ winrt::fire_and_forget reviewCurrent()
                 bool accept = result == C::ContentDialogResult::Primary;
                 wstring notes(reason.Text());
                 if (notes.find_first_not_of(L" \t\r\n") == wstring::npos)
-                    notes = english ? L"No notes added" : L"未填写意见";
+                    notes.clear();
                 JsonArray verified, criteria, checks;
                 for (auto const &item : *options)
                 {
@@ -470,12 +470,12 @@ winrt::fire_and_forget showLocalPath(wstring path)
     dialogOpen = false;
 }
 // Never infer consent for a different request after a refresh, timeout or reconnect.
-wstring submittingApproval;
+std::set<wstring> pendingActions;
 uint64_t connectionGeneration = 0;
-JsonObject pendingApproval()
+JsonObject pendingApproval(JsonObject const &task)
 {
-    if (selected && get(selected, L"status") == L"waiting_approval")
-        for (auto value : selected.GetNamedArray(L"approvals"))
+    if (task && get(task, L"status") == L"waiting_approval")
+        for (auto value : task.GetNamedArray(L"approvals"))
         {
             auto a = value.GetObject();
             if (!a.HasKey(L"decision"))
@@ -483,9 +483,9 @@ JsonObject pendingApproval()
         }
     return nullptr;
 }
-bool stillPending(JsonObject const &a)
+bool stillPending(JsonObject const &a, bool side = false)
 {
-    auto current = pendingApproval();
+    auto current = pendingApproval(side ? pinnedTask() : selected);
     if (!current || !ready || page != L"Workspace" || get(current, L"id") != get(a, L"id") ||
         get(current, L"native") != get(a, L"native") || get(current, L"runId") != get(a, L"runId") ||
         get(current, L"summary") != get(a, L"summary"))
@@ -495,41 +495,78 @@ bool stillPending(JsonObject const &a)
                    .count();
     return current.GetNamedNumber(L"expires", 0) > now;
 }
+wstring approvalTitle(JsonObject const &request)
+{
+    return approval::explain(get(request, L"summary"), english).purpose;
+}
+void approvalDetails(C::StackPanel panel, approval::Explanation const &info, hstring id)
+{
+    if (!info.impact.empty())
+        panel.Children().Append(note(info.impact, 13, true));
+    if (info.details.empty())
+        return;
+    C::Expander more;
+    more.HorizontalAlignment(X::HorizontalAlignment::Stretch);
+    more.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
+    more.Header(box_value(hstring(english ? L"Command and details" : L"查看命令与详情")));
+    more.Content(preview(info.details));
+    X::Automation::AutomationProperties::SetAutomationId(more, id);
+    panel.Children().Append(more);
+}
+wstring approvalKey[2];
+void drawApprovalInfo(JsonObject const &request, bool side)
+{
+    auto &previous = approvalKey[side];
+    auto key = request ? get(request, L"id") + (english ? L"en" : L"zh") + get(request, L"summary") : L""s;
+    if (previous == key)
+        return;
+    auto panel = stack(side ? L"OtherApprovalInfo" : L"ApprovalInfo");
+    panel.Children().Clear();
+    auto info = request ? approval::explain(get(request, L"summary"), english) : approval::Explanation{};
+    text(side ? L"OtherApprovalLabel" : L"Summary", info.purpose);
+    approvalDetails(panel, info, side ? L"OtherApprovalCommand" : L"ApprovalCommand");
+    previous = key;
+}
 void renderApproval()
 {
-    auto a = pendingApproval();
+    auto a = pendingApproval(selected);
     show(L"Decision", !!a);
+    drawApprovalInfo(a, false);
     if (!a)
         return;
-    bool enabled = submittingApproval.empty() && stillPending(a);
+    bool enabled = !pendingActions.contains(sessionId()) && stillPending(a);
     button(L"Allow").IsEnabled(enabled);
     button(L"Deny").IsEnabled(enabled);
-    text(L"Summary", get(a, L"summary"));
     auto source = wstring(control<C::TextBlock>(L"CurrentAgent").Text());
     text(L"ApprovalSource", source + L"   ·   " + get(selected, L"branch"));
 }
-winrt::fire_and_forget confirmApproval(JsonObject a)
+winrt::fire_and_forget confirmApproval(JsonObject a, bool side, bool deny)
 {
-    if (dialogOpen || !a || !stillPending(a))
+    auto task = side ? pinnedTask() : selected;
+    if (dialogOpen || !task || !a || !stillPending(a, side))
         co_return;
     dialogOpen = true;
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
     try
     {
         const auto generation = connectionGeneration;
-        auto id = sessionId();
-        auto dialog = prompt(english ? L"Allow this action once?" : L"允许这次操作？", L"\uEA18",
-                             english ? L"Allow once" : L"允许一次");
+        auto id = get(task, L"id");
+        auto dialog = deny ? prompt(english ? L"Deny this request?" : L"拒绝这项请求？", L"\uE711",
+                                    english ? L"Confirm denial" : L"确认拒绝", true)
+                           : prompt(english ? L"Allow this action once?" : L"允许这次操作？", L"\uEA18",
+                                    english ? L"Allow once" : L"允许一次");
         C::StackPanel body;
         body.Spacing(12);
-        body.Children().Append(note(get(selected, L"title"), 16));
-        body.Children().Append(note(wstring(control<C::TextBlock>(L"ApprovalSource").Text()), 13, true));
-        auto operationPreview = preview(get(a, L"summary"));
-        operationPreview.BorderBrush(tone(L"WritingInk"));
-        operationPreview.BorderThickness({3, 0, 0, 0});
-        body.Children().Append(operationPreview);
+        body.Children().Append(note(get(task, L"title"), 16));
+        auto source = side ? (english ? L"Side task · "s : L"副栏任务 · "s) + get(task, L"agent") + L" · " + get(task, L"branch")
+                           : wstring(control<C::TextBlock>(L"ApprovalSource").Text());
+        body.Children().Append(note(source, 13, true));
+        auto info = approval::explain(get(a, L"summary"), english);
+        body.Children().Append(prose(info.purpose));
+        approvalDetails(body, info, L"ConfirmApprovalCommand");
         body.Children().Append(
-            note(english ? L"Only this request will be allowed." : L"仅允许当前请求，后续操作仍需单独确认。",
+            note(deny ? (english ? L"Only this request will be denied." : L"仅拒绝此任务的当前请求。")
+                      : (english ? L"Only this request will be allowed." : L"仅允许当前请求，后续操作仍需单独确认。"),
                  13, true));
         auto remaining = note(L"", 15);
         remaining.Foreground(tone(L"BlueBrush"));
@@ -548,8 +585,12 @@ winrt::fire_and_forget confirmApproval(JsonObject a)
         expiry.Children().Append(remaining);
         body.Children().Append(expiry);
         dialog.Content(body);
-        auto update = [this, id, generation, a, remaining, dialog, clock] {
-            bool valid = generation == connectionGeneration && id == sessionId() && stillPending(a);
+        auto validTarget = [this, id, generation, a, side] {
+            return generation == connectionGeneration && id == (side ? pinned : sessionId()) &&
+                   stillPending(a, side);
+        };
+        auto update = [this, validTarget, a, remaining, dialog, clock] {
+            bool valid = validTarget();
             dialog.IsPrimaryButtonEnabled(valid);
             if (!valid)
             {
@@ -580,8 +621,8 @@ winrt::fire_and_forget confirmApproval(JsonObject a)
         timer.Stop();
         if (result == C::ContentDialogResult::Primary)
         {
-            if (generation == connectionGeneration && id == sessionId() && stillPending(a))
-                action(L"Allow", get(a, L"id"));
+            if (validTarget())
+                action(side ? (deny ? L"OtherDeny" : L"OtherAllow") : L"Allow", get(a, L"id"));
             else if (ready)
                 actionError(L"STALE_APPROVAL");
         }
@@ -628,7 +669,7 @@ winrt::fire_and_forget removePlan(int i)
 }
 winrt::fire_and_forget removeChat(JsonObject task)
 {
-    if (!ready || dialogOpen || submittingMessage || get(task, L"mode") != L"chat" || busy(get(task, L"status")))
+    if (!ready || dialogOpen || pendingSends.contains(get(task, L"id")) || get(task, L"mode") != L"chat" || busy(get(task, L"status")))
         co_return;
     dialogOpen = true;
     try
@@ -686,6 +727,9 @@ winrt::fire_and_forget removeChat(JsonObject task)
                             text(L"OtherLog", L"");
                         }
                         settingsByDraft.erase(id);
+                        draftRoutes.erase(id);
+                        if (routeOwner == id)
+                            routeOwner.clear();
                         auto removed = [&](auto const &p) { return p.task == id; };
                         std::erase_if(previousPages, removed);
                         std::erase_if(nextPages, removed);

@@ -84,6 +84,8 @@ ReviewDecision readDecision(JsonObject report)
     decision.clock = localClock(value.substr(split + 3, reason - split - 3));
     if (reason != wstring::npos && value.substr(reason + 3) != L"用户手动确认当前快照")
         decision.reason = value.substr(reason + 3);
+    if (decision.reason == L"未填写意见" || decision.reason == L"No notes added")
+        decision.reason.clear();
     return decision;
 }
 // Keep the timeline at its reading position while inspecting a long request or note.

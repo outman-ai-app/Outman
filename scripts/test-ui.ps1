@@ -1,17 +1,18 @@
 param(
  [string]$Configuration='Debug',[string]$Executable,
  [switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$ReviewOnly,[switch]$UsageOnly,[switch]$WaiverOnly,[switch]$StopChecksOnly,[switch]$TooltipOnly,[switch]$WorktreeOnly,[switch]$OpenWorktreeFolder,
- [switch]$ParallelOnly,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,
- [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,
+ [switch]$ParallelOnly,[switch]$PaneDraftsOnly,[switch]$GeneralOnly,[switch]$ThemeOnly,[switch]$NotificationOnly,[switch]$NotificationMouse,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$ScheduleOnly,
+ [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$ClaudeSmoke,[switch]$AllowPaidClaudeCodeProxy,
  [switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$ChecksOnly,[switch]$InboxOnly,[switch]$CrossInboxOnly,[switch]$PreparationOnly,[switch]$FiltersOnly,
  [switch]$TrayOnly,[switch]$TrayMouse,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots,
- [switch]$DisplayOnly,[switch]$ReaderOnly,[switch]$DragTitle,[ValidateRange(1,960)][int]$ExpectedDpi,
+ [switch]$DisplayOnly,[switch]$ReaderOnly,[switch]$LongApprovalOnly,[switch]$CrossDisplay,[switch]$DragTitle,[ValidateRange(1,960)][int]$ExpectedDpi,
  [ValidateRange(0,300)][int]$DisplayPause,[ValidateRange(0,1440)][int]$SoakMinutes
 )
 $ErrorActionPreference='Stop'
-if(($DragTitle -or $ExpectedDpi -or $DisplayPause -or $SoakMinutes) -and !$DisplayOnly){throw 'Display options require -DisplayOnly'}
+if(($CrossDisplay -or $DragTitle -or $ExpectedDpi -or $DisplayPause -or $SoakMinutes) -and !$DisplayOnly){throw 'Display options require -DisplayOnly'}
 if($OpenWorktreeFolder -and !$WorktreeOnly){throw 'Folder test requires -WorktreeOnly'}
 if($TrayMouse -and !$TrayOnly){throw 'Use -TrayMouse with -TrayOnly'}
+if($NotificationMouse -and !$NotificationOnly){throw 'Use -NotificationMouse with -NotificationOnly'}
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 . "$PSScriptRoot/test-picker.ps1"
 . "$PSScriptRoot/test-input.ps1"
@@ -23,11 +24,18 @@ $dir=Join-Path ([IO.Path]::GetTempPath()) "AW-UI-$testId"
 function Open-TestWindow([string]$status='就绪',[switch]$Local,[switch]$Compact) {
  $arguments=@("--ui-test=$testId")
  if(!$Local){$arguments=@('--demo')+$arguments}
+ if($ClaudeSmoke){$arguments+='--allow-saved-test-credentials'}
+ if($ClaudeSmoke){$arguments+='--allow-saved-test-credentials'}
  if($CredentialSmoke){
   if(!$Local -or !$smokeProfile){throw 'Missing disposable local profile'}
   $argsForTest=@{Environment=@{LOCALAPPDATA=$smokeProfile;USERPROFILE=$smokeProfile;HOME=$smokeProfile;CODEX_HOME=(Join-Path $smokeProfile ".codex")};WorkingDirectory=$smokeProfile}
   if(!$AllowPaidCodeProxy){$argsForTest.ArgumentList=$arguments}
   $script:proc=Start-Process -FilePath $Executable @argsForTest -PassThru -WindowStyle Hidden
+}elseif($ScheduleOnly){
+  $gitPath=(Get-Command git -ErrorAction Stop).Source
+  $testPath=(Split-Path -Parent $gitPath)+';'+(Join-Path $env:SystemRoot 'System32')
+  $testEnv=@{LOCALAPPDATA=$dir;APPDATA=$dir;USERPROFILE=$dir;HOME=$dir;CODEX_HOME=(Join-Path $dir 'codex-home');CLAUDE_CONFIG_DIR=(Join-Path $dir 'claude-home');Path=$testPath}
+  $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -Environment $testEnv -PassThru -WindowStyle Hidden
  }elseif($UsageOnly){
   $envForTest=@{CODEX_HOME=(Join-Path $dir 'codex-home');CLAUDE_CONFIG_DIR=(Join-Path $dir 'claude-home');USERPROFILE=$dir;HOME=$dir}
   $script:proc=Start-Process -FilePath $Executable -ArgumentList $arguments -Environment $envForTest -PassThru -WindowStyle Hidden
@@ -69,6 +77,14 @@ function Wait-Control([string]$key,[switch]$ByName){
   if($item -and $item.Current.IsEnabled){return $item}
   Start-Sleep -Milliseconds 250
  };throw "Timeout $key"
+}
+function Select-Setting([string]$id,[string]$option){
+ $picker=(Wait-Control $id).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+ $picker.Expand()
+ $entry=Wait-Control $option -ByName
+ $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+ if($picker.Current.ExpandCollapseState -ne 'Collapsed'){$picker.Collapse()}
+ Start-Sleep -Milliseconds 220
 }
 function Press-Control([string]$key){
  $b=Wait-Control $key
@@ -132,8 +148,20 @@ function Wait-Evidence([string]$pattern){
   if($proc.HasExited){throw "Window exited $($proc.ExitCode) while waiting for $pattern"}
   try{$texts=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}}catch{Start-Sleep -Milliseconds 150;continue}
   if(($texts -join ' ') -match $pattern){return};Start-Sleep -Milliseconds 250
- };throw "Missing evidence $pattern"
+ }
+ if($pattern -eq 'USD 0\.850000' -and $window){
+  try{$visible=@($window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}|Where-Object {$_ -match 'USD|预算|费用|0\.\d{6}|85%'}); Write-Output ("Budget evidence visible: " + ($visible -join ' | '))}catch{Write-Output "Budget evidence snapshot failed: $($_.Exception.Message)"}
+ }
+ throw "Missing evidence $pattern"
 }
+if($ClaudeSmoke){
+ if(!$AllowPaidClaudeCodeProxy){throw 'Paid Claude testing requires -AllowPaidClaudeCodeProxy'}
+ . "$PSScriptRoot/test-live.ps1"
+ . "$PSScriptRoot/test-claude-smoke.ps1"
+ Test-ClaudeSmoke
+ return
+}
+if($AllowPaidClaudeCodeProxy -and !$ClaudeSmoke){throw 'Claude model testing requires -ClaudeSmoke'}
 if($AllowPaidCodeProxy -and !$CredentialSmoke){throw 'Paid testing requires -CredentialSmoke'}
 if($CredentialSmoke){
  . "$PSScriptRoot/test-live.ps1"
@@ -141,12 +169,24 @@ if($CredentialSmoke){
  Test-CredentialFlow
  return
 }
-$interactive=$UsageOnly -or $WaiverOnly -or $StopChecksOnly -or $CrossInboxOnly -or $InboxOnly -or $PreparationOnly -or $WorktreeOnly -or $ParallelOnly -or $TooltipOnly -or $ReviewOnly -or $ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or
- $TrayOnly -or $LayoutOnly -or $ReaderOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
+$interactive=$GeneralOnly -or $ThemeOnly -or $NotificationOnly -or $PaneDraftsOnly -or $UsageOnly -or $WaiverOnly -or $StopChecksOnly -or $CrossInboxOnly -or $InboxOnly -or $PreparationOnly -or $WorktreeOnly -or $ParallelOnly -or $TooltipOnly -or $ReviewOnly -or $ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ScheduleOnly -or
+ $TrayOnly -or $LayoutOnly -or $ReaderOnly -or $LongApprovalOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
 if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($WorktreeOnly){
+  if($GeneralOnly){
+   . "$PSScriptRoot/test-general.ps1"
+   Test-General
+  }elseif($ThemeOnly){
+   . "$PSScriptRoot/test-theme.ps1"
+   Test-ThemeSwitching
+  }elseif($NotificationOnly){
+   . "$PSScriptRoot/test-notifications.ps1"
+   Test-Notifications
+  }elseif($PaneDraftsOnly){
+   . "$PSScriptRoot/test-pane-drafts.ps1"
+   Test-PaneDrafts
+  }elseif($WorktreeOnly){
    . "$PSScriptRoot/test-worktree.ps1"
    Test-WorktreeActions
   }elseif($TooltipOnly){
@@ -156,6 +196,9 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
   }elseif($UsageOnly){
    . "$PSScriptRoot/test-usage.ps1"
    Test-UsageDashboard
+  }elseif($ScheduleOnly){
+   . "$PSScriptRoot/test-schedule.ps1"
+   Test-ScheduledDispatch
   }elseif($WaiverOnly -or $StopChecksOnly){
    . "$PSScriptRoot/test-waiver.ps1"
    Test-ReviewEvidence -Slow:$StopChecksOnly
@@ -181,6 +224,9 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
   }elseif($FiltersOnly){
    . "$PSScriptRoot/test-filters.ps1"
    Test-WorkspaceFilters
+  }elseif($LongApprovalOnly){
+   . "$PSScriptRoot/test-parallel.ps1"
+   Test-LongApproval
   }elseif($ReaderOnly){
    . "$PSScriptRoot/test-layout.ps1"
    . "$PSScriptRoot/test-reader.ps1"
@@ -197,7 +243,16 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
    Test-Tray
   }elseif($ChannelsOnly){Test-ChannelEditor}elseif($ListsOnly){Test-LocalLists}else{Test-EventStream}
  }catch{
-  if($interactive -and $proc -and !$proc.HasExited){
+  if(($NotificationOnly -or $GeneralOnly) -and (Test-Path -LiteralPath "$dir/startup.log")){
+   Get-Content -LiteralPath "$dir/startup.log" -Tail 20 | Write-Host
+  }
+  if($GeneralOnly -and $proc -and !$proc.HasExited){
+   foreach($id in 'Status','ConnectionHeading','ErrorText'){
+    $item=Find-Control $id
+    if($item){Write-Host "$($id): $($item.Current.Name)"}
+   }
+  }
+  if(($interactive -or $StreamOnly) -and $proc -and !$proc.HasExited){
    # WM_CLOSE can hide an active demo or prompt about a draft. Release only the process we started on failure.
    $proc.Kill()
    $null=$proc.WaitForExit(5000)
@@ -296,11 +351,11 @@ try{
  Press-Control Template0; Press-Control ApplyTemplate; Assert-Goal '(?s)请为当前项目制作文档.*请审阅当前分支的变更'
  (Get-Field Goal).SetValue('实现计费逻辑')
  Write-Output 'UIA navigation, board filters, artifact prompt, schedule validation, drafts and favorites'
- Press-Control Options; Assert-WithinWindow SetSystem; Assert-WithinWindow Done
+ Press-Control Options; (Get-ScrollView Settings).SetScrollPercent(-1,100); Assert-WithinWindow SetSystem; Assert-WithinWindow Done; (Get-ScrollView Settings).SetScrollPercent(-1,0)
  Press-Control Pref1; Wait-Evidence '项目与检查'
  Press-Control Pref2; Wait-Evidence '计费与文案示例'
  Press-Control Pref3; Wait-Evidence '请先打开一个任务'
- Press-Control Pref0; Press-Control SetLang;Wait-Evidence 'Appearance';Press-Control SetZh;Wait-Evidence '工作区外观'; Press-Control SetDark; Press-Control SetLight;Press-Control Done;Press-Control Language;$null=Wait-Control 'Refresh' -ByName;Press-Control Language;Press-Control Theme;Press-Control Theme
+ Press-Control Pref0; Select-Setting UiLanguage English;Wait-Evidence 'Appearance';Select-Setting UiLanguage 简体中文;Wait-Evidence '工作区外观'; Press-Control SetDark; Press-Control SetLight;Press-Control Done;Press-Control Language;$null=Wait-Control 'Refresh' -ByName;Press-Control Language;Press-Control Theme;Press-Control Theme
  Press-Control Start;Wait-Evidence 'exit 1';Wait-Evidence '检查未通过'
  Test-TerminalNavigation
  $null=Wait-Control CopyCode0
@@ -436,7 +491,7 @@ try{
  Press-Control Options;Press-Control Pref3;Wait-Evidence 'USD 2\.000000';Wait-Evidence '82%';Press-Control Done
  Write-Output 'UIA invalid limits, conversion, saved limit and refreshed spend'
  Write-Output 'UIA follow-up, budget limit and three turns restored'
- Press-Control Options;Press-Control WrapOff;Press-Control MotionOff;Press-Control SetDark;Press-Control SetLang;Wait-Evidence 'Appearance'
+ Press-Control Options;Press-Control WrapOff;Press-Control MotionOff;Press-Control SetDark;Select-Setting UiLanguage English;Wait-Evidence 'Appearance'
  Close-TestWindow
  $pref=Get-Content "$dir/window.json" -Raw|ConvertFrom-Json
  if($pref.wrapCode -ne $false -or $pref.pageMotion -ne $false){throw 'Wrap or motion preference not saved'}

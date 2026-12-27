@@ -1,4 +1,4 @@
-// Native navigation and view-only state. No scheduler or extension installs.
+// Native navigation and view-only state. Local scheduled dispatch uses the authenticated service.
 wstring page = L"Workspace", filterMode = L"AllTasks", category = L"Discover", period = L"Day",
         dimension = L"ByModel";
 bool board = false;
@@ -33,7 +33,16 @@ void adaptPages(double width)
     C::Grid::SetRowSpan(rail, side ? 2 : 1);
     rail.Padding(side ? X::Thickness{12, 22, 12, 12} : X::Thickness{8, 8, 8, 8});
     rail.BorderThickness(side ? X::Thickness{0, 0, 1, 0} : X::Thickness{0, 0, 0, 1});
-    int navColumns = side ? 1 : width >= 440 ? 5 : 3;
+    bool stackPicker = width - (side ? 188 : 0) - 2 * inset < 500;
+    for (auto id : {L"UiLanguage", L"CloseAction"})
+    {
+        auto box = control<C::ComboBox>(id);
+        C::Grid::SetRow(box, stackPicker ? 1 : 0);
+        C::Grid::SetColumn(box, stackPicker ? 0 : 1);
+        box.HorizontalAlignment(stackPicker ? X::HorizontalAlignment::Stretch : X::HorizontalAlignment::Right);
+        box.Width(stackPicker ? std::numeric_limits<double>::quiet_NaN() : 216.);
+    }
+    int navColumns = side ? 1 : width >= 440 ? 6 : 3;
     if (settingsColumns != navColumns)
     {
         settingsColumns = navColumns;
@@ -58,7 +67,7 @@ void adaptPages(double width)
             b.Padding(side ? X::Thickness{12, 10, 12, 10} : X::Thickness{3, 6, 3, 6});
             ++index;
         }
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 6; ++i)
             show(hstring(L"PrefIcon" + std::to_wstring(i)), side);
     }
     double pad = std::max(size == 2 ? 36. : 16., (width - 1120.) / 2.);
@@ -81,7 +90,7 @@ void adaptPages(double width)
         for (int i = 0; i < cols; i++)
         {
             C::ColumnDefinition c;
-            double weight = (id == L"Charts" || id==L"ActivityCharts") && i == 0 ? (usageLayout>=3?1.85:1.5) : id == L"PlanFields" && i == 0 ? 2. : 1.;
+            double weight = (id == L"Charts" || id==L"ActivityCharts") && i == 0 ? (usageLayout>=3?1.85:1.5) : 1.;
             bool fit = ((id == L"Filters" || id == L"FilesHeader") && i == 1) ||
                        ((id == L"Categories" || id == L"Period") && i == 0 && cols > 1);
             c.Width({weight, fit ? X::GridUnitType::Auto : X::GridUnitType::Star});
@@ -110,7 +119,7 @@ void adaptPages(double width)
         arrange(id, size == 2 ? 4 : 2);
     for (auto id : {L"Filters", L"Categories"})
         arrange(id, size == 2 ? 2 : 1);
-    for (auto id : {L"PlanTop", L"PlanBottom", L"PlanFields", L"ArtTop", L"ArtBottom"})
+    for (auto id : {L"PlanTop", L"PlanBottom", L"ArtTop", L"ArtBottom"})
         arrange(id, size == 0 ? 1 : 3);
     arrange(L"FilesHeader", size == 0 ? 1 : 2);
     arrange(L"UsageIntro",layout==0?1:2);
@@ -143,11 +152,138 @@ JsonArray usageBuckets;
 struct Plan
 {
     wstring title, goal, time;
-    int repeat;
+    int repeat{};
+    bool enabled{};
+    wstring projectId, agent, provider, model, lastRunDay;
+    double providerVersion{};
+    wstring permissionMode{L"read-only"};
+    int timeoutSeconds{};
+    int scheduleType{2};
+    int intervalMinutes{60};
+    unsigned weekMask{0x7f};
+    wstring date, cron;
+    long long lastRunEpoch{}, anchor{};
+    wstring id, lastMinute;
+    int scope{}, mode{}, keep{100};
+    bool network{}, children{};
+    std::vector<wstring> roots;
 };
 std::vector<Plan> plans;
 int editing = -1, detail = -1;
 std::set<int> favorites;
+void checkSchedules()
+{
+    if (!ready || demo || !service)
+        return;
+    SYSTEMTIME local{};
+    GetLocalTime(&local);
+    wchar_t clock[6]{}, day[11]{};
+    swprintf_s(clock, L"%02u:%02u", local.wHour, local.wMinute);
+    swprintf_s(day, L"%04u-%02u-%02u", local.wYear, local.wMonth, local.wDay);
+    auto weekday = (local.wDayOfWeek + 6) % 7;
+    auto nowEpoch = (long long)std::time(nullptr);
+    std::vector<Plan> due;
+    auto next = plans;
+    bool changed = false;
+    for (auto &item : next)
+    {
+        if (!item.enabled || item.projectId.empty() || item.agent.empty()) continue;
+        const auto minute = wstring(day) + L"T" + clock;
+        if (item.lastMinute >= minute && item.scheduleType != 1) continue;
+        bool isDue = item.time == clock && item.lastRunDay != day;
+        switch (item.scheduleType)
+        {
+        case 0: isDue = isDue && item.date == day; break;
+        case 1: isDue = schedule::intervalDue(nowEpoch,item.anchor,item.intervalMinutes,item.lastRunEpoch); break;
+        case 2: break;
+        case 3: isDue = isDue && (item.weekMask & (1u << weekday)); break;
+        case 4: isDue = schedule::cronMatches(item.cron,local.wMinute,local.wHour,local.wDay,local.wMonth,
+                                               local.wDayOfWeek); break;
+        default: continue;
+        }
+        if (!isDue) continue;
+        item.lastMinute = minute;
+        item.lastRunDay = day;
+        item.lastRunEpoch = nowEpoch;
+        if (item.scheduleType == 0) item.enabled = false;
+        due.push_back(item);
+        changed = true;
+    }
+    if (!changed || !updateDrafts(std::move(next)))
+        return;
+    if (page == L"Schedule" && !editingPlan) drawPlans();
+    if (editingPlan && editing >= 0 && editing < (int)plans.size())
+        for (auto const &item : due)
+            if (item.id == plans[editing].id && item.scheduleType == 0)
+                control<C::CheckBox>(L"PlanEnabled").IsChecked(false);
+    text(L"Status", (english ? L"Scheduled task "s : L"定时任务 "s) + due.front().title +
+                         (english ? L" · starting" : L" · 正在创建任务"));
+    auto api = service;
+    auto q = queue;
+    for (auto const &plan : due)
+        std::thread([this, api, q, plan] {
+            init_apartment();
+            wstring outcome = L"failed";
+            try
+            {
+                auto list = api->call(L"projects").GetNamedArray(L"projects");
+                JsonObject target{nullptr};
+                for (auto value : list)
+                    if (get(value.GetObject(), L"id") == plan.projectId)
+                        target = value.GetObject();
+                if (!target)
+                    throw hresult_error(E_FAIL, L"PROJECT_NOT_FOUND");
+                auto create = schedule::taskRequest(target.GetNamedNumber(L"version"), plan.goal, plan.agent,
+                                                    plan.provider, plan.model, plan.providerVersion);
+                auto task = api->call(L"projects/" + plan.projectId + L"/tasks", create).GetNamedObject(L"task");
+                auto taskId = get(task, L"id");
+                auto run = schedule::runRequest(task.GetNamedNumber(L"version"),plan.agent==L"codex",plan.permissionMode);
+                JsonObject policy;
+                field(policy,L"id",plan.id);
+                policy.SetNamedValue(L"scope",JsonValue::CreateNumberValue(plan.mode?plan.mode-1:plan.scope));
+                policy.SetNamedValue(L"network",JsonValue::CreateBooleanValue(plan.network));
+                policy.SetNamedValue(L"children",JsonValue::CreateBooleanValue(plan.children));
+                policy.SetNamedValue(L"seconds",JsonValue::CreateNumberValue(plan.timeoutSeconds));
+                policy.SetNamedValue(L"keep",JsonValue::CreateNumberValue(plan.keep));
+                JsonArray paths;
+                for (auto const &path:plan.roots) paths.Append(JsonValue::CreateStringValue(path));
+                policy.SetNamedValue(L"roots",paths);
+                run.SetNamedValue(L"schedule",policy);
+                api->call(L"tasks/" + taskId + L"/runs",run);
+                if (plan.keep) q.TryEnqueue([this,api,taskId] {
+                    if (api != service) return;
+                    std::set<wstring> protect{pinned,sessionId(),shellOwner};
+                    for (auto const &[key,value] : drafts) if (!value.empty()) protect.insert(key);
+                    for (auto const &[key,value] : terminals) protect.insert(key);
+                    std::thread([api,taskId,protect] {
+                        init_apartment();
+                        try {
+                            JsonObject body;
+                            field(body,L"taskId",taskId);
+                            JsonArray ids;
+                            for (auto const &id:protect) if(!id.empty()) ids.Append(JsonValue::CreateStringValue(id));
+                            body.SetNamedValue(L"protected",ids);
+                            api->call(L"schedules/retain",body);
+                        } catch (...) {diagnostic("schedule retention");}
+                    }).detach();
+                });
+                outcome = L"queued";
+            }
+            catch (hresult_error const &e)
+            {
+                diagnostic("scheduled task", e.code());
+                outcome = e.message();
+            }
+            catch (...)
+            {
+                diagnostic("scheduled task");
+            }
+            q.TryEnqueue([this, api, title = plan.title, outcome] {
+                if (api == service)
+                    text(L"Status", (english ? L"Scheduled task "s : L"定时任务 "s) + title + L" · " + outcome);
+            });
+        }).detach();
+}
 struct Template
 {
     wstring id, title, group, summary, prompt;
@@ -471,7 +607,7 @@ void drawOverview()
                 auto request = item.GetObject();
                 if (request.HasKey(L"decision"))
                     continue;
-                auto summary = note(get(request, L"summary"), 13);
+                auto summary = note(approvalTitle(request), 13);
                 summary.MaxLines(2);
                 summary.TextTrimming(X::TextTrimming::CharacterEllipsis);
                 copy.Children().Append(summary);
@@ -647,19 +783,169 @@ void drawFiles()
 }
 void editPlan(int i, Plan p)
 {
+    loadingPlan=true;
+    if (i<0 && p.projectId.empty() && project)
+    {
+        p.projectId = get(project, L"id");
+        auto selectedAgent = control<C::ComboBox>(L"Agent");
+        if (selectedAgent.SelectedIndex() >= 0)
+            p.agent = wstring(unbox_value<hstring>(selectedAgent.SelectedItem()));
+        auto route = control<C::ComboBox>(L"ComposerChannel");
+        auto index = route.SelectedIndex();
+        if (index > 0 && index <= (int)channels.Size() && !demo)
+        {
+            auto selectedRoute = channels.GetAt(index - 1).GetObject();
+            p.provider = get(selectedRoute, L"id");
+            p.providerVersion = selectedRoute.GetNamedNumber(L"version");
+            p.model = wstring(control<C::ComboBox>(L"ComposerModel").Text());
+        }
+    }
     editing = i;
     editingPlan = true;
+    auto projectPicker = control<C::ComboBox>(L"PlanProject");
+    projectPicker.PlaceholderText(english?L"Select a project":L"选择项目");
+    projectPicker.Items().Clear();
+    int selectedProject = -1;
+    for (auto value : projects)
+    {
+        auto info = value.GetObject();
+        C::ComboBoxItem item;
+        auto id = get(info, L"id");
+        item.Content(box_value(hstring(get(info, L"name"))));
+        item.Tag(box_value(hstring(id)));
+        projectPicker.Items().Append(item);
+        if (id == p.projectId) selectedProject = (int)projectPicker.Items().Size() - 1;
+    }
+    if (!p.projectId.empty() && selectedProject < 0)
+    {
+        C::ComboBoxItem item;
+        item.Content(box_value(hstring((english ? L"Unavailable project · "s : L"不可用项目 · "s) + p.projectId)));
+        item.Tag(box_value(hstring(p.projectId)));
+        projectPicker.Items().Append(item);
+        selectedProject = (int)projectPicker.Items().Size() - 1;
+    }
+    projectPicker.SelectedIndex(selectedProject);
+    auto agentPicker = control<C::ComboBox>(L"PlanAgent");
+    agentPicker.Items().Clear();
+    int selectedAgentIndex = -1;
+    for (auto value : installed)
+    {
+        auto info = value.GetObject();
+        auto id = get(info, L"id");
+        if ((id!=L"codex" && id!=L"claude") || !info.GetNamedBoolean(L"available", false)) continue;
+        C::ComboBoxItem item;
+        auto label = get(info, L"name");
+        item.Content(box_value(hstring(label.empty() ? id : label)));
+        item.Tag(box_value(hstring(id)));
+        agentPicker.Items().Append(item);
+        if (id == p.agent) selectedAgentIndex = (int)agentPicker.Items().Size() - 1;
+    }
+    if (!p.agent.empty() && selectedAgentIndex < 0)
+    {
+        C::ComboBoxItem item;
+        item.Content(box_value(hstring((english ? L"Unavailable Agent · "s : L"未检测到 Agent · "s) + p.agent)));
+        item.Tag(box_value(hstring(p.agent)));
+        agentPicker.Items().Append(item);
+        selectedAgentIndex = (int)agentPicker.Items().Size() - 1;
+    }
+    agentPicker.SelectedIndex(i<0 && selectedAgentIndex<0 && agentPicker.Items().Size()?0:selectedAgentIndex);
+    agentPicker.PlaceholderText(agentPicker.Items().Size() ? (english?L"Select agent":L"选择智能体") :
+                                                     (english?L"None found":L"未检测到"));
+    agentPicker.IsEnabled(agentPicker.Items().Size()>0);
+    using Names=X::Automation::AutomationProperties;
+    Names::SetName(projectPicker,english?L"Project":L"项目");
+    Names::SetName(agentPicker,english?L"Agent":L"智能体");
+    Names::SetName(control<C::ComboBox>(L"PlanChannel"),english?L"Provider channel":L"服务商渠道");
+    Names::SetName(control<C::ComboBox>(L"PlanModel"),english?L"Model":L"模型");
+    Names::SetName(control<C::ComboBox>(L"PlanPermission"),english?L"Session permissions":L"会话权限模式");
+    Names::SetName(control<C::ComboBox>(L"PlanTimeout"),english?L"Time limit":L"时间限制");
+    Names::SetName(control<C::ComboBox>(L"PlanKeep"),english?L"Sessions to keep":L"保留的运行会话");
+    Names::SetName(control<C::ToggleSwitch>(L"PlanNetwork"),english?L"Network access":L"使用网络");
+    Names::SetName(control<C::ToggleSwitch>(L"PlanChildren"),english?L"Allow subagents":L"允许派生子会话");
+    Names::SetName(control<C::TextBox>(L"PlanTime"),english?L"Time":L"时间");
+    Names::SetName(control<C::TextBox>(L"PlanInterval"),english?L"Interval in minutes":L"间隔分钟数");
+    Names::SetName(control<C::TextBox>(L"PlanCron"),english?L"Cron expression":L"Cron 表达式");
+    Names::SetName(control<C::CalendarDatePicker>(L"PlanDate"),english?L"Date":L"日期");
+    fillPlanChannels(p.provider,p.providerVersion,p.model);
     control<C::TextBox>(L"PlanName").Text(p.title);
     control<C::TextBox>(L"PlanGoal").Text(p.goal);
     control<C::TextBox>(L"PlanTime").Text(p.time);
-    control<C::ComboBox>(L"Frequency").SelectedIndex(p.repeat);
-    text(L"PlanError", L"");
+    planType=p.scheduleType;
+    planMask=p.weekMask;
+    planRoots=p.roots;
+    auto date=control<C::CalendarDatePicker>(L"PlanDate");
+    auto now=winrt::clock::now();
+    if (validPlanDate(p.date))
+    {
+        SYSTEMTIME local{},utc{};
+        local.wYear=(WORD)std::stoi(p.date.substr(0,4));
+        local.wMonth=(WORD)std::stoi(p.date.substr(5,2));
+        local.wDay=(WORD)std::stoi(p.date.substr(8,2));
+        local.wHour=12;
+        FILETIME ft{};
+        if (TzSpecificLocalTimeToSystemTime(nullptr,&local,&utc) && SystemTimeToFileTime(&utc,&ft))
+            now=winrt::clock::from_file_time(ft);
+    }
+    else now+=std::chrono::hours(24);
+    date.Date(now);
+    control<C::TextBox>(L"PlanInterval").Text(std::to_wstring(p.intervalMinutes));
+    control<C::TextBox>(L"PlanCron").Text(p.cron.empty()?L"0 9 * * 1-5"s:p.cron);
+    for(int k=0;k<3;++k)
+        control<C::RadioButton>(hstring(L"PlanScope"+std::to_wstring(k))).IsChecked(k==p.scope);
+    auto mode=control<C::ComboBox>(L"PlanPermission");
+    mode.Items().Clear();
+    for(auto label: english ? std::array{L"Use scope above",L"Read only",L"Edit project",L"Edit and run commands"} :
+                              std::array{L"遵循上方权限范围",L"只读",L"编辑项目",L"编辑并运行命令"})
+        mode.Items().Append(box_value(hstring(label)));
+    mode.SelectedIndex(p.mode);
+    control<C::ToggleSwitch>(L"PlanNetwork").IsOn(p.network);
+    control<C::ToggleSwitch>(L"PlanChildren").IsOn(p.children);
+    fillPlanLimit(L"PlanTimeout",i<0?3600:p.timeoutSeconds,{0,300,900,1800,3600,7200,14400,28800,86400});
+    fillPlanLimit(L"PlanKeep",p.keep,{0,1,5,10,25,50,100,200});
+    control<C::CheckBox>(L"PlanEnabled").IsChecked(p.enabled);
+    drawPlanRoots();
+    syncPlanScheduleFields();
+    show(L"PlanError",false);
+    planDirty=i<0;
+    loadingPlan=false;
+    planStatus();
+    drawPlanHistory();
     drawPlans();
     control<C::ScrollViewer>(L"ScheduleView").ChangeView(nullptr, 0.0, nullptr, true);
     control<C::TextBox>(L"PlanName").Focus(X::FocusState::Programmatic);
 }
 int planDay = -1;
 bool editingPlan = false;
+bool planIncludesWeekday(Plan const &p, int day)
+{
+    if (p.scheduleType == 2) return true;
+    if (p.scheduleType == 3) return (p.weekMask & (1u << day)) != 0;
+    using namespace std::chrono;
+    SYSTEMTIME local{};
+    GetLocalTime(&local);
+    auto today = sys_days{year{local.wYear}/local.wMonth/local.wDay};
+    auto next = today + days{(day + 7 - int((local.wDayOfWeek+6)%7))%7};
+    if (p.scheduleType == 0) return p.date == schedule::dateString(year_month_day{next});
+    if (p.scheduleType == 1) return true;
+    schedule::Cron c;
+    auto d = year_month_day{next};
+    return c.parse(p.cron) && c.date(unsigned(d.day()),unsigned(d.month()),(day+1)%7);
+}
+wstring planFrequency(Plan const &p)
+{
+    if (p.scheduleType == 0) return (english ? L"Once · "s : L"一次 · "s) + p.date;
+    if (p.scheduleType == 1) return (english ? L"Every "s : L"每隔 "s) + std::to_wstring(p.intervalMinutes) +
+        (english ? L" minutes" : L" 分钟");
+    if (p.scheduleType == 2) return english ? L"Daily" : L"每天";
+    if (p.scheduleType == 4) return L"Cron · " + p.cron;
+    auto days = english ? std::array{L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat", L"Sun"}
+                        : std::array{L"一", L"二", L"三", L"四", L"五", L"六", L"日"};
+    wstring value = english ? L"Weekly · " : L"每周 ";
+    for (int day = 0; day < 7; ++day)
+        if (p.weekMask & (1u << day)) value += wstring(days[day]) + L" ";
+    return value;
+}
+#include "ScheduleEditor.inl"
 void drawPlans()
 {
     showLocalStatus(true);
@@ -667,6 +953,7 @@ void drawPlans()
     list.Clear();
     if (plans.empty())
         planDay = -1;
+    show(L"ScheduleHeading",!editingPlan);
     show(L"WeekPreview", !editingPlan && !plans.empty());
     show(L"EmptyPlan", !editingPlan && plans.empty());
     show(L"PlanList", !editingPlan && !plans.empty());
@@ -683,9 +970,9 @@ void drawPlans()
     for (int i = 0; i < (int)plans.size(); i++)
     {
         for (int d = 0; d < 7; d++)
-            if (schedule::includes(plans[i].repeat, d))
+            if (planIncludesWeekday(plans[i], d))
                 ++totals[d];
-        if (planDay < 0 || schedule::includes(plans[i].repeat, planDay))
+        if (planDay < 0 || planIncludesWeekday(plans[i], planDay))
             order.push_back(i);
     }
     std::stable_sort(order.begin(), order.end(),
@@ -711,19 +998,21 @@ void drawPlans()
     for (int i : order)
     {
         auto p = plans[i];
-        auto freq = wstring(unbox_value<hstring>(
-            control<C::ComboBox>(L"Frequency").Items().GetAt(p.repeat).as<C::ComboBoxItem>().Content()));
+        auto freq = planFrequency(p);
+        if (p.scheduleType != 1 && p.scheduleType != 4) freq += L"   " + p.time;
         C::Grid row;
-        auto b = tile(L"EditPlan" + std::to_wstring(i), p.title, p.goal, [this, i, p] { editPlan(i, p); });
+        auto b = tile(L"EditPlan" + std::to_wstring(i), p.title, p.goal, [this, i] { if (i < (int)plans.size()) editPlan(i, plans[i]); });
         auto copy = b.Content().as<C::StackPanel>();
         auto desc = copy.Children().GetAt(1).as<C::TextBlock>();
         desc.MaxLines(2);
         desc.TextTrimming(X::TextTrimming::CharacterEllipsis);
-        auto when = note(freq + L"   " + p.time + (english ? L"     Draft" : L"     草稿"), 13);
+        auto when = note(freq +
+                         (p.enabled ? (english ? L"     Enabled" : L"     已启用")
+                                    : (english ? L"     Paused" : L"     已暂停")), 13);
         when.Foreground(tone(L"BlueBrush"));
         copy.Children().InsertAt(0, when);
-        X::Automation::AutomationProperties::SetName(b, p.title + L" " + freq + L" " + p.time +
-                                                            (english ? L" Edit draft" : L" 编辑草稿"));
+        X::Automation::AutomationProperties::SetName(b, p.title + L" " + freq +
+            (p.enabled ? (english ? L" Enabled" : L" 已启用") : (english ? L" Paused" : L" 已暂停")));
         b.Margin({0, 0, 82, 0});
         row.Children().Append(b);
         C::Button del;
@@ -1045,18 +1334,23 @@ JsonArray installed;
 #include "ProviderEditor.inl"
 #include "Channels.inl"
 #include "Providers.inl"
+#include "General.inl"
+#include "Notifications.inl"
 void drawSettings()
 {
     drawRunLimits();
-    group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref4", L"Pref3"});
+    group(pref, {L"Pref0", L"Pref1", L"Pref2", L"Pref4", L"Pref3", L"Pref5"});
     show(L"GeneralSection", pref == L"Pref0");
+    show(L"NotificationSection", pref == L"Pref5");
     show(L"ProjectSection", pref == L"Pref1");
     show(L"AgentSection", pref == L"Pref2");
     show(L"ProviderSection", pref == L"Pref4");
     show(L"ProviderOverlay", pref == L"Pref4" && channelEditing);
+    show(L"TaskSection", pref == L"Pref3");
     if (!demo)
         channelControls();
-    show(L"TaskSection", pref == L"Pref3");
+    drawGeneral();
+    drawNotifications();
     auto chosen = root.RequestedTheme() == X::ElementTheme::Default ? L"SetSystem"s
                   : root.RequestedTheme() == X::ElementTheme::Dark  ? L"SetDark"s
                                                                     : L"SetLight"s;
@@ -1072,15 +1366,13 @@ void drawSettings()
     }
     group(wrapCode ? L"WrapOn" : L"WrapOff", {L"WrapOn", L"WrapOff"});
     group(pageMotion ? L"MotionSystem" : L"MotionOff", {L"MotionSystem", L"MotionOff"});
-    text(L"LangTitle", english ? L"Interface language" : L"界面语言");
-    group(english ? L"SetLang" : L"SetZh", {L"SetLang", L"SetZh"});
-    for (auto id : {english ? L"SetLang" : L"SetZh", wrapCode ? L"WrapOn" : L"WrapOff",
+    for (auto id : {wrapCode ? L"WrapOn" : L"WrapOff",
                     pageMotion ? L"MotionSystem" : L"MotionOff"})
     {
         button(id).Background(control<C::Border>(L"Composer").Background());
         button(id).FontWeight(control<C::TextBlock>(L"Title").FontWeight());
     }
-    for (auto id : {english ? L"SetZh" : L"SetLang", wrapCode ? L"WrapOff" : L"WrapOn",
+    for (auto id : {wrapCode ? L"WrapOff" : L"WrapOn",
                     pageMotion ? L"MotionOff" : L"MotionSystem"})
         button(id).ClearValue(C::Control::FontWeightProperty());
     text(L"ProjectInfo", project ? get(project, L"name") + L"    ·    " + get(project, L"branch")
@@ -1225,6 +1517,8 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
     {
         recordPage();
     }
+    if (changed && !lastError.empty())
+        actionError(L"");
     if (page == L"Usage" && changed)
     {
         usageTimer.Stop();
@@ -1233,6 +1527,8 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
         usageQuery.clear();
     }
     page = target;
+    if (page == L"Options")
+        adaptPages(root.ActualWidth());
     if (page == L"Usage" && changed)
     {
         forceUsageScan = includeUsageLogs;
@@ -1244,6 +1540,8 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
     if (page == L"Options")
     {
         pref = settingsTab;
+        readLogin();
+        control<C::AutoSuggestBox>(L"SettingsSearch").Text(L"");
         limitsSaved = false;
         spendingTask.clear();
         control<C::ScrollViewer>(L"Settings").ChangeView(nullptr, 0.0, nullptr, true);
@@ -1259,7 +1557,7 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
         reveal(control<X::FrameworkElement>(hstring(page == L"Workspace" ? L"MainPanel"s
                                                     : page == L"Options" ? L"SettingsFrame"s
                                                                          : page + L"View")));
-    if (ready)
+    if (ready && (page != L"Options" || pref == L"Pref3"))
         refresh();
 }
 void prefill(wstring s)
@@ -1311,7 +1609,11 @@ bool pageCommand(wstring const &n)
     if (n.starts_with(L"Pref"))
     {
         bool changed = pref != n;
+        if (changed && !lastError.empty())
+            actionError(L"");
         pref = n;
+        if (pref == L"Pref0")
+            readLogin();
         if (pref == L"Pref4")
             reloadProviders();
         drawSettings();
@@ -1320,6 +1622,7 @@ bool pageCommand(wstring const &n)
                          : pref == L"Pref1" ? L"ProjectSection"
                          : pref == L"Pref2" ? L"AgentSection"
                          : pref == L"Pref4" ? L"ProviderSection"
+                         : pref == L"Pref5" ? L"NotificationSection"
                                             : L"TaskSection"));
         if (pref == L"Pref3" && selected)
             refresh();
@@ -1463,12 +1766,6 @@ bool pageCommand(wstring const &n)
         drawFiles();
         return true;
     }
-    if (n == L"SetLang" || n == L"SetZh")
-    {
-        if (english != (n == L"SetLang"))
-            action(L"Language");
-        return true;
-    }
     if (n == L"SetDark" || n == L"SetLight" || n == L"SetSystem")
     {
         chooseTheme(n == L"SetSystem"  ? X::ElementTheme::Default
@@ -1512,31 +1809,18 @@ bool pageCommand(wstring const &n)
     }
     if (n == L"AddPlan" || n == L"EmptyPlan")
     {
-        editPlan(-1, {L"", L"", L"09:00", 0});
+        Plan fresh{L"", L"", L"09:00", 0};
+        fresh.scheduleType = 0;
+        editPlan(-1, fresh);
         return true;
     }
     if (n == L"SavePlan" || n == L"CancelPlan")
     {
         if (n == L"SavePlan")
         {
-            auto val = [this](hstring key) { return wstring(control<C::TextBox>(key).Text()); };
-            Plan p{val(L"PlanName"), val(L"PlanGoal"), val(L"PlanTime"),
-                   control<C::ComboBox>(L"Frequency").SelectedIndex()};
-            auto &t = p.time;
-            if (p.title.find_first_not_of(L" \t\n\r") == wstring::npos ||
-                p.goal.find_first_not_of(L" \t\n\r") == wstring::npos || p.repeat < 0)
-            {
-                text(L"PlanError", (english ? L"Enter a name, repeat schedule and instructions."
-                                            : L"请填写名称、重复周期和任务内容。"));
-                return true;
-            }
-            if (!validPlanTime(t))
-            {
-                text(L"PlanError",
-                     (english ? L"Enter a time from 00:00 to 23:59." : L"时间格式应为 00:00 至 23:59。"));
-                return true;
-            }
-            text(L"PlanError", L"");
+            Plan p;
+            if (editing >= 0) p=plans.at(editing);
+            if (!readPlan(p)) return true;
             auto next = plans;
             if (editing < 0)
                 next.push_back(p);
@@ -1549,6 +1833,7 @@ bool pageCommand(wstring const &n)
             planDay = -1;
         editingPlan = false;
         drawPlans();
+        control<C::ScrollViewer>(L"ScheduleView").ChangeView(nullptr,0.,nullptr,true);
         button(plans.empty() ? L"EmptyPlan" : L"AddPlan").Focus(X::FocusState::Programmatic);
         return true;
     }
@@ -1591,8 +1876,11 @@ bool pageCommand(wstring const &n)
             return wstring(control<C::TextBlock>(hstring(prefix + std::to_wstring(i))).Text());
         };
         auto time = presetText(L"PresetTime");
-        editPlan(-1, {presetText(L"PresetTitle"), presetText(L"PresetGoal"), time.substr(time.size() - 5),
-                      std::array<int, 6>{1, 0, 2, 3, 0, 3}.at(i)});
+        Plan preset{presetText(L"PresetTitle"), presetText(L"PresetGoal"), time.substr(time.size() - 5),
+                      std::array<int, 6>{1, 0, 2, 3, 0, 3}.at(i)};
+        preset.scheduleType = preset.repeat ? 3 : 2;
+        preset.weekMask = schedule::legacyMask(preset.repeat);
+        editPlan(-1, preset);
         return true;
     }
     return false;

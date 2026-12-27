@@ -127,6 +127,12 @@ if (
       });
     }
   }
+  Object.assign(ledger.entries[0], {
+    estimate: 30000,
+    paid: 27000,
+    providerVersion: 1,
+    reconciledAt: at,
+  });
   db.save("tasks", task);
   db.save("settings", { id: "cost", days: {}, ledger });
   db.db.close();

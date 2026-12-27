@@ -70,9 +70,48 @@ function Test-IdleWindow([string]$draft){
  }while($true)
  Write-Output "T17 idle samples=$samples, same processes and draft"
 }
+function Test-CrossDisplay([string]$draft,[uint32]$initialDpi){
+ $handle=$proc.MainWindowHandle
+ $changedDpi=$false
+ $origin=[Windows.Forms.Screen]::FromHandle($handle)
+ $peers=@([Windows.Forms.Screen]::AllScreens | Where-Object DeviceName -ne $origin.DeviceName)
+ if(!$peers.Count){throw 'Cross-display test requires two active displays'}
+ foreach($target in ($peers+@($origin))){
+  $area=$target.WorkingArea
+  # Center a small physical rectangle first, then resize in the target DPI.
+  $x=[int]($area.Left+($area.Width-480)/2)
+  $y=[int]($area.Top+($area.Height-420)/2)
+  if(![DemoLayout]::SetWindowPos($handle,0,$x,$y,480,420,20)){throw "Cannot move to $($target.DeviceName)"}
+  Start-Sleep -Milliseconds 500
+  if([Windows.Forms.Screen]::FromHandle($handle).DeviceName -ne $target.DeviceName){throw "Window did not move to $($target.DeviceName)"}
+  $dpi=[DemoLayout]::GetDpiForWindow($handle)
+  if(!$dpi){throw 'DPI unavailable after moving the window'}
+  $scale=$dpi/96.0
+  $height=[Math]::Min(700,[int][Math]::Floor($area.Height/$scale)-12)
+  $width=[Math]::Min(1100,[int][Math]::Floor($area.Width/$scale)-12)
+  if($width -lt 800 -or $height -lt 450){throw "Not enough space on $($target.DeviceName) at DPI $dpi"}
+  if(![DemoLayout]::SetWindowPos($handle,0,($area.Left+4),($area.Top+4),0,0,21)){throw 'Cannot position within target display'}
+  Set-DemoSize $width $height
+  Assert-DisplayControls @('Goal','Start','Sidebar','Theme','New','Search')
+  Set-DemoSize 480 $height
+  Assert-DisplayControls @('Goal','Start','Sidebar','Theme')
+  (Wait-Control Goal).SetFocus()
+  Assert-DemoFocus Goal
+  Assert-Goal ('^'+[regex]::Escape($draft)+'$')
+  if($target.DeviceName -eq $origin.DeviceName){
+   if($dpi -ne $initialDpi){throw "Original DPI was $initialDpi, now $dpi"}
+  }elseif($dpi -ne $initialDpi){$changedDpi=$true}
+  Write-Output "T17 $($target.DeviceName) DPI=$dpi wide/narrow controls, focus and draft OK"
+ }
+ if(!$changedDpi){throw "Displays share the initial DPI $initialDpi. A mixed-DPI transition still needs verification"}
+ Write-Output 'T17 mixed-DPI move and return passed'
+}
 function Test-DemoDisplay {
  $old=[DemoLayout]::SetThreadDpiAwarenessContext(-4)
  try{
+  if($CrossDisplay -and [Windows.Forms.Screen]::AllScreens.Count -lt 2){
+   throw 'Cross-display test requires two active displays'
+  }
   Open-TestWindow
   $handle=$proc.MainWindowHandle
   $dpi=[DemoLayout]::GetDpiForWindow($handle)
@@ -127,6 +166,7 @@ function Test-DemoDisplay {
   Assert-Goal "^$draft$"
   if([DemoLayout]::GetDpiForWindow($handle) -ne $dpi){throw 'DPI changed during test'}
   Write-Output "T17 DPI $dpi maximize, restore, keyboard, draft OK"
+  if($CrossDisplay){Test-CrossDisplay $draft $dpi}
   if($SoakMinutes){
    Set-DemoSize $wide $height
    Test-IdleWindow $draft

@@ -488,6 +488,7 @@ void appendActivity(C::StackPanel parent, JsonObject e, JsonObject task)
 {
     auto kind = get(e, L"type");
     wstring detail;
+    approval::Explanation info;
     if (kind == L"approval.created")
     {
         for (auto item : task.GetNamedArray(L"approvals", JsonArray()))
@@ -498,10 +499,11 @@ void appendActivity(C::StackPanel parent, JsonObject e, JsonObject task)
             auto result = get(a, L"decision");
             if (result.empty())
                 return;
+            info = approval::explain(get(a, L"summary"), english);
             detail = (result == L"allow"  ? (english ? L"Allowed once" : L"已允许一次")
                       : result == L"deny" ? (english ? L"Denied" : L"已拒绝")
                                           : (english ? L"Expired" : L"已过期")) +
-                     L"   ·   "s + get(a, L"summary");
+                     L"   ·   "s + info.purpose;
         }
     }
     else if (kind.starts_with(L"run."))
@@ -516,6 +518,11 @@ void appendActivity(C::StackPanel parent, JsonObject e, JsonObject task)
     activity.BorderBrush(tone(kind == L"approval.created" ? L"BlueBrush" : L"History"));
     activity.Child(line);
     parent.Children().Append(activity);
+    if (!info.details.empty())
+    {
+        info.impact.clear();
+        approvalDetails(parent, info, hstring(L"ApprovalHistory_" + get(e, L"approvalId")));
+    }
 }
 
 #include "Activity.inl"
@@ -806,8 +813,9 @@ void drawThread(JsonObject task)
         avatar.Child(icon);
         head.Children().Append(avatar);
         auto title = demo ? (english ? L"Demo agent"s : L"演示 Agent"s) : get(task, L"agent");
-        if (!get(task, L"model").empty())
-            title += L"  ·  " + get(task, L"model");
+        auto route = run.GetNamedObject(L"route", task);
+        if (!get(route, L"model").empty())
+            title += L"  ·  " + get(route, L"model");
         if (repair)
             title += english ? L"  ·  Repair" : L"  ·  修复";
         if (latest && !task.HasKey(L"cleanedAt") && get(task, L"status") == L"needs_review")

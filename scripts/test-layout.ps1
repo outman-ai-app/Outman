@@ -39,6 +39,8 @@ public static class DemoLayout {
  [DllImport("user32")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr key,IntPtr data);
  [DllImport("user32")] static extern uint MapVirtualKey(uint key,uint mode);
  public static bool Ctrl(IntPtr h,uint process,uint vk) {return Chord(h,process,vk,false);}
+ [DllImport("user32")] public static extern int GetWindowLong(IntPtr h,int index);
+ public static bool ToggleTop(IntPtr h,uint process){return Chord(h,process,80,true,true);}
  public static bool ShiftEnter(IntPtr h,uint process) {return Chord(h,process,13,true);}
  public static bool ShiftTab(IntPtr h,uint process) {return Chord(h,process,9,true);}
  public static bool StopShortcut(IntPtr h,uint process) {return Chord(h,process,117,true,true);}
@@ -72,8 +74,13 @@ function Set-DemoSize([int]$width,[int]$height){
  $scale=[DemoLayout]::GetDpiForWindow($h)/96.0
  if(![DemoLayout]::SetWindowPos($h,0,0,0,[int]($width*$scale),[int]($height*$scale),22)){throw 'Demo resize failed'}
  Start-Sleep -Milliseconds 420
- $rect=$window.Current.BoundingRectangle
- if([Math]::Abs($rect.Width/$scale-$width) -gt 2 -or [Math]::Abs($rect.Height/$scale-$height) -gt 2){throw "Wrong bounds $rect at scale $scale"}
+ for($i=0;$i -lt 20;$i++){
+  if($proc.HasExited){throw "Window exited during resize: $($proc.ExitCode)"}
+  $rect=$window.Current.BoundingRectangle
+  if(!$rect.IsEmpty -and [Math]::Abs($rect.Width/$scale-$width) -le 2 -and [Math]::Abs($rect.Height/$scale-$height) -le 2){return}
+  Start-Sleep -Milliseconds 100
+ }
+ throw "Wrong bounds $rect at scale $scale"
 }
 function Save-LayoutShot([string]$name,$popupItem=$null){
  if(!$Screenshots){return}
@@ -117,7 +124,7 @@ function Assert-DemoFocus([string]$id){
  throw "Expected focus $id, actual $($focus.Current.AutomationId) $($focus.Current.Name) enabled $($item.Current.IsEnabled) at $($MyInvocation.ScriptLineNumber)"
 }
 function Press-DemoCtrl([int]$vk){
- if($vk -notin 13,66,67,75,78,83,188){throw 'Unexpected shortcut'}
+ if($vk -notin 13,66,67,70,75,78,83,188){throw 'Unexpected shortcut'}
  for($i=0;$i -lt 20;$i++){
   if($proc.HasExited){throw "Window exited before Ctrl+$vk"}
   if([DemoLayout]::Ctrl($proc.MainWindowHandle,$proc.Id,$vk)){break}
@@ -158,7 +165,7 @@ function Test-WorkspaceLayout {
    Press-Key 27; Assert-DemoFocus Goal
    if(Find-Control Settings){throw 'Esc did not leave settings'}
    Press-DemoCtrl 188; Assert-DemoFocus Pref0
-   foreach($next in 'Pref1','Pref2','Pref4','Pref3','SetLight'){Press-Key 9; Assert-DemoFocus $next}
+   foreach($next in 'Pref1','Pref2','Pref4','Pref3','UiLanguage','RestoreSessions','ContinueUpdate','StayOnTop','CloseAction','ConfirmExit','SetLight'){Press-Key 9; Assert-DemoFocus $next}
    Press-Control Done; Assert-DemoFocus Goal
    Press-DemoCtrl 66
    if(Find-Control New){throw 'Sidebar stayed open'}

@@ -20,6 +20,10 @@ export type Entry = {
   price?: Price;
   estimate: number | null;
   paid?: number;
+  providerVersion?: number;
+  requestHash?: string;
+  billHash?: string;
+  reconciledAt?: string;
   cli?: number;
 };
 export type Ledger = {
@@ -98,6 +102,7 @@ export function record(ledger: Ledger, item: Omit<Entry, "estimate">) {
 export function reconcile(ledger: Ledger, id: string, paid: number) {
   const row = ledger.entries.find((e) => e.id === id);
   ensure(row && valid(paid), "UNKNOWN_BILL");
+  ensure(row.paid === undefined || row.paid === paid, "BILL_CONFLICT");
   row.paid = paid;
 }
 export const effective = (e: Entry) => e.paid ?? e.estimate ?? e.cli ?? null;

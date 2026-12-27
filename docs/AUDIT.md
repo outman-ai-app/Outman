@@ -1,5 +1,122 @@
 # Windows Alpha 审计
 
+## 2026-12-27 · T17 单屏 DPI 完整回归
+
+对当前 `apps/windows/x64/Debug/outman.exe` 分别设置 Windows 单屏缩放并运行 `scripts/test-ui.ps1 -DisplayOnly -ExpectedDpi <DPI>`。各档测试前核对 `GetDpiForSystem` 返回值，测试后窗口正常关闭。
+
+| 缩放 | DPI | 结果 |
+| --- | ---: | --- |
+| 100% | 96 | 通过。1100×700、480×700、最大化、还原、导航焦点和草稿保留。 |
+| 125% | 120 | 通过。1100×700、480×700、最大化、还原、导航焦点和草稿保留。 |
+| 150% | 144 | 通过。1100×700、480×700、最大化、还原、导航焦点和草稿保留。 |
+| 175% | 168 | 通过。1100×700、480×700、最大化、还原、导航焦点和草稿保留。测试后恢复到该原始缩放。 |
+| 200% | 192 | 通过。屏幕工作区限制测试窗口高度为 660，宽窗、窄窗、最大化、还原、导航焦点和草稿保留均通过。 |
+
+仅一块活动屏幕，跨屏仍待第二块显示器。上述工作区和测试均未修改屏幕分辨率。
+
+## 2026-12-27 · 预算页刷新修复和修复版完整审计
+
+- 根因是从任务菜单直接进入任务预算页时，`navigate()` 清空了用量状态，但没有触发后续刷新。预算页面因而只显示软预算，漏掉当前任务的已用金额。现在从该入口进入预算分类也会刷新当前任务账本。全量 UI 回归确认显示 USD 0.850000、85%，后续续聊后 USD 1.650000、165%，保存 2 美元预算和时限后重开显示 82%。
+- 设置总览测试先把 `Settings` 滚动到主题卡片所在区域，再核对卡片边界。原断言保留，未降低断言。
+- 修复版独立包 `dist/final-review-fix1/outman-windows-x64.zip` 为 75,951,272 字节，SHA-256 `2838373E0CB6D9F8C020617AC29B7584B655976EDBCDC47816C541B14E26FEDA`。解压包与发布目录 213/213 文件一致，扫描通过。包内契约与 Nitro 专项 16/16 通过。验证 118 个已加载模块、私有 WinUI、签名 Node、单一回环监听、未认证请求 401 和退出回收。
+- 完整 `audit-windows.ps1 -ApprovalTimeout` 通过。UI 自动化覆盖会话、任务隔离、渠道、检查与返工、CSV/Markdown、用量预算、设置、断线恢复和审批。实际等待 120 秒后审批失效，工作目录保持干净。`test:windows` 通过；类型、契约、服务端测试通过（82 项中 78 通过、4 项因未安装本机 Claude Code 而跳过）；工作区名称检查和 `git diff --check` 通过。未调用真实模型。
+- 同一修复版发布目录在 175%（168 DPI）下通过宽窄布局、最大化/还原、焦点和草稿保留测试。其余四档单屏缩放的当前 Debug 实测记录见本节上方 T17 表格。
+
+## 2026-12-27 · 最新代码候选包审计状态
+
+为保留既有 `scroll-review` 产物，在新目录 `dist/final-review-20261227` 生成候选包。ZIP SHA-256 为 `30D9F2D93C5006B66710D9088F8418B72E3FDC3550424EC01E6AD0E6D03993A2`。解压目录与包内共 213 个文件逐项匹配，扫描通过；包内 16 项服务端回归通过，便携启动、私有 WinUI/Node、单一回环监听和未认证 401 检查通过。
+
+完整 UI 回归尚未通过。第一次运行在设置页 `SetSystem` 控件边界检查失败，后来等待条件使用了错误的辅助功能文字而再次失败。第三次完整回归仍在 `SetSystem` 处报告空边界，未更改或删除断言。第四次越过该处后，在任务预算页面没有找到预期的 `USD 0.850000`，流程中止。上述失败均未判为通过，候选包目前不能视为完成审计。下一步先独立重现并诊断 SetSystem 边界和预算金额两个问题，再对未改弱断言的当前代码重新构建和完整审计。
+
+## 2026-12-27 · 当前 Debug 双栏和 ConPTY 回归
+
+运行 `pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/Debug/outman.exe -ParallelOnly`，退出码 0。当前客户端验证双栏副栏审批可达、拒绝后主栏和草稿保留、终端工作目录与输出隔离、终端实测列行从 39×20 变为 39×14、中文键入及 Ctrl+C、独立滚动与 Shell 切换、PowerShell 工作目录、多行执行取消或确认以及返回 cmd。此回归使用临时项目和离线演示 Agent，不调用模型。既有颜色显示证据见 2026-12-25 原生终端记录。本轮没有重复旧测试，也没有扩展对 ANSI 全色域或输入法候选的结论。
+
+同一当前 Debug 版另运行 `pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/Debug/outman.exe -DisplayOnly -ExpectedDpi 168`，通过。单屏为 2560×1440，工作区 2560×1356，实测 168 DPI（175%）。宽窗 1100×700 与窄窗 480×700、最大化、还原、导航焦点和草稿保留通过。其余单屏 DPI 见上方 T17 完整回归记录。跨屏仍未验证。
+
+## 2026-12-27 · CodeProxy Claude Code 和多 Agent 服务商
+
+- 编辑服务商时可声明 Anthropic 与 Responses 两种接口。旧的 `protocol` 单接口文档可继续读取，任务验证与网关转发按当前 Agent 选择对应接口。服务端类型检查通过，`tests/m3.server.test.mjs`、`tests/provider.server.test.mjs` 和 `tests/claude.server.test.mjs` 合计 20/20，无跳过。PowerShell 中通过 `scripts/test-ui.ps1 -ChannelsOnly` 验证新增渠道默认支持两类、CodeProxy 预设仅勾选 Codex、保存重开保留能力。
+- 在已保存渠道 `codeproxy全模型`、模型 `claude-sonnet-4-6` 上运行真实 Claude Code 2.1.358。测试数据库与 Git 仓库位于专用 TEMP 目录，密钥未写入 SQLite，也未打印。首轮 Claude 通过 Outman 二次确认的 Write 审批创建 `outman-claude-smoke.txt`，文件内容、工作树 Diff 与审批事件匹配。第二轮 CLI session ID 与首轮相同，Read 事件从磁盘读回标记。两轮状态均为 needs_review。两轮记录到的输入、缓存读取、缓存写入与输出 Token 已进本机隔离账本，渠道未提供可确认金额。此测试调用了真实模型并产生了费用。
+- 首次自动化脚本在首轮漏掉审批对话框内的二次确认，随后曾把无需人工审批的 Read 轮误判为等待审批。SQLite 证据确认两轮任务均成功，之后修正脚本分支以支持 CLI 自动批准的只读工具。测试窗口退出超时后按隔离进程清理，未影响用户工作区或现有项目。
+- CodeProxy 公开 `POST /v1/messages` 和 `/v1/messages/count_tokens` 在无密钥时返回 API_KEY_REQUIRED，确认该路由存在。本轮真实请求确认保存渠道可以走 Anthropic Messages。金额未知，不从模型名估算。
+
+## 2026-12-26 · 长命令、讲述人及缩放
+
+使用 `pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/PaneFix/outman.exe` 分别追加下列选项，测试使用隔离数据。
+
+- `-LongApprovalOnly` 通过。在临时客户端副本中注入 89 行审批展示文本，未执行该命令。1440×810 双栏副栏和 480×420 主栏及各自确认框均默认折叠，展开能滚至末行。审批、拒绝、停止及确认框按钮可达。取消后拒绝，Diff 无变化。窄窗切换后需重新打开详情才能检查验收状态。
+- `-ReaderOnly` 通过。另启动 Windows 讲述人，在演示窗口用键盘操作。语音回顾依次记录“允许一次，按钮”“允许这次操作？窗口，取消，按钮”、取消后“允许一次，按钮”和 Tab 后“拒绝，按钮”。Enter 拒绝。核对朗读文本与焦点顺序，未评估扬声器音质。结合之前托盘、CLI、凭据与服务恢复记录，T20 通过。
+- `-DisplayOnly -ExpectedDpi 168 -SoakMinutes 5` 通过。175% 下验证 1100×700、480×700、最大化还原、键盘焦点和草稿，301 秒采样 11 次。仅一块活动屏幕，`-DisplayOnly -CrossDisplay` 触发双屏前置检查，异倍率跨屏待测。
+- Claude Code 本地回环通过 5/5，详见[集成记录](INTEGRATIONS.md)。
+
+## 2026-12-26 · 双栏发送错误、重连与原生窗口
+
+- 在隔离运行目录的本机服务中，将一次发送延迟到切换会话后返回 `STALE_VERSION`。旧版 `NotificationFix` 触发「错误出现在另一任务」断言。新版 `PaneFix` 的 `-StreamOnly` 通过，验证切回原会话能看到对应错误和原稿。随后只关闭事件流，复连后检查原服务进程、主栏草稿、副栏审批及返工证据。
+- `PaneFix` 原生 Release 编译通过。相同产物的 `-NotificationOnly`、`-PaneDraftsOnly`、`-ParallelOnly`、`-RunsOnly` 均通过。检查 765 个 XAML 名称、24 个源码文件，`git diff --check` 通过。测试使用临时数据目录和回环端点。
+- 在上一轮产物 `NotificationFix` 上复跑 `-DisplayOnly`、`-ReaderOnly` 和 `-TrayOnly`，均通过。当前桌面仅有一块活动屏幕，实测 DPI 168（175%），覆盖 1100 × 700 和 480 × 700、最大化、还原及键盘焦点。键盘审批覆盖默认取消、返回焦点、Tab 到拒绝和工作目录保持干净。托盘覆盖正在运行时隐藏、恢复、取消退出和显式退出。跨屏和讲述人实际朗读待验证。
+- 用户反馈上一轮通知设置操作正常。详细自动化证据见下节。
+
+## 2026-12-26 · 通知开关与设置页
+
+- 扩展 `-NotificationOnly` 后，旧版 `General` 先复现预算开关改变而 `window.json` 仍为 `false`，随后用明确的横幅断言复现「操作未完成，请刷新后再试」。定位到 `drawNotifications()` 将测试通知按钮作为 `TextBlock` 更新，异常留下阻止开关保存的初始化标志。前几轮只检查预置值，且将问题归因于退出或刷新时机，均未验证这条用户操作链路。
+- 新版 `NotificationFix` 用状态事件直接保存通知偏好。页面绘制仅更新文字和辅助功能名称，退出使用内存中的偏好。恢复设置页启动时的正常会话快照刷新。点击测试按钮只有一个处理程序。
+- `-NotificationOnly` 及带 `-NotificationMouse` 的专项均通过。鼠标开启预算提醒后马上读取文件，切换分类和跨进程重启后核对界面。随后关闭预算提醒，读取文件并重启复查。其余四个开关的写入与重启保留均通过。验证通用与通知页打开时无错误横幅或测试提醒，点击测试按钮后出现应用内测试提醒，关闭按钮可正常关闭。
+- 在隔离配置中锁住 `window.json`，强制写入失败。验证原值保留、界面恢复、弹出针对通知设置的保存错误，日志记录 Windows 错误码。解锁后重试写入成功，提示消失。
+- `-GeneralOnly` 完整通过。覆盖语言、开机启动快捷方式、置顶、会话及双栏恢复、搜索、托盘隐藏与恢复、直接退出、禁用恢复和更新后的续聊草稿。修复搜索结果类型，并校正夹具对窗口宽度、恢复主副栏和空白输入框发送按钮的预期。`-ThemeOnly`、原生 Release 编译和工作区引用检查通过。工作区检查覆盖 764 个名称和 24 个源文件。测试使用独立数据目录。
+
+## 2026-12-26 · 主题样式与预算开关回归
+
+- Release 构建通过：`pwsh -File scripts/native.ps1 -Configuration Release -OutputName General`。
+- `pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/General/outman.exe -ThemeOnly` 通过。手动切换深色和浅色后，导航、设置侧栏及正文保持可读，未复现闪退。
+- `pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/General/outman.exe -NotificationOnly` 通过。专项继续覆盖隔离配置读取、设置分类不重叠、测试横幅和重启读取。预算开关的真实鼠标退出重启仍需要用户在本机做一次确认，自动化 TogglePattern 不被当作真实点击证据。
+- 修复范围仅涉及主题刷新时机和通知偏好保存，未调用模型，未提交或推送。
+
+## 2026-12-26 · 主题切换崩溃修复回归
+
+- Windows Application Error 记录了用户反馈时段的 `outman.exe` 崩溃，故障模块为 `Microsoft.UI.Xaml.dll`，另一次为 `CoreMessagingXP.dll`，异常代码 `0xc000027b`。修复移除了 `ActualThemeChanged` 回调内的同步 `render()`，仅排队更新标题栏图标，避免在 WinUI 主题资源事务内重建视觉树。
+- `pwsh -File scripts/native.ps1 -Configuration Release -OutputName General` 通过。`pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/General/outman.exe -ThemeOnly` 通过，连续切换深色、浅色、跟随系统并离开设置页，无挂起、无退出。未调用模型。
+
+## 2026-12-26 · 通用与通知设置回归
+
+- Release 原生编译：`pwsh -File scripts/native.ps1 -Configuration Release -OutputName General`，通过。静态 XAML 名称与引用：`pwsh -File scripts/check-workspace.ps1`，764 个名称、24 个源码文件，通过。`git diff --check` 通过，仅提示现有文件将由 Git 转换换行符。
+- 隔离演示窗口通知专项：`pwsh -File scripts/test-ui.ps1 -Executable apps/windows/x64/General/outman.exe -NotificationOnly`，通过。验证六个设置分类的屏幕位置不重叠，测试偏好从隔离配置载入并在关闭、重开后保留，应用内测试横幅出现并可关闭。未调用模型。
+- 通用页面专项 `-GeneralOnly` 未通过。最近任务控件在详情视图中不可用，夹具改为进入总览并展开最近任务后可定位两项任务；后续恢复双栏交互仍受窗口布局和焦点切换影响而失败。通用页全链路未验收。
+- Windows 通知区域调用已接入 Outman 品牌图标。桌面截图只证实应用内横幅，未捕获或确认 Windows Shell 气泡实际显示。干净 Windows 11 环境仍未验证。构建产物位于 `apps/windows/x64/General`，未替换 scroll-review 包，未提交或推送。
+
+## 2026-12-26 · M4 本机对账及 Windows 用量回归
+
+- `pnpm typecheck`、`pnpm build:server`、`pnpm test:contract` 均通过。使用临时 Claude CLI 路径和 `node --test --test-concurrency=5 tests/*.server.test.mjs` 全量 82/82，无跳过。早期专项测试把 SSE 作为单次 JSON 读取导致超时，改为按最后游标读取并核对事件数后通过。
+- 真实 Codex CLI 请求本机合成接口，输入总量 10,000，内含缓存读取 4,000，输出 2,000。初始估算 30,000 微美元，核对后实付 27,000，第二笔实付 50,000，累计 77,000 触发 75,000 上限，第三次启动被拒。保留验收状态、原时间和两笔估价。重启后再次提交相同命令，合计两次对账事件和一次预算提醒事件。错误渠道版本、错误任务或运行、错误 Token 数、冲突金额、复用账单行、重复响应 ID 均被拒。
+- 重新构建 PaneDrafts，核对输出目录的 Workspace.xaml、worker.ts、provider.ts、cost.ts 与源码哈希相同。控件检查 697 个名称、22 个源文件。新服务随开发版复跑 `-PaneDraftsOnly` 通过。Windows `-UsageOnly` 以独立合成数据验证明细默认收起、未接入账单提示、原估算及负差额、CSV 有效金额、40 条分页、外部日志、手动与一分钟自动刷新。未联网查询真实账单。
+- 同一轮双栏改动后的 `-ParallelOnly`、`-ChatOnly`、`-ProjectsOnly`、`-RunsOnly`、`-ChannelsOnly` 均通过。包括窄窗待审批切换、停止与拒绝、真实终端输入、五次菜单切换保持最近任务控件、续聊切换模型和同地址渠道区分。长审批验证范围是合成历史与原生摘要测试，窄窗待审批使用演示写入请求。
+
+## 2026-12-26 · PaneDrafts 双栏与审批
+
+- `scripts/native.ps1 -Configuration Release -OutputName PaneDrafts` 及 `-Tests` 编译成功，隐藏运行 NativeTests 返回 0。长路径命令摘要限制长度，详情完整保留。`-ActivityOnly` 在合成历史中检查默认折叠、用途、展开后 PowerShell 命令与 2520 字说明后的末尾标记，未执行该命令。
+- `scripts/test-ui.ps1 -Configuration Release -Executable apps/windows/x64/PaneDrafts/outman.exe -PaneDraftsOnly -Screenshots` 通过。双渠道模型、延迟列表返回、思考强度、480×420 长草稿 810 字和对话高度、480×640 切换、并行发送与 1440×810 恢复均已验证。开发机隔离配置，无外部模型请求。
+
+## 2026-12-26 · 交互回归与用户双任务核验
+
+- 用户在 SplitWork 中启动两项真实 Codex 任务，模型均为 gpt-6.3-astra，重叠执行约 31 秒。只读检查临时配置中的任务与 Git 目录，两项均已人工通过，报告均为 unconfigured。原样例仓库干净。实现任务只改 shipping.mjs，说明任务只改 README.md，测试和规则未变。另行运行 `node --test shipping.test.mjs` 得到 4/4，原样例 2/4。独立比对 0 至 10000 整数克共 10001 项，文档中 1000、1001、1500、1501 克分别为 8、11、11、14 元。以上是事后核验，不是 Outman 自动验收。
+- 隔离 Release 目录 `apps/windows/x64/InteractionFix`。运行 `pnpm typecheck`、`pnpm build:server`、`pnpm test:contract`、`pnpm test:server`。最终服务版本另用 `node --test --test-concurrency=5 tests/*.server.test.mjs` 全量复测 81/81，无跳过。增加确认单价断言后单独复测 provider.server.test.mjs 11/11。真实 Codex CLI 连接本机测试接口，同渠道改模型沿用线程，跨渠道重建线程并保持工作树。核对请求模型、运行快照、用量归属、未确认、错误版本、空模型和价格确认。
+- `scripts/native.ps1 -Configuration Release -OutputName InteractionFix` 与同配置 `-Tests` 编译通过。清单写入自动重试后成功。独立隐藏进程 NativeTests 返回 0，覆盖测试子进程申请、复合命令、文件修改和截断输入。控件检查 692 个名称、22 个源文件。核对实际输出目录中 XAML、worker.ts、核心类型及验收逻辑与源文件哈希一致。
+- Windows UI 自动化使用 `pwsh -File scripts/test-ui.ps1 -Configuration Release -Executable apps/windows/x64/InteractionFix/outman.exe`，分别运行下列十组，最终退出码均为 0。
+  - `-ChatOnly`、`-RunsOnly`、`-CredentialSmoke`。普通对话第三轮更换模型，本机接口检查完整五条输入及新模型，重启后历史标签和选择正确。项目人工通过后仍可选择渠道和模型，续聊读回同一工作目录。未启用付费开关。
+  - `-ChannelsOnly`。同地址的 Smoke 与官方 CodeProxy 独立建立、选择、编辑、改名，测试凭据仅在隔离进程内有效。
+  - `-ParallelOnly`。两栏审批、停止、终端及草稿回归，核对列表元素运行时标识在审批、流式输出、双栏切换及连续五次菜单切换中保持一致。未做逐帧闪烁量测。
+  - `-ActivityOnly`、`-ReviewOnly`、`-InboxOnly`、`-ReaderOnly`、`-WorkspaceOnly`。历史审批用合成的同型 PowerShell 请求验证用途说明、默认折叠和展开命令。空意见不显示，退回意见与历史可查看。演示覆盖键盘、默认取消、确认、拒绝、断线失效、重连和归档恢复，未代替讲述人验收。
+- 排查记录。首次普通对话测试与全量并发测试同时执行时退出超时，单独及后续整组重跑通过。一次收件箱验收失败源自输出目录仍含旧版服务，重新同步、核对哈希并复测通过。历史审批样例首次用错事件载荷字段，改用与真实服务相同的请求对象后两组相关测试通过。未改真实数据，未自动调用付费模型，未使用虚拟机，也未更新或重新审计发布 ZIP。
+
+## 2026-12-26 · 双栏工作区与真实链路
+
+- 开发机隔离输出目录为 `apps/windows/x64/SplitWork`。运行 `scripts/check-workspace.ps1` 核对 690 个控件名称、22 个源文件。用 `scripts/native.ps1 -Configuration Release -OutputName SplitWork` 编译原生客户端，同配置加 `-Tests` 编译原生测试。直接从当前控制台运行 NativeTests 曾因收不到 READY_OK 返回 2。按仓库测试脚本的独立隐藏进程方式重新运行，核对退出码为 0。
+- 运行 `pwsh -File scripts/test-ui.ps1 -Configuration Release -Executable apps/windows/x64/SplitWork/outman.exe -ParallelOnly -Screenshots`，退出码 0。覆盖固定提示、长标题、发送目标、审批摘要、倒计时、取消确认、拒绝不落盘、停止不落盘、允许仅写入文案工作目录、主栏计费草稿保留、Shift+Enter 续聊、切换后两栏验收标题与跳转。实测双终端工作目录、中文、39×20 → 39×14、Ctrl+C、PowerShell 颜色、多行确认、滚动及命令草稿。另用 `-InboxOnly` 回归主栏拒绝、返工和人工通过，退出码 0。
+- 最初渲染副栏时误把按钮转换为 TextBlock，修复后通过实测。一次缩放测试中 UIA 短暂返回空矩形，现等待布局稳定，仍检查原来宽高误差范围。离线演示使用模拟 Agent，实际 Git、ConPTY 和文件系统。
+- 本轮早期的单任务 CodeProxy / gpt-6.3-astra 测试用独立空仓库验证写文件、Diff 和原会话读回。两轮输入、缓存读取、输出分别为 11150 / 12429 / 122 和 9818 / 14265 / 210，合计 47994 Token，实际收费未知。之后调整双栏交互未再次自动调用模型。
+- 使用改版后的正常客户端和独立临时配置准备两份 Codex 草稿，原始运费样例 4 个测试中 2 个按设计失败。切换核对草稿后数据库有 2 项任务、0 次运行。此项仅验证发送前体验，不代表双模型并行生成、干净系统或发布包回归。
+
+
 ## 2026-12-25 · 用量按需查询和页面刷新
 
 - 开发机 Windows 11 x64，Release 优化的 `apps/windows/x64/UsageLazy/outman.exe` SHA-256 为 `BCE06590D4D3ADE6291524B262BB360BC23BF8AA434177EE76E479D9BF01C222`。核对 682 个 XAML 名称、21 个源文件，清单写入重试两次成功。NativeTests 退出 0，含分组记录数、金额、缺失和分组权重。核对运行目录中的 XAML 及五个用量服务文件与源码一致。原 Release 正在运行，未替换。
@@ -395,3 +512,20 @@ Windows 11 x64，本机 Outman Debug，Codex CLI 0.171.0，CodeProxy Responses A
 ## 早期版本未覆盖事项（历史记录，当前进度见文首）
 
 包尚未在全新第三方 Windows 用户环境、离线且没有任何系统 Node、所有 DPI、Narrator、IME、代码签名、MSIX 安装、自动更新和真实 Claude CLI 上完成独立验收。包是未签名免安装 ZIP，不能视为对外发布版本。工作区没有操作系统级沙箱，项目检查脚本仍需用户确认。
+
+## 2026-12-27 · 定时任务开发机检查
+
+- `pwsh -NoProfile -File scripts/build-windows.ps1 -Configuration Debug` 成功，生成 WinUI 客户端和 NativeTests 可执行文件。原生断言覆盖启用/暂停、重复周期、不在目标分钟、当天已触发等调度判定。NativeTests 的请求组装检查核对了项目版本、目标、Agent、服务商/模型版本、Codex 只读选项和 Claude 不附加 Codex 选项。
+- `node --test tests/schedule.server.test.mjs` 3/3 通过。第三项启动隔离的真实 Nitro 服务，使用临时 Git 仓库、临时 CLI 配置和精简 PATH，确认带项目版本、Agent、服务商/模型版本的计划请求被接受，Codex 只读选项写入运行记录，Claude 请求不额外携带 Codex 选项；两者之后均因找不到 CLI 而失败，没有执行模型调用。`pnpm typecheck` 与 `git diff --check` 通过。
+- `pwsh -NoProfile -File scripts/test-ui.ps1 -Executable apps/windows/x64/Debug/outman.exe -ScheduleOnly` 在隔离用户数据、临时 Git 项目和无 Codex CLI 的 PATH 下通过。测试保存启用计划后重启应用，确认开关和时间恢复，等待本地定时器到点，再从 SQLite 核实只创建一个 Codex 任务及其只读运行选项。应用保持打开跨过一个额外轮询周期，任务数仍为 1。到点显示创建中。CLI 不存在，Agent 安全失败，没有任何模型调用。Claude CLI 的审批路径仍未覆盖。
+- 直接交互启动 `apps/windows/x64/Debug/NativeTests.exe` 时，新增定时任务请求检查、JSON 和终端解码检查均通过，但 ConPTY 等待 `READY_OK` 返回退出码 2。使用仓库既有隐藏窗口测试脚本 `pwsh -NoProfile -File scripts/test-windows.ps1` 后，完整 NativeTests 退出码 0。`scripts/test-ui.ps1 -ListsOnly` 前两次运行曾超时，之后诊断运行和移除诊断后的干净重跑均通过，覆盖计划草稿重启恢复和保存失败恢复。未调用模型。
+- 该记录只表示开发机编译和静态/纯函数检查，不代表干净 Windows 环境或真实定时触发验收。完整限制见 `docs/PROGRESS.md` 的定时任务记录。
+
+
+## 2026-12-27 · 定时编辑器和本机 CLI 回归
+
+- apps/windows/x64/ScheduleCards/outman.exe 来自独立的原生 Debug 输出目录，没有覆盖仍在运行或占用的用户版本。scripts/check-workspace.ps1 通过，检查 857 个 XAML 控件名和 25 个引用文件。客户端和 NativeTests 均成功编译，原生测试程序通过。
+- 在只包含 Git 与系统程序的隔离 PATH、本机用户数据副本和一次性 Git 仓库中，真实 Windows 定时器重启后按点触发且只创建一个任务，记录中权限为工作区可写、限时 900 秒，轮询后没有重复任务。CLI 不在隔离 PATH 中，没有模型调用。
+- 使用真实本机 Codex/Claude CLI 对 127.0.0.1 上的模拟服务执行隔离回环，两个专项测试 2/2 通过，没有连接上游或产生模型费用。Codex 只读 turn 和 Claude 只读工具集都被 CLI 接受。
+- pnpm typecheck 与 pnpm test:contract 通过。一次全量 pnpm test:server 在并行负载下报告 79 项通过、5 项失败、2 项取消，失败内容为超时/过期等待，含计划测试被中止；这轮结果不作为回归通过证据，需在无其他重测试争用时重跑。
+- Kettu 风格的定时任务编辑页不是网页移植。保留数量采取可恢复归档，并检查任务工作区后才归档，界面说明与截图的直接清理行为有所区别。隔离 UIA 对项目下拉连续展开并选中同一项目 12 次，均及时完成且应用未退出。

@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include "../AgentWorkspace/Terminal.h"
+#include "../AgentWorkspace/Approval.h"
 #include "../AgentWorkspace/CodexModel.h"
 #include "../AgentWorkspace/CredentialStore.h"
 #include "../AgentWorkspace/Diagnostics.h"
@@ -27,6 +28,12 @@ static_assert(schedule::includes(0, 6) && !schedule::includes(0, 7));
 static_assert(schedule::includes(1, 4) && !schedule::includes(1, 5) && !schedule::includes(1, -1));
 static_assert(schedule::includes(2, 0) && !schedule::includes(2, 1));
 static_assert(schedule::includes(3, 4) && !schedule::includes(3, 5) && !schedule::includes(4, 4));
+static_assert(schedule::due(true, 0, 6, true, false));
+static_assert(!schedule::due(false, 0, 6, true, false));
+static_assert(!schedule::due(true, 1, 5, true, false));
+static_assert(!schedule::due(true, 2, 0, false, false));
+static_assert(!schedule::due(true, 3, 4, true, true));
+static_assert(!schedule::due(true, 3, 3, true, false));
 #include <mutex>
 #include <condition_variable>
 static HANDLE interrupted;
@@ -36,6 +43,17 @@ static BOOL WINAPI captureInterrupt(DWORD code)
 }
 int main(int argc, char **argv)
 {
+    if (!schedule::validCron(L"*/15 9-17 * * 1-5") || schedule::validCron(L"61 9 * * 1-5") ||
+        !schedule::cronMatches(L"0 9 * * 1-5", 0, 9, 29, 12, 1) ||
+        schedule::cronMatches(L"0 9 * * 1-5", 1, 9, 29, 12, 1))
+        return 42;
+    if (schedule::validCron(L"0,61 8 * * *") || schedule::validCron(L"0 0 31 2 *") ||
+        schedule::validCron(L"0 0 * * 2,") || schedule::validCron(L"*/0 3 * * 2") ||
+        !schedule::cronMatches(L"0,30 9 1 * 7",30,9,27,12,0) ||
+        !schedule::cronMatches(L"0 9 1 * 1",0,9,1,12,2)) return 43;
+    static_assert(schedule::intervalDue(360,60,5,0) && !schedule::intervalDue(367,60,5,360));
+    static_assert(!schedule::intervalDue(420,60,5,0) && schedule::intervalDue(660,60,5,360));
+    static_assert(schedule::legacyMask(1)==31 && schedule::legacyMask(3)==16);
     {
         using namespace usageView;
         Dashboard d(500,500,500,720);
@@ -114,6 +132,35 @@ int main(int argc, char **argv)
         return 0;
     }
     winrt::init_apartment();
+    auto scheduledCreate = schedule::taskRequest(7, L"检查变更", L"codex", L"provider-test", L"model-test", 4);
+    auto scheduledOptions = schedule::runRequest(8, true).GetNamedObject(L"options");
+    auto scheduledClaudeRun = schedule::runRequest(9, false);
+    auto scheduledWriteOptions = schedule::runRequest(10, true, L"workspace-write").GetNamedObject(L"options");
+    assert(scheduledWriteOptions.GetNamedString(L"permissionMode") == L"workspace-write");
+    if (scheduledCreate.GetNamedNumber(L"version") != 7 || scheduledCreate.GetNamedString(L"goal") != L"检查变更" || !scheduledCreate.GetNamedBoolean(L"preservePrompt") ||
+        scheduledCreate.GetNamedString(L"agent") != L"codex" ||
+        scheduledCreate.GetNamedString(L"provider") != L"provider-test" ||
+        scheduledCreate.GetNamedString(L"model") != L"model-test" ||
+        scheduledCreate.GetNamedNumber(L"providerVersion") != 4 ||
+        scheduledOptions.GetNamedString(L"permissionMode") != L"read-only" ||
+        scheduledOptions.GetNamedString(L"collaborationMode") != L"default" ||
+        scheduledOptions.GetNamedBoolean(L"fastMode") || scheduledClaudeRun.HasKey(L"options"))
+        return 96;
+    std::cout << "Scheduled task payload and Codex read-only options OK\n";
+    auto testCommand = approval::explain(
+        LR"({"method":"item/commandExecution/requestApproval","command":"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -Command 'node --test shipping.test.mjs'","reason":"outside the sandbox for a test worker"})", false);
+    if (!testCommand.purpose.starts_with(L"运行项目测试") || !testCommand.purpose.ends_with(L"shipping.test.mjs") ||
+        testCommand.impact.find(L"受限环境外") == std::wstring::npos || testCommand.details.find(L"pwsh.exe") == std::wstring::npos)
+        return 71;
+    if (approval::explain(LR"({"tool":"Bash","input":{"command":"node --test a.js && echo other"}})", false).purpose != L"请求执行命令" ||
+        approval::explain(LR"({"tool":"Edit","input":{"file_path":"dir/file.txt"}})", false).purpose != L"修改文件 · file.txt" ||
+        approval::explain(L"{truncated", true).purpose != L"Incomplete operation details")
+        return 72;
+    auto path = std::wstring(3200, L'a') + L".test.js";
+    auto longRequest = approval::explain(LR"({"tool":"Bash","input":{"command":"node --test )" + path + LR"("}})", true);
+    if (!longRequest.purpose.starts_with(L"Run project tests") || longRequest.purpose.size() > 130 ||
+        longRequest.details != L"node --test " + path)
+        return 73;
     if (argc == 3 && std::string(argv[1]) == "--verify-disposable")
     {
         const auto suffix = to_hstring(argv[2]);

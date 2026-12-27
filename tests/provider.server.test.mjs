@@ -282,7 +282,7 @@ test("T08 installed Codex accepts a run-local Responses provider at initialize o
 });
 
 test(
-  "T08 real Codex streams and resumes local Responses after a denied model list",
+  "T08 real Codex streams and resumes local Responses after a denied model list and runs a read-only schedule",
   { timeout: 30000 },
   async (t) => {
     const exe = binary("codex");
@@ -340,7 +340,9 @@ test(
     env.CODEX_HOME = home;
     let session;
     try {
-      for (const message of ["Return local-ok", "Repeat your answer"]) {
+      for (const message of ["Return local-ok", "Repeat your answer", "Scheduled read"]) {
+        const scheduled = message === "Scheduled read";
+        if (scheduled) session = undefined;
         let text = "";
         const gateway = await runGateway(profile, key, signal);
         try {
@@ -351,6 +353,10 @@ test(
               model: "sample-model",
               message,
               session,
+              ...(scheduled ? {
+                permissionMode: "read-only", collaborationMode: "default", fastMode: false,
+                schedule: { id:"a".repeat(64), scope:0, network:false, children:false, roots:[], seconds:900, keep:100 },
+              } : {}),
               signal,
             },
             {
@@ -381,6 +387,7 @@ test(
       }
       assert.deepEqual(calls, [
         ["GET", "/v1/models", true],
+        ["POST", "/v1/responses", true],
         ["POST", "/v1/responses", true],
         ["POST", "/v1/responses", true],
       ]);
@@ -435,10 +442,202 @@ test("T09 only explicit matched USD charges may be applied, once", async (t) => 
     await run();
     assert.equal(gateway.takeBill(12, 3), 100);
     assert.equal(gateway.takeBill(12, 3), undefined);
+    await Promise.all([run(), run()]);
+    assert.equal(gateway.takeReceipt(12, 3), undefined);
   } finally {
     gateway.close();
   }
 });
+test(
+  "T09 T12 late USD statement matches a unique response and preserves estimates across restart",
+  { timeout: 60000 },
+  async (t) => {
+    if (!binary("codex")) return t.skip("Codex not installed");
+    const dir = temp(t);
+    const home = join(dir, "test-codex");
+    mkdirSync(home);
+    writeFileSync(
+      join(home, "config.toml"),
+      "check_for_update_on_startup=false\n[features]\nplugins=false\n",
+    );
+    const preload = new URL("./fixtures/isolated-codex.mjs", import.meta.url);
+    const env = { ...process.env, NODE_OPTIONS: "--import=" + preload.href };
+    const app = await start(t, dir, false, 0, env);
+    const { api, until } = app;
+    const upstream = ["resp_" + randomUUID(), "resp_" + randomUUID()];
+    let requests = 0;
+    const base = await local(t, (req, res) => {
+      req.resume();
+      streamResponse(res, upstream[requests++], {
+        input_tokens: 10000,
+        input_tokens_details: { cached_tokens: 4000 },
+        output_tokens: 2000,
+        total_tokens: 12000,
+      });
+    });
+    const project = await register(api, dir, "billing");
+    await api(
+      "providers/sample",
+      {
+        name: "test",
+        base,
+        model: "local",
+        version: 0,
+        protocol: "responses",
+        options: { auth: "none" },
+      },
+      200,
+      "PUT",
+    );
+    const { task } = await api("projects/" + project.id + "/tasks", {
+      version: project.version,
+      goal: "Return local-ok",
+      checkIds: [],
+      agent: "codex",
+      provider: "sample",
+      model: "local",
+      confirmed: true,
+    });
+    const path = "tasks/" + task.id;
+    const { task: priced } = await api(
+      path + "/budget",
+      {
+        version: task.version,
+        task: 75000,
+        price: {
+          rates: { input: 2000000, read: 500000, write: 0, output: 8000000 },
+        },
+      },
+      200,
+      "PUT",
+    );
+    async function send(previous) {
+      await api(path + "/runs", {
+        version: previous.version,
+        message: "Return local-ok",
+      });
+      const result = await until(task.id, "needs_review", "failed");
+      assert.equal(result.status, "needs_review");
+      return result;
+    }
+    const first = await send(priced);
+    const original = await api("usage");
+    assert.equal(original.micros, 30000);
+    assert.equal(original.billing, "not_connected");
+    assert.match(original.rows[0].requestHash, /^[a-f0-9]{64}$/);
+    assert.ok(!JSON.stringify(original).includes(upstream[0]));
+    const bill = {
+      commandId: randomUUID(),
+      version: first.version,
+      confirmed: true,
+      taskId: task.id,
+      runId: first.runs[0].id,
+      provider: "sample",
+      providerVersion: 1,
+      billLineId: "line_" + randomUUID(),
+      responseId: upstream[0],
+      inputTokens: 10000,
+      outputTokens: 2000,
+      micros: 27000,
+      currency: "USD",
+    };
+    const endpoint = "usage/reconcile";
+    for (const bad of [
+      { confirmed: false },
+      { currency: "CNY" },
+      { micros: -1 },
+      { micros: 1.5 },
+      { responseId: "" },
+      { billLineId: "" },
+      { responseId: "missing" },
+      { inputTokens: 6000 },
+      { outputTokens: 1999 },
+      { provider: "other" },
+      { providerVersion: 2 },
+      { taskId: "other" },
+      { runId: "other" },
+    ]) {
+      await api(endpoint, { ...bill, ...bad }, 400);
+    }
+    await api(endpoint, { ...bill, version: 0 }, 409);
+    assert.equal((await api("usage")).micros, 30000);
+    const answer = await api(endpoint, bill);
+    assert.deepEqual(answer, {
+      estimate: 30000,
+      paid: 27000,
+      difference: -3000,
+      reconciledAt: answer.reconciledAt,
+    });
+    assert.ok(Date.parse(answer.reconciledAt));
+    assert.deepEqual(await api(endpoint, bill), answer);
+    assert.deepEqual(
+      await api(endpoint, { ...bill, commandId: randomUUID() }),
+      answer,
+    );
+    for (const bad of [{ micros: 0 }, { billLineId: "replacement" }])
+      assert.equal(
+        (await api(endpoint, { ...bill, ...bad, commandId: randomUUID() }, 409))
+          .code,
+        "BILL_CONFLICT",
+      );
+    const second = await send(first);
+    const late = {
+      ...bill,
+      commandId: randomUUID(),
+      version: second.version,
+      responseId: upstream[1],
+      runId: second.runs[1].id,
+      micros: 50000,
+    };
+    assert.equal((await api(endpoint, late, 409)).code, "BILL_CONFLICT");
+    const finalBill = { ...late, billLineId: "line_" + randomUUID() };
+    assert.equal((await api(endpoint, finalBill)).difference, 20000);
+    assert.equal((await api(path)).task.status, "needs_review");
+    assert.equal(
+      (
+        await api(
+          path + "/runs",
+          { version: second.version, message: "blocked" },
+          409,
+        )
+      ).code,
+      "BUDGET_BLOCKED",
+    );
+    assert.equal(requests, 2);
+    await app.stop();
+    const restarted = await start(t, dir, false, 0, env);
+    assert.deepEqual(await restarted.api(endpoint, bill), answer);
+    const saved = await restarted.api("usage");
+    assert.equal(saved.micros, 77000);
+    assert.equal(saved.rows[0].at, original.rows[0].at);
+    assert.deepEqual(
+      saved.rows.map((e) => [e.estimate, e.paid]),
+      [
+        [30000, 27000],
+        [30000, 50000],
+      ],
+    );
+    assert.ok(!JSON.stringify(saved).includes(bill.billLineId));
+    const { lastEventSeq } = await restarted.api("tasks");
+    const stream = await fetch(restarted.url + "events?after=0", {
+      headers: restarted.headers,
+      signal: AbortSignal.timeout(5000),
+    });
+    let text = "";
+    for await (const chunk of stream.body.pipeThrough(
+      new TextDecoderStream(),
+    )) {
+      text += chunk;
+      if (text.includes("id: " + lastEventSeq + "\n") && text.endsWith("\n\n"))
+        break;
+    }
+    const events = [...text.matchAll(/^data: (.+)$/gm)].map((m) =>
+      JSON.parse(m[1]),
+    );
+    assert.equal(events.filter((e) => e.type === "usage.reconciled").length, 2);
+    assert.equal(events.filter((e) => e.type === "budget.alert").length, 1);
+  },
+);
 test("T08 run gateway reports stable HTTP and split SSE errors without storing diagnostics", async (t) => {
   const secret = randomUUID();
   let status = 401;
@@ -861,10 +1060,119 @@ test(
       rows.map((r) => r.runId),
       second.runs.map((r) => r.id),
     );
+    // The test endpoint reused resp_local on two runs with identical usage.
+    assert.equal(rows[0].requestHash, rows[1].requestHash);
+    const duplicate = await api(
+      "usage/reconcile",
+      {
+        confirmed: true,
+        taskId: second.id,
+        version: second.version,
+        runId: rows[0].runId,
+        responseId: "resp_local",
+        billLineId: "example",
+        provider: "sample",
+        providerVersion: 1,
+        inputTokens: 2,
+        outputTokens: 1,
+        currency: "USD",
+        micros: 1,
+      },
+      400,
+    );
+    assert.equal(duplicate.code, "UNKNOWN_BILL");
+    const continueWith = async (task, route) => {
+      await api("tasks/" + task.id + "/runs", {
+        version: task.version,
+        message: "Confirm local-ok",
+        route,
+      });
+      const result = await until(task.id, "needs_review", "failed");
+      assert.equal(result.status, "needs_review");
+      assert.equal(result.worktree, task.worktree);
+      return result;
+    };
+    const alternate = {
+      provider: "sample",
+      providerVersion: 1,
+      model: "local-alternate",
+    };
+    const third = await continueWith(second, alternate);
+    assert.equal(third.runs.at(-1).session, second.runs[0].session);
+    assert.deepEqual(
+      third.runs.map((r) => r.route.model),
+      ["gpt-6.3-astra", "gpt-6.3-astra", "local-alternate"],
+    );
+    assert.equal(seen.at(-1), alternate.model);
+    await api(
+      "providers/other",
+      {
+        name: "alternate",
+        base,
+        model: "new-default",
+        protocol: "responses",
+        options: { auth: "none" },
+        version: 0,
+      },
+      200,
+      "PUT",
+    );
+    const next = { ...alternate, provider: "other" };
+    for (const [route, status, code] of [
+      [next, 400, "CONFIRM_CHANNEL"],
+      [{ ...next, providerVersion: 42 }, 409, "STALE_VERSION"],
+      [{ ...next, model: "" }, 400, "INVALID_MODEL"],
+    ]) {
+      const failure = await api(
+        "tasks/" + third.id + "/runs",
+        { version: third.version, message: "must fail", route },
+        status,
+      );
+      assert.equal(failure.code, code);
+    }
+    const { task: priced } = await api(
+      "tasks/" + third.id + "/budget",
+      {
+        version: third.version,
+        price: { rates: { input: 1, output: 2, read: 1, write: 1 } },
+      },
+      200,
+      "PUT",
+    );
+    const pending = { ...next, confirmChannel: true };
+    const denied = await api(
+      "tasks/" + priced.id + "/runs",
+      { version: priced.version, route: pending },
+      400,
+    );
+    assert.equal(denied.code, "CONFIRM_PRICE");
+    const fourth = await continueWith(priced, {
+      ...pending,
+      confirmPrice: true,
+    });
+    assert.equal(fourth.runs.at(-1).price.id, priced.price.id);
+    assert.equal(fourth.runs[0].price, undefined);
+    assert.notEqual(fourth.runs.at(-1).session, third.runs.at(-1).session);
+    assert.deepEqual(fourth.runs.at(-1).route, next);
+    assert.deepEqual(
+      (await api("usage")).rows.map((r) => [r.provider, r.model]),
+      [
+        ["sample", "gpt-6.3-astra"],
+        ["sample", "gpt-6.3-astra"],
+        ["sample", alternate.model],
+        ["other", next.model],
+      ],
+    );
     const error = await send(await create("unavailable"));
     assert.equal(error.status, "failed");
     assert.equal(error.runs[0].error, "FORBIDDEN");
     assert.ok(!JSON.stringify(error).includes(marker));
-    assert.deepEqual(seen, ["gpt-6.3-astra", "gpt-6.3-astra", "changed"]);
+    assert.deepEqual(seen, [
+      "gpt-6.3-astra",
+      "gpt-6.3-astra",
+      alternate.model,
+      next.model,
+      "changed",
+    ]);
   },
 );
