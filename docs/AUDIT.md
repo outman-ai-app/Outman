@@ -5,6 +5,7 @@
 - `pnpm typecheck`、`pnpm test:contract`、`pnpm test:windows` 和完整 `pnpm test:ui` 通过。完整服务端回归为 83/88 通过，5 项因开发机未安装 Claude Code CLI 而跳过，无失败或取消项。
 - `pnpm package:windows` 生产构建成功。解压包与发布目录的 214 个文件一致并通过内容扫描。随包 Nitro 服务端回归 16/16 通过。便携启动在精简 PATH 下连续两次成功，偏好恢复、私有 WinUI、118 个加载模块、随包 Node、回环监听与未认证 401 检查通过。完整 Release UI 自动化通过。
 - `TrayOnly` 的首次运行在显式退出阶段等待超时，独立复跑完整通过。该现象未复现，保留为测试波动记录，不将首次运行计作通过。
+- 额外尝试 `TrayOnly -TrayMouse` 时修正了菜单句柄读取混入点击状态文本的问题。之后本机 `SetPhysicalCursorPos` 与 `SetCursorPos` 均返回失败，脚本在移动指针前安全停止，未对桌面发送鼠标输入。真实 Explorer 托盘点击仍未由本次环境验证，应用回调专项通过不替代该证据。
 - `dist/outman-windows-x64.zip` 大小 76,125,302 字节，SHA-256 `6CFF0F00B83AE4F1BD8F124EA9AFE6A33A2841E5FCE2D1A79CF23E374784A5E9`。开发机为 Windows 10.0.26300.0 x64。未完成干净第三方 Windows 用户环境和双屏验证，也未调用收费模型。
 
 ## 2026-12-31 · schedule-background 候选包

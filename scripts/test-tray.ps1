@@ -176,7 +176,7 @@ function Test-Tray {
  try{Test-TrayFlow}finally{$null=[DemoTray]::SetPhysicalCursorPos($cursor.x,$cursor.y)}
 }
 function Get-OutmanTrayMenu {
- Invoke-DemoTray -Right
+ $null=Invoke-DemoTray -Right
  $own=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$proc.Id)
  $desktop=[Windows.Automation.AutomationElement]::RootElement
  for($attempt=0;$attempt -lt 30;$attempt++){
