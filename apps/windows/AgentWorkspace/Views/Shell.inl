@@ -22,6 +22,7 @@ void startShell(wstring const &key, wstring const &cwd, bool powershell)
     shellIds[key] = id;
     shellChoice[key] = powershell;
     output.erase(key);
+    output[key].screenRows = 25;
     shellOffsets.erase(key);
     logTask.clear();
     followLog = true;

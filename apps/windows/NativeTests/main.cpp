@@ -397,6 +397,14 @@ int main(int argc, char **argv)
     terminalText::Log cursorSave;
     cursorSave.append(cursorDecoder.read("abcdef\x1b[2D\x1b[s\x1b[1GZ\x1b[uX"));
     if (cursorSave.text != L"ZbcdXf") return 77;
+    terminalText::Log cursorRows;
+    cursorRows.screenRows = 3;
+    cursorRows.append(cursorDecoder.read("111\n222\n333\x1b[2A!"));
+    if (cursorRows.text != L"111!\n222\n333") return 78;
+    terminalText::Log absolutePosition;
+    absolutePosition.screenRows = 3;
+    absolutePosition.append(cursorDecoder.read("one\ntwo\nthree\x1b[2;2H!"));
+    if (absolutePosition.text != L"one\nt!o\nthree") return 79;
     terminalText::Log clearLog;
     clearLog.append(cursorDecoder.read("old screen\x1b[2Jnew screen"));
     if (clearLog.text != L"new screen") return 75;

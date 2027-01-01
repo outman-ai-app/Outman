@@ -7,6 +7,12 @@
 - Debug `-PaneFocusOnly` 在回合结束后等待 Goal 焦点的 UIA 断言偶发失败。140 行终端输出本身通过，Release 全量 UI 通过。此焦点现象记录为未稳定自动化结果。
 - 最新 ZIP 为 76,131,156 字节，SHA-256 `7B460B5DC6A75437BDF14EAAD9C8013B6CAD6C1FBC668BD2983788F501FAA0E2`。仍未实现 CSI A/B 垂直光标、H/f 绝对行列、滚动区域和 alternate screen。
 
+## 2027-01-01 · 视口内垂直光标和行列定位
+
+- 增加 CSI A/B 垂直移动和 H/f 行列定位，使用随 ConPTY resize 更新的可见行数。行定位相对终端历史中当前可见的文本尾部视口，范围限制在当前屏幕行数。原生用例核对上下移动覆盖、当前视口行列定位及既有横向、清屏、保存恢复操作。
+- `pnpm typecheck`、原生测试、完整 Debug UI 和完整 `pnpm audit:windows` 通过。发布版服务端 16/16，214 文件扫描、便携启动、私有 Node/WinUI、完整 Release UI 通过。`-ParallelOnly` 和全量 UI 内 2,000 行 ConPTY 压测通过，后者约 352 ms。
+- ZIP 为 76,132,709 字节，SHA-256 `22E254476DEC669926103F3F1D2D9559B10C566AAB44E10BE1B278425F2AAF91`。不支持真实终端网格、软换行列映射、滚动区域或 alternate screen。
+
 ## 2027-01-01 · ANSI 清行和终端回归
 
 - `TerminalText::Decoder` 生成有界 CR 与 CSI K 编辑操作。`Log` 在当前行应用重写、删尾和擦行，维护 UTF-16 颜色范围、滚动历史和 64,000 字符限制。独立回车保持作行尾换行，只有后续 CSI K 才进入行内重写路径。

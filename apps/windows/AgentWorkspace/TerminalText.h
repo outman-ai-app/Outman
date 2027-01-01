@@ -22,6 +22,7 @@ struct Edit
     int kind{};
     int mode{};
     int value{};
+    int value2{};
 };
 struct Log
 {
@@ -29,6 +30,7 @@ struct Log
     std::vector<Range> ranges;
     std::vector<Edit> edits;
     size_t cursor{}, lineStart{}, savedCursor{};
+    int screenRows = 25;
     bool clipped = false;
     void mark(size_t start, size_t end, Style style)
     {
@@ -124,6 +126,47 @@ struct Log
             else if (lineStart >= begin) lineStart = begin;
             if (mode == 2) cursor = lineStart = savedCursor = 0;
         };
+        auto lineEndAt = [&](size_t start) {
+            auto end = text.find(L'\n', start);
+            return end == std::wstring::npos ? text.size() : end;
+        };
+        auto viewportStart = [&] {
+            auto start = text.rfind(L'\n');
+            size_t rowStart = start == std::wstring::npos ? 0 : start + 1;
+            for (int row = 1; row < (std::max)(1, screenRows) && rowStart; ++row)
+            {
+                if (rowStart <= 1) return size_t{};
+                auto previous = text.rfind(L'\n', rowStart - 2);
+                rowStart = previous == std::wstring::npos ? 0 : previous + 1;
+            }
+            return rowStart;
+        };
+        auto rowStartAt = [&](size_t start, int row) {
+            auto current = start;
+            for (int i = 1; i < row; ++i)
+            {
+                auto end = text.find(L'\n', current);
+                if (end == std::wstring::npos) return text.size();
+                current = end + 1;
+            }
+            return current;
+        };
+        auto moveColumn = [&](size_t start, int column) {
+            auto end = lineEndAt(start);
+            auto target = start + (size_t)((std::max)(1, column) - 1);
+            if (target > end)
+            {
+                auto padding = target - end;
+                text.insert(end, padding, L' ');
+                for (auto &range : ranges)
+                {
+                    if (range.start >= end) range.start += padding;
+                    if (range.end > end) range.end += padding;
+                }
+            }
+            lineStart = start;
+            cursor = target;
+        };
         if (!chunk.edits.empty() || cursor < text.size())
         {
             size_t position = 0;
@@ -139,12 +182,46 @@ struct Log
                 else if (edit.kind == 3 && cursor > lineStart) --cursor;
                 else if (edit.kind == 4)
                 {
-                    auto end = text.find(L'\n', lineStart);
-                    if (end == std::wstring::npos) end = text.size();
+                    auto end = lineEndAt(lineStart);
                     const auto distance = (size_t)(std::max)(1, edit.value);
                     if (edit.mode == 'C') cursor = (std::min)(end, cursor + distance);
                     else if (edit.mode == 'D') cursor = cursor > lineStart + distance ? cursor - distance : lineStart;
-                    else if (edit.mode == 'G') cursor = (std::min)(end, lineStart + distance - 1);
+                    else if (edit.mode == 'G') moveColumn(lineStart, edit.value);
+                    else if (edit.mode == 'A' || edit.mode == 'B')
+                    {
+                        auto top = viewportStart();
+                        auto current = lineStart;
+                        if (edit.mode == 'A')
+                        {
+                            for (size_t i = 0; i < distance && current > top; ++i)
+                            {
+                                auto previous = text.rfind(L'\n', current - 1);
+                                if (previous == std::wstring::npos || previous <= top) current = top;
+                                else
+                                {
+                                    auto earlier = text.rfind(L'\n', previous - 1);
+                                    current = earlier == std::wstring::npos || earlier + 1 < top ? top : earlier + 1;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            auto bottom = text.rfind(L'\n');
+                            bottom = bottom == std::wstring::npos ? 0 : bottom + 1;
+                            for (size_t i = 0; i < distance && current < bottom; ++i)
+                            {
+                                auto next = text.find(L'\n', current);
+                                current = next == std::wstring::npos ? bottom : next + 1;
+                            }
+                        }
+                        moveColumn(current, (int)(cursor - lineStart) + 1);
+                    }
+                    else if (edit.mode == 'H' || edit.mode == 'f')
+                    {
+                        auto top = viewportStart();
+                        auto row = (std::clamp)(edit.value, 1, (std::max)(1, screenRows));
+                        moveColumn(rowStartAt(top, row), edit.value2);
+                    }
                 }
                 else if (edit.kind == 5) eraseDisplay(edit.mode);
                 else if (edit.kind == 6) savedCursor = cursor;
@@ -399,23 +476,35 @@ class Decoder
                             out.edits.push_back({out.text.size(), 2, mode});
                         }
                     }
-                    else if ((c == 'C' || c == 'D' || c == 'G') && params.size() <= 8)
+                    else if ((c == 'A' || c == 'B' || c == 'C' || c == 'D' || c == 'G' || c == 'H' || c == 'f') &&
+                             params.size() <= 24)
                     {
                         int value = params.empty() ? 1 : 0;
-                        bool valid = params.empty();
-                        if (!params.empty())
-                        {
-                            valid = params.find_first_not_of("0123456789") == std::string::npos;
-                            for (char digit : params)
+                        int value2 = 1;
+                        bool valid = true;
+                        auto separator = params.find(';');
+                        auto parseNumber = [&](std::string_view digits, int fallback) {
+                            if (digits.empty()) return fallback;
+                            int result = 0;
+                            for (char digit : digits)
                             {
-                                if (!valid || value > 100000) { valid = false; break; }
-                                value = value * 10 + digit - '0';
+                                if (digit < '0' || digit > '9' || result > 100000) { valid = false; return 0; }
+                                result = result * 10 + digit - '0';
                             }
+                            return result ? result : fallback;
+                        };
+                        if (separator == std::string::npos)
+                            value = parseNumber(params, 1);
+                        else
+                        {
+                            if (c != 'H' && c != 'f') valid = false;
+                            value = parseNumber(std::string_view(params).substr(0, separator), 1);
+                            value2 = parseNumber(std::string_view(params).substr(separator + 1), 1);
                         }
                         if (valid)
                         {
                             flush(out, false);
-                            out.edits.push_back({out.text.size(), 4, c, value});
+                            out.edits.push_back({out.text.size(), 4, c, value, value2});
                         }
                     }
                     else if (c == 'J' && params.size() <= 1 && (params.empty() || (params[0] >= '0' && params[0] <= '2')))

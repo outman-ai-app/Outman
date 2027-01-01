@@ -7,6 +7,13 @@
 - Debug 的 `-PaneFocusOnly` 复测仍有偶发焦点断言超时，错误发生于返工回复后将输入焦点恢复到 Goal；同轮 140 行 ConPTY 输出已通过。该焦点波动不记为完整 Debug UI 回归通过。
 - ZIP `dist/outman-windows-x64.zip` 为 76,131,156 字节，SHA-256 `7B460B5DC6A75437BDF14EAAD9C8013B6CAD6C1FBC668BD2983788F501FAA0E2`。完整行列定位、垂直移动、滚动区和 alternate screen 仍未支持。
 
+## 2027-01-01 · 终端视口内垂直光标
+
+- 新增 CSI A/B 视口内上下移动，H/f 按当前行、列定位。行数随 ConPTY resize 更新，行定位限制在当前可见行数，避免写入日志剪裁窗口之外。
+- NativeTests 覆盖垂直移动与当前屏幕相对定位，Debug 原生测试、完整 Debug UI、Release 完整审计及完整 Release UI 通过。服务端 16/16，发布包 214 文件一致性和便携启动通过。
+- 新 Release ZIP 为 76,132,709 字节，SHA-256 `22E254476DEC669926103F3F1D2D9559B10C566AAB44E10BE1B278425F2AAF91`。
+- 仍未提供真正的网格屏幕缓冲、自动换行宽度映射、边缘滚动区域、SGR 光标样式或 alternate screen。CSI 光标处理只覆盖已列出的 A/B/C/D/G/H/f、s/u、J/K。
+
 ## 2027-01-01 · 终端进度原地更新
 
 - ConPTY 滚动日志支持 CR 后接 ANSI `CSI K` 的有限行内改写，包含清除行尾、行首到光标和整行。普通 CRLF 与未带清行命令的回车仍作为正常行输出，避免普通命令结果覆盖前文。
