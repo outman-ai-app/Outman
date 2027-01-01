@@ -5,7 +5,8 @@ std::vector<C::Expander> failureLogs;
 std::map<int64_t, JsonObject> entries;
 int64_t beforeSeq = 0;
 bool followTail = true, loadingHistory = false;
-double previousHeight = 0, lastFlowOffset = 0;
+double lastFlowOffset = 0;
+uint64_t historyRequest = 0;
 int copyIndex = 0;
 std::set<wstring> foldedBlocks, wrapOverrides;
 std::set<wstring> openActivities;
@@ -14,7 +15,7 @@ wstring jumpRun;
 int activityIndex = 0;
 wstring blockPrefix;
 int runBlock = 0;
-// Keep just the previous conversation, including pages fetched by "Earlier".
+// Keep a bounded recent set, including the pages needed to interpret each offset.
 // The compact preview has a different layout, so its offsets are independent.
 struct ParkedThread
 {
@@ -24,7 +25,12 @@ struct ParkedThread
     int64_t before = 0;
     double offset = 0;
     bool tail = true;
-} parked;
+};
+std::vector<ParkedThread> parked;
+void forgetThread(wstring const &id)
+{
+    std::erase_if(parked, [&](auto const &p) { return p.id == id; });
+}
 wstring previewId;
 std::map<wstring, double> previewOffsets;
 bool restoreThread = false;
@@ -55,19 +61,30 @@ void mergeThread(JsonObject data, bool prepend = false)
     auto id = get(data, L"taskId");
     if (id != threadId)
     {
-        if (parked.id != id) parked = {};
-        parked.id = threadId;
-        entries.swap(parked.rows);
-        foldedBlocks.swap(parked.folded);
-        openActivities.swap(parked.opened);
-        wrapOverrides.swap(parked.wrapped);
-        std::swap(beforeSeq, parked.before);
-        std::swap(lastFlowOffset, parked.offset);
-        std::swap(followTail, parked.tail);
+        ParkedThread next;
+        auto previous = std::find_if(parked.begin(), parked.end(), [&](auto const &p) { return p.id == id; });
+        if (previous != parked.end())
+        {
+            next = std::move(*previous);
+            parked.erase(previous);
+        }
+        entries.swap(next.rows);
+        foldedBlocks.swap(next.folded);
+        openActivities.swap(next.opened);
+        wrapOverrides.swap(next.wrapped);
+        std::swap(beforeSeq, next.before);
+        std::swap(lastFlowOffset, next.offset);
+        std::swap(followTail, next.tail);
+        if (!threadId.empty())
+        {
+            next.id = threadId;
+            parked.push_back(std::move(next));
+            if (parked.size() > 3) parked.erase(parked.begin());
+        }
         restoreThread = true;
         jumpRun.clear();
         threadId = id;
-        previousHeight = 0;
+        ++historyRequest;
         loadingHistory = false;
         paintedThread.clear();
     }
@@ -78,6 +95,9 @@ void mergeThread(JsonObject data, bool prepend = false)
         data.GetNamedValue(L"before").ValueType() == JsonValueType::Number)
     {
         entries.clear();
+        lastFlowOffset = 0;
+        restoreThread = true;
+        paintedThread.clear();
         first = 0;
     }
     if (!first || prepend)
@@ -87,7 +107,7 @@ void mergeThread(JsonObject data, bool prepend = false)
     for (auto item : items)
     {
         auto e = item.GetObject();
-        entries.insert_or_assign((int64_t)e.GetNamedNumber(L"seq"), e);
+        entries.try_emplace((int64_t)e.GetNamedNumber(L"seq"), e);
     }
 }
 void earlier()
@@ -96,6 +116,7 @@ void earlier()
         return;
     auto key = threadId;
     auto cursor = beforeSeq;
+    auto ticket = ++historyRequest;
     auto api = service;
     auto q = queue;
     loadingHistory = true;
@@ -111,7 +132,7 @@ void earlier()
         {
         }
         q.TryEnqueue([=, this] {
-            if (threadId != key || api != service)
+            if (threadId != key || api != service || ticket != historyRequest)
                 return;
             loadingHistory = false;
             button(L"Earlier").IsEnabled(ready);
@@ -121,22 +142,53 @@ void earlier()
                 text(L"Status", english ? L"Could not load history" : L"读取历史失败，请重试");
                 return;
             }
-            if (sessionId() != key || cursor != beforeSeq)
+            if (sessionId() != key || cursor != beforeSeq || page != L"Workspace")
                 return;
             auto flow = control<C::ScrollViewer>(L"Flow");
-            previousHeight = jumpRun.empty() ? flow.ScrollableHeight() - flow.VerticalOffset() : 0;
-            followTail = false;
+            // Prefer a visible turn header. If reading inside a long turn, anchor
+            // to its end so a prepended page doesn't move the visible text.
+            auto body = stack(L"ThreadBody");
+            double offset = flow.VerticalOffset(), distance = flow.ScrollableHeight() - offset;
+            double nearest = flow.ActualHeight() + 1;
+            wstring anchor;
+            for (auto const &[run, panel] : turnAnchors)
+            {
+                auto y = panel.TransformToVisual(body).TransformPoint({0, 0}).Y - offset;
+                if (y >= 0 && y < nearest)
+                {
+                    nearest = y;
+                    anchor = run;
+                }
+            }
+            restoreThread = true;
             mergeThread(result, true);
             paintedThread.clear();
             render();
-            if (!jumpRun.empty()) jumpToTurn(jumpRun);
+            flow.UpdateLayout();
+            restoreThread = false;
+            if (!jumpRun.empty()) return jumpToTurn(jumpRun);
+            double target = flow.ScrollableHeight() - distance;
+            if (turnAnchors.contains(anchor))
+                target = turnAnchors.at(anchor).TransformToVisual(body).TransformPoint({0, 0}).Y - nearest;
+            lastFlowOffset = std::clamp(target, 0., flow.ScrollableHeight());
+            followTail = flow.ScrollableHeight() - lastFlowOffset < 32;
+            flow.ChangeView(nullptr, lastFlowOffset, nullptr, true);
+            show(L"Latest", !followTail);
         });
     }).detach();
 }
 void scrollEnd()
 {
     auto flow = control<C::ScrollViewer>(L"Flow");
+    if (loadingHistory)
+    {
+        ++historyRequest;
+        loadingHistory = false;
+        button(L"Earlier").IsEnabled(ready);
+    }
+    jumpRun.clear();
     followTail = true;
+    lastFlowOffset = flow.ScrollableHeight();
     flow.ChangeView(nullptr, flow.ScrollableHeight(), nullptr, true);
     show(L"Latest", false);
 }
@@ -245,16 +297,11 @@ void connectFlow()
     });
     // A shorter window or a growing composer changes the viewport even when the text is unchanged.
     auto reposition = [this](auto &&, auto &&) {
-        queue.TryEnqueue([this] {
-            if (page != L"Workspace" || !selected || restoreThread || sessionId() != threadId)
+        if (!followTail || restoreThread || loadingHistory || !jumpRun.empty()) return;
+        queue.TryEnqueue([this, id = threadId] {
+            if (page != L"Workspace" || !selected || restoreThread || loadingHistory || sessionId() != id || id != threadId || !jumpRun.empty())
                 return;
-            auto flow = control<C::ScrollViewer>(L"Flow");
-            if (previousHeight > 0)
-            {
-                flow.ChangeView(nullptr, std::max(0., flow.ScrollableHeight() - previousHeight), nullptr, true);
-                previousHeight = 0;
-            }
-            else if (followTail)
+            if (followTail)
                 scrollEnd();
         });
     };
@@ -285,6 +332,25 @@ C::Button mini(wstring id, wstring title)
     X::Automation::AutomationProperties::SetAutomationId(b, id);
     X::Automation::AutomationProperties::SetName(b, title);
     return b;
+}
+C::Button copyTextAction(wstring id, wstring title, wstring value)
+{
+    auto copy = mini(id, title);
+    copy.Click([this, value = std::move(value)](auto const &sender, auto &&) {
+        try
+        {
+            namespace DT = winrt::Windows::ApplicationModel::DataTransfer;
+            DT::DataPackage package;
+            package.SetText(value);
+            DT::Clipboard::SetContent(package);
+            sender.template as<C::Button>().Content(box_value(hstring(english ? L"Copied" : L"已复制")));
+        }
+        catch (...)
+        {
+            text(L"Status", english ? L"Clipboard unavailable" : L"剪贴板不可用");
+        }
+    });
+    return copy;
 }
 C::RichTextBlock formattedReply(wstring const &body)
 {
@@ -370,22 +436,8 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value, wstring key = 
     fold.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
     fold.HorizontalAlignment(X::HorizontalAlignment::Stretch);
     header.Children().Append(fold);
-    auto copy = mini(L"CopyCode" + suffix, english ? L"Copy" : L"复制代码");
+    auto copy = copyTextAction(L"CopyCode" + suffix, english ? L"Copy" : L"复制代码", value);
     copy.HorizontalAlignment(X::HorizontalAlignment::Right);
-    copy.Click([this, value](auto const &sender, auto &&) {
-        try
-        {
-            namespace DT = winrt::Windows::ApplicationModel::DataTransfer;
-            DT::DataPackage package;
-            package.SetText(value);
-            DT::Clipboard::SetContent(package);
-            sender.template as<C::Button>().Content(box_value(hstring(english ? L"Copied" : L"已复制")));
-        }
-        catch (...)
-        {
-            text(L"Status", english ? L"Clipboard unavailable" : L"剪贴板不可用");
-        }
-    });
     C::StackPanel actions;
     actions.HorizontalAlignment(X::HorizontalAlignment::Right);
     actions.Orientation(C::Orientation::Horizontal);
@@ -461,17 +513,19 @@ void codePanel(C::StackPanel parent, wstring lang, wstring value, wstring key = 
     panel.Children().Append(viewport);
     parent.Children().Append(panel);
 }
+void appendBlock(C::StackPanel const &parent, transcript::Block const &block)
+{
+    if (block.code)
+        codePanel(parent, block.language, block.body);
+    else
+        parent.Children().Append(formattedReply(block.body));
+}
 void appendText(C::StackPanel parent, wstring raw)
 {
     if (demo)
         raw = demoMessage(raw);
     for (auto const &block : transcript::split(raw))
-    {
-        if (block.code)
-            codePanel(parent, block.language, block.body);
-        else
-            parent.Children().Append(formattedReply(block.body));
-    }
+        appendBlock(parent, block);
 }
 wstring localClock(wstring at)
 {
@@ -630,20 +684,12 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
     }
     if (files.Size())
     {
-        C::StackPanel fileList;
-        fileList.Spacing(3);
-        for (auto f : files)
-        {
-            wstring path(f.GetString());
-            auto row = prose(path.starts_with(L"? ") ? L"+  " + path.substr(2) : path, true);
-            fileList.Children().Append(row);
-        }
         C::Expander more;
         more.HorizontalAlignment(X::HorizontalAlignment::Stretch);
         more.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
         more.Header(box_value(
             hstring(std::to_wstring(files.Size()) + (english ? L" files at this check" : L" 个文件变更"))));
-        more.Content(fileList);
+        attachReportFiles(more, report, L"RunFile" + std::to_wstring(i));
         X::Automation::AutomationProperties::SetAutomationId(more, L"RunFiles" + std::to_wstring(i));
         C::Grid links;
         links.ColumnSpacing(8);
@@ -658,7 +704,9 @@ void appendReport(C::StackPanel parent, JsonObject report, bool latest, int i)
             diff.Foreground(tone(L"BlueBrush"));
             diff.VerticalAlignment(X::VerticalAlignment::Top);
             diff.Margin({0, 8, 0, 0});
-            diff.Click([this](auto &&, auto &&) { action(L"Diff"); });
+            diff.Click([this, id = sessionId(), snapshot = get(report, L"snapshotId")](auto &&, auto &&) {
+                openDiffFile(id, L"", snapshot);
+            });
             C::Grid::SetColumn(diff, 1);
             links.Children().Append(diff);
         }
@@ -733,6 +781,121 @@ void reopenFailedWithModel(JsonObject task, JsonObject failedRun)
     control<C::ComboBox>(L"ComposerModel").Focus(X::FocusState::Keyboard);
     updateDraft();
 }
+winrt::fire_and_forget editMessage(C::Button source, wstring id, wstring message)
+{
+    auto api = service;
+    auto current = [&] {
+        return page == L"Workspace" && selected && sessionId() == id && api == service &&
+               !historyOnly() && !selected.GetNamedBoolean(L"archived") && !submittingDraft() && !composing;
+    };
+    if (inputBusy() || !current() || message.empty())
+        co_return;
+    auto original = goal().Text();
+    if (!original.empty() && wstring(original) != message)
+    {
+        source.IsEnabled(false);
+        dialogOpen = true;
+        try
+        {
+            auto dialog = prompt(english ? L"Replace your draft?" : L"替换当前草稿？", L"\uE70F",
+                                 english ? L"Replace" : L"替换草稿");
+            dialog.Content(box_value(hstring(english ? L"This message will replace your unsent text. Nothing will be sent."
+                                                     : L"这条消息将替换输入框里未发送的内容。替换后可继续编辑，不会自动发送。")));
+            auto result = co_await dialog.ShowAsync();
+            dialogOpen = false;
+            source.IsEnabled(true);
+            if (result != C::ContentDialogResult::Primary || !current() || goal().Text() != original)
+                co_return;
+        }
+        catch (...)
+        {
+            dialogOpen = false;
+            source.IsEnabled(true);
+            co_return;
+        }
+    }
+    goal().Text(message);
+    focusEditor();
+    goal().Select(static_cast<int>(goal().Text().size()), 0);
+}
+// Only the last uninterrupted group can grow. Everything before it stays attached,
+// including text selections, expanded approvals and horizontal code viewports.
+struct StreamTail
+{
+    wstring layout, run, kind, raw;
+    int64_t seq = 0;
+    size_t count = 0;
+    uint32_t start = 0;
+    int code = 0, activity = 0;
+    std::vector<transcript::Block> blocks;
+    std::vector<JsonObject> tools;
+} streamTail;
+void extendTail(C::StackPanel const &turn, wstring const &kind, int64_t first, int64_t last)
+{
+    auto &tail = streamTail;
+    auto children = turn.Children();
+    if (tail.kind != kind)
+    {
+        tail.kind = kind;
+        tail.start = children.Size();
+        tail.code = runBlock;
+        tail.activity = activityIndex;
+        tail.raw.clear();
+        tail.blocks.clear();
+        tail.tools.clear();
+    }
+    for (auto it = entries.find(first); it != entries.end() && it->first <= last; ++it)
+    {
+        if (kind == L"run.output") tail.raw += get(it->second, L"text");
+        else tail.tools.push_back(it->second);
+    }
+    if (kind == L"run.activity")
+    {
+        while (children.Size() > tail.start) children.RemoveAtEnd();
+        activityIndex = tail.activity;
+        appendTools(turn, tail.tools, true);
+        return;
+    }
+    auto blocks = transcript::split(tail.raw);
+    uint32_t keep = 0;
+    // copyIndex stays monotonic: expanding an earlier tool can create copy buttons at any time.
+    runBlock = tail.code;
+    while (keep < blocks.size() && keep < tail.blocks.size() && blocks[keep] == tail.blocks[keep])
+    {
+        if (blocks[keep].code) ++runBlock;
+        ++keep;
+    }
+    while (children.Size() > tail.start + keep) children.RemoveAtEnd();
+    for (size_t i = keep; i < blocks.size(); ++i) appendBlock(turn, blocks[i]);
+    tail.blocks = std::move(blocks);
+}
+bool updateStream(wstring const &layout)
+{
+    auto &tail = streamTail;
+    if (paintedThread.empty() || tail.layout != layout || !turnAnchors.contains(tail.run) ||
+        entries.size() <= tail.count || (tail.seq && !entries.contains(tail.seq)))
+        return false;
+    auto first = entries.upper_bound(tail.seq);
+    size_t count = tail.count;
+    for (auto it = first; it != entries.end(); ++it)
+    {
+        auto kind = get(it->second, L"type");
+        if (get(it->second, L"runId") != tail.run || (kind != L"run.output" && kind != L"run.activity"))
+            return false;
+        ++count;
+    }
+    if (count != entries.size()) return false;
+    while (first != entries.end())
+    {
+        auto start = first->first;
+        auto kind = get(first->second, L"type");
+        do { tail.seq = first++->first; }
+        while (first != entries.end() && get(first->second, L"type") == kind);
+        extendTail(turnAnchors.at(tail.run), kind, start, tail.seq);
+    }
+    tail.count = count;
+    return true;
+}
 void drawThread(JsonObject task)
 {
     if (page != L"Workspace")
@@ -740,15 +903,21 @@ void drawThread(JsonObject task)
     auto id = get(task, L"id");
     auto rows = stack(L"Turns").Children();
     bool loaded = id == threadId;
-    auto signature = id + L"/" + std::to_wstring((int64_t)task.GetNamedNumber(L"version")) + L"/" +
-                     std::to_wstring(loaded ? entries.size() : 0) + L"/" +
-                     std::to_wstring(loaded && !entries.empty() ? entries.rbegin()->first : 0) + L"/" +
-                     std::to_wstring(english) + L"/" + std::to_wstring((int)root.ActualTheme());
+    auto layoutKey = id + L"/" + std::to_wstring((int64_t)task.GetNamedNumber(L"version")) + L"/" +
+                     std::to_wstring(english) + L"/" + std::to_wstring((int)root.ActualTheme()) +
+                     L"/" + std::to_wstring(loaded) + L"/" + std::to_wstring(beforeSeq);
     auto plan = task.HasKey(L"preparation") ? task.GetNamedObject(L"preparation") : nullptr;
-    if (plan) signature += L"/" + std::to_wstring((int)plan.GetNamedNumber(L"revision"));
+    if (plan) layoutKey += L"/plan/" + std::to_wstring((int)plan.GetNamedNumber(L"revision"));
+    auto signature = layoutKey + L"/" + std::to_wstring(loaded ? entries.size() : 0) + L"/" +
+                     std::to_wstring(loaded && !entries.empty() ? entries.rbegin()->first : 0);
     if (signature == paintedThread)
         return;
-    // Only restore after the selected task's snapshot has populated its rows.
+    if (loaded && updateStream(layoutKey))
+    {
+        paintedThread = signature;
+        return;
+    }
+    streamTail = {};
     paintedThread = signature;
     copyIndex = 0;
     activityIndex = 0;
@@ -758,7 +927,7 @@ void drawThread(JsonObject task)
     button(L"Earlier").IsEnabled(ready && !loadingHistory);
     show(L"Latest", !followTail);
     auto runs = task.GetNamedArray(L"runs"), reports = task.GetNamedArray(L"reports");
-    auto user = [&](wstring msg) {
+    auto user = [&](wstring msg, uint32_t number) {
         C::Border bubble;
         bubble.Background(control<C::Border>(L"ActiveBrush").Background());
         bubble.CornerRadius({16, 16, 5, 16});
@@ -767,10 +936,26 @@ void drawThread(JsonObject task)
         bubble.Margin({36, 0, 0, 0});
         bubble.MaxWidth(620);
         bubble.Child(prose(msg));
-        rows.Append(bubble);
+        C::StackPanel group, actions;
+        group.Children().Append(bubble);
+        actions.Orientation(C::Orientation::Horizontal);
+        actions.HorizontalAlignment(X::HorizontalAlignment::Right);
+        auto suffix = std::to_wstring(number);
+        actions.Children().Append(copyTextAction(L"CopyMessage" + suffix, english ? L"Copy" : L"复制", msg));
+        if (!task.GetNamedBoolean(L"archived") && !task.HasKey(L"cleanedAt") && !msg.empty())
+        {
+            auto edit = mini(L"EditMessage" + suffix, english ? L"Edit" : L"重新编辑");
+            C::ToolTipService::SetToolTip(edit, box_value(hstring(english ? L"Edit as a new message" : L"放回输入框，作为新消息编辑")));
+            edit.Click([this, id, msg](auto const &sender, auto &&) {
+                editMessage(sender.template as<C::Button>(), id, msg);
+            });
+            actions.Children().Append(edit);
+        }
+        group.Children().Append(actions);
+        rows.Append(group);
     };
     if (!runs.Size())
-        user(get(task, L"goal"));
+        user(get(task, L"goal"), 1);
     std::map<wstring, std::vector<JsonObject>> byRun;
     if (loaded)
         for (auto &[seq, e] : entries)
@@ -784,7 +969,7 @@ void drawThread(JsonObject task)
         runBlock = 0;
         bool latest = i + 1 == runs.Size(), repair = run.GetNamedBoolean(L"repair");
         if (!repair)
-            user(get(run, L"message"));
+            user(get(run, L"message"), i + 1);
         if (plan && get(plan,L"runId") == runId) appendPreparation(stack(L"Turns"),task,plan);
         C::StackPanel turn;
         turnAnchors.emplace(runId, turn);
@@ -830,6 +1015,7 @@ void drawThread(JsonObject task)
         head.Children().Append(when);
         turn.Children().Append(head);
         auto &events = byRun[runId];
+        bool partial = pendingOlder;
         if (pendingOlder)
         {
             turn.Children().Append(
@@ -837,18 +1023,38 @@ void drawThread(JsonObject task)
             if (!events.empty())
                 pendingOlder = false;
         }
-        wstring body;
+        wstring body, reply;
         std::vector<JsonObject> activities;
+        bool live = latest && busy(get(task, L"status")) && get(run,L"end").empty();
+        bool incremental = live && loaded && !demo;
         auto flush = [&] {
             if (!body.empty())
+            {
+                if (!live) reply += body;
                 appendText(turn, body);
+            }
             if (!activities.empty())
-                appendTools(turn, activities, latest && busy(get(task, L"status")) && get(run,L"end").empty());
+                appendTools(turn, activities, live);
             body.clear();
             activities.clear();
         };
-        for (auto &e : events)
+        size_t stable = events.size();
+        if (incremental)
         {
+            streamTail.layout = layoutKey;
+            streamTail.run = runId;
+            streamTail.count = entries.size();
+            streamTail.seq = entries.empty() ? 0 : entries.rbegin()->first;
+            if (!events.empty())
+            {
+                auto kind = get(events.back(), L"type");
+                if (kind == L"run.output" || kind == L"run.activity")
+                    while (stable && get(events[stable - 1], L"type") == kind) --stable;
+            }
+        }
+        for (size_t j = 0; j < stable; ++j)
+        {
+            auto &e = events[j];
             auto type = get(e, L"type");
             if (type == L"run.output")
             {
@@ -870,6 +1076,19 @@ void drawThread(JsonObject task)
             }
         }
         flush();
+        if (stable < events.size())
+            extendTail(turn, get(events.back(), L"type"), (int64_t)events[stable].GetNamedNumber(L"seq"), streamTail.seq);
+        if (!reply.empty() && !get(run, L"end").empty())
+        {
+            auto suffix = std::to_wstring(i + 1);
+            auto action = partial
+                ? mini(L"LoadReply" + suffix, english ? L"Load earlier text to copy" : L"加载更早内容后复制")
+                : copyTextAction(L"CopyReply" + suffix, english ? L"Copy reply" : L"复制回复", std::move(reply));
+            if (partial)
+                action.Click([this, id](auto &&, auto &&) { if (sessionId() == id) earlier(); });
+            action.HorizontalAlignment(X::HorizontalAlignment::Left);
+            turn.Children().Append(action);
+        }
         if (!loaded && latest && runs.Size() == 1)
             appendText(turn, messages(task));
         if (!get(run, L"error").empty())

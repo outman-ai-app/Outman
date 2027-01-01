@@ -32,6 +32,12 @@ public static class DemoLayout {
  }
  [DllImport("kernel32")] static extern uint GetCurrentThreadId();
  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+ [DllImport("user32")] static extern IntPtr GetForegroundWindow();
+ public static bool ForegroundThread(IntPtr h) {
+  uint pid;
+  uint thread=GetWindowThreadProcessId(h,out pid);
+  return thread!=0 && thread==GetWindowThreadProcessId(GetForegroundWindow(),out pid);
+ }
  [DllImport("user32")] static extern bool AttachThreadInput(uint caller,uint target,bool attach);
  [DllImport("user32")] static extern bool GetKeyboardState([Out] byte[] keys);
  [DllImport("user32")] static extern bool SetKeyboardState(byte[] keys);

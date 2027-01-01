@@ -55,6 +55,37 @@ int main(int argc, char **argv)
     static_assert(!schedule::intervalDue(420,60,5,0) && schedule::intervalDue(660,60,5,360));
     static_assert(schedule::legacyMask(1)==31 && schedule::legacyMask(3)==16);
     {
+        struct SamplePlan
+        {
+            bool enabled = true;
+            std::wstring projectId = L"p", agent = L"codex", time = L"09:00", date, lastRunDay, lastMinute, cron;
+            int scheduleType = 2, intervalMinutes = 15;
+            unsigned weekMask = 1;
+            long long anchor{}, lastRunEpoch{};
+        } p;
+        std::tm local{};
+        local.tm_year=126; local.tm_mon=11; local.tm_mday=31; local.tm_hour=9; local.tm_isdst=-1;
+        auto now=std::mktime(&local);
+        auto next=[&]{return schedule::nextMinute(p,now);};
+        if (next()!=L"2026-12-31 09:00") return 91;
+        p.lastMinute=L"2026-12-31T09:00"; p.lastRunDay=L"2026-12-31";
+        if (next()!=L"2027-01-01 09:00") return 92;
+        p.scheduleType=3;
+        if (next()!=L"2027-01-04 09:00") return 93;
+        p.scheduleType=4; p.cron=L"*/15 9 * * *";
+        if (next()!=L"2026-12-31 09:15") return 94;
+        p.cron=L"0 8 29 2 *";
+        if (next()!=L"2028-02-29 08:00") return 95;
+        p.scheduleType=1; p.anchor=now-61*60;
+        if (next()!=L"2026-12-31 09:14") return 96;
+        p.scheduleType=0; p.date=L"2026-12-30";
+        if (!next().empty()) return 97;
+        p.date=L"2027-01-01";
+        if (next()!=L"2027-01-01 09:00") return 98;
+        p.enabled=false;
+        if (!next().empty()) return 99;
+    }
+    {
         using namespace usageView;
         Dashboard d(500,500,500,720);
         d.add({500,11,0,L"m",{80,10,5,5},true,100,false});
@@ -299,6 +330,18 @@ int main(int argc, char **argv)
     files = changes::parse(L"\n+++ photo.png\n[binary]\n+++ after.md\n+ test\n+ ");
     if (files.size() != 2 || files[1].added != 1 || files[1].lines.front().text != L"test")
         return 21;
+    files = changes::parse(
+        L"diff --git a/a b/a\nnew file mode 100644\n--- /dev/null\n+++ b/a\n@@ -0,0 +1 @@\n+one\n"
+        L"diff --git a/b b/b\ndeleted file mode 100644\nGIT binary patch\nliteral 1\n"
+        L"diff --git a/c b/d\nrename from c\nrename to d\n"
+        L"diff --git a/e b/e\n--- a/e\n+++ b/e\n@@ -999,2 +1002,2 @@\n same\n-before\n+after\n"
+        L"\n+++ 中文.md\n+ hi");
+    if (files.size() != 5 || files[0].kind != changes::Kind::Added || files[1].kind != changes::Kind::Deleted ||
+        !files[1].binary || files[2].kind != changes::Kind::Renamed || files[2].previousName != L"c" ||
+        files[2].name != L"d" || files[3].lines.size() != 4 || files[3].lines[1].oldNumber != 999 ||
+        files[3].lines[1].number != 1002 || files[3].lines[2].oldNumber != 1000 ||
+        files[3].lines[3].oldNumber != 0 || files[4].kind != changes::Kind::Untracked)
+        return 90;
     if (limits::usd(1) != L"USD 0.000001" || limits::usd(850000) != L"USD 0.850000" ||
         limits::amount(L"1.00") != -1 || limits::amount(L"-9") != -1 || limits::amount(L"1000000") != 1000000 ||
         limits::ratesReady(L"1,2,3,") || limits::ratesReady(L"1,2,-3,4") || !limits::ratesReady(L"1,0,3,4") ||

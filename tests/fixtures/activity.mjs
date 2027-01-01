@@ -14,11 +14,28 @@ const app = await start({ after() {} }, dir, false);
 let task;
 try {
   const project = await register(app.api, dir, "示例项目");
+  if (process.argv[3] === "--history") {
+    await draft(app.api, project, "对照任务甲");
+    await draft(app.api, project, "对照任务乙");
+  }
   ({ task } = await draft(app.api, project, "梳理项目结构和启动入口"));
 } finally {
   await app.stop();
 }
+const diffMode = process.argv[3] === "--diff";
+if (diffMode) writeFileSync(join(task.worktree, "已撤回.md"), "old");
 const first = await snapshot(task, task.specs);
+if (diffMode) {
+  const { unlinkSync } = await import("node:fs");
+  unlinkSync(join(task.worktree, "已撤回.md"));
+  writeFileSync(join(task.worktree, "00长文.txt"),
+    "x".repeat(1800) + "\n" + Array.from({length: 181}, (_, i) => "正文行" + (i+1)).join("\n"));
+  for (let i = 1; i <= 41; i++)
+    writeFileSync(join(task.worktree, String(i).padStart(2, "0") + ".txt"), "示例 " + i);
+  writeFileSync(join(task.worktree, "42图片.bin"), Buffer.from([0, 1]));
+  writeFileSync(join(task.worktree, "large.txt"), "大".repeat(130000) + "\n长行之后");
+  writeFileSync(join(task.worktree, "末尾.md"), "最后一个文件");
+}
 writeFileSync(join(task.worktree, "api.ts"), 'export type Status = "ready";\n');
 writeFileSync(
   join(task.worktree, "index.ts"),

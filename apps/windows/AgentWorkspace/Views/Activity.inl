@@ -3,7 +3,7 @@ void appendTools(C::StackPanel parent, std::vector<JsonObject> const &events, bo
 {
     struct Tool
     {
-        wstring name, output;
+        wstring name, output, stateKey;
         bool ended{}, failed{}, declined{};
         std::set<int> files;
     };
@@ -17,7 +17,9 @@ void appendTools(C::StackPanel parent, std::vector<JsonObject> const &events, bo
         if (!byId.contains(id) || (phase == L"start" && tools[byId.at(id)].ended && !event.HasKey(L"itemId")))
         {
             byId[id] = tools.size();
-            tools.push_back({name});
+            auto identity = event.HasKey(L"itemId") ? L"id/" + id
+                : L"seq/" + std::to_wstring((int64_t)event.GetNamedNumber(L"seq"));
+            tools.push_back({name, {}, blockPrefix + L"tool/" + identity});
         }
         auto &tool = tools[byId.at(id)];
         if (phase == L"output")
@@ -82,6 +84,15 @@ void appendTools(C::StackPanel parent, std::vector<JsonObject> const &events, bo
     add(active);
 
     auto key = blockPrefix + L"tools/" + std::to_wstring((int64_t)events.front().GetNamedNumber(L"seq"));
+    // The first event of a previously visible group can move into its interior
+    // when an older page completes the group. Transfer its expansion state.
+    if (!openActivities.empty() && !openActivities.contains(key))
+        for (auto const &event : events)
+            if (openActivities.erase(blockPrefix + L"tools/" + std::to_wstring((int64_t)event.GetNamedNumber(L"seq"))))
+            {
+                openActivities.insert(key);
+                break;
+            }
     auto toggle = mini(L"Activity" + std::to_wstring(activityIndex++), title);
     toggle.HorizontalAlignment(X::HorizontalAlignment::Left);
     toggle.Padding({4, 3, 6, 3});
@@ -126,7 +137,7 @@ void appendTools(C::StackPanel parent, std::vector<JsonObject> const &events, bo
             if (tool.output.empty())
                 details.Children().Append(note(label, 13, true));
             else
-                codePanel(details, label, tool.output, key + L"/" + std::to_wstring(i));
+                codePanel(details, label, tool.output, tool.stateKey);
         }
     };
     apply(toggle);
@@ -144,7 +155,6 @@ void jumpToTurn(wstring target)
     if (!turnAnchors.contains(target) || !selected || sessionId() != threadId) return;
     if (singleColumn() && pane) action(L"HidePane");
     followTail = false;
-    previousHeight = 0;
     // Load through the start of the target turn, even if it spans multiple pages.
     if (beforeSeq && !entries.empty())
     {

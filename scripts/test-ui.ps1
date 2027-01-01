@@ -1,14 +1,19 @@
 param(
+ [switch]$HistoryOnly,[switch]$DiffOnly,[switch]$PaneFocusOnly,[switch]$ScheduleNoticeOnly,
  [string]$Configuration='Debug',[string]$Executable,
  [switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$ReviewOnly,[switch]$UsageOnly,[switch]$WaiverOnly,[switch]$StopChecksOnly,[switch]$TooltipOnly,[switch]$WorktreeOnly,[switch]$OpenWorktreeFolder,
  [switch]$ParallelOnly,[switch]$PaneDraftsOnly,[switch]$GeneralOnly,[switch]$ThemeOnly,[switch]$NotificationOnly,[switch]$NotificationMouse,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$ScheduleOnly,
- [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$AllowPaidCodeProxy,[switch]$ClaudeSmoke,[switch]$AllowPaidClaudeCodeProxy,
+ [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$ScheduleSmoke,[switch]$AllowPaidCodeProxy,[switch]$ClaudeSmoke,[switch]$AllowPaidClaudeCodeProxy,
  [switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$ChecksOnly,[switch]$InboxOnly,[switch]$CrossInboxOnly,[switch]$PreparationOnly,[switch]$FiltersOnly,
  [switch]$TrayOnly,[switch]$TrayMouse,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots,
  [switch]$DisplayOnly,[switch]$ReaderOnly,[switch]$LongApprovalOnly,[switch]$CrossDisplay,[switch]$DragTitle,[ValidateRange(1,960)][int]$ExpectedDpi,
  [ValidateRange(0,300)][int]$DisplayPause,[ValidateRange(0,1440)][int]$SoakMinutes
 )
 $ErrorActionPreference='Stop'
+if($ScheduleSmoke){
+ if($AllowPaidCodeProxy -or $ClaudeSmoke -or $AllowPaidClaudeCodeProxy -or $ChatOnly){throw 'Schedule smoke only supports the local fixture'}
+ $CredentialSmoke=$true
+}
 if(($CrossDisplay -or $DragTitle -or $ExpectedDpi -or $DisplayPause -or $SoakMinutes) -and !$DisplayOnly){throw 'Display options require -DisplayOnly'}
 if($OpenWorktreeFolder -and !$WorktreeOnly){throw 'Folder test requires -WorktreeOnly'}
 if($TrayMouse -and !$TrayOnly){throw 'Use -TrayMouse with -TrayOnly'}
@@ -31,7 +36,7 @@ function Open-TestWindow([string]$status='就绪',[switch]$Local,[switch]$Compac
   $argsForTest=@{Environment=@{LOCALAPPDATA=$smokeProfile;USERPROFILE=$smokeProfile;HOME=$smokeProfile;CODEX_HOME=(Join-Path $smokeProfile ".codex")};WorkingDirectory=$smokeProfile}
   if(!$AllowPaidCodeProxy){$argsForTest.ArgumentList=$arguments}
   $script:proc=Start-Process -FilePath $Executable @argsForTest -PassThru -WindowStyle Hidden
-}elseif($ScheduleOnly){
+}elseif($ScheduleOnly -or $ScheduleNoticeOnly){
   $gitPath=(Get-Command git -ErrorAction Stop).Source
   $testPath=(Split-Path -Parent $gitPath)+';'+(Join-Path $env:SystemRoot 'System32')
   $testEnv=@{LOCALAPPDATA=$dir;APPDATA=$dir;USERPROFILE=$dir;HOME=$dir;CODEX_HOME=(Join-Path $dir 'codex-home');CLAUDE_CONFIG_DIR=(Join-Path $dir 'claude-home');Path=$testPath}
@@ -171,10 +176,19 @@ if($CredentialSmoke){
 }
 $interactive=$GeneralOnly -or $ThemeOnly -or $NotificationOnly -or $PaneDraftsOnly -or $UsageOnly -or $WaiverOnly -or $StopChecksOnly -or $CrossInboxOnly -or $InboxOnly -or $PreparationOnly -or $WorktreeOnly -or $ParallelOnly -or $TooltipOnly -or $ReviewOnly -or $ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ScheduleOnly -or
  $TrayOnly -or $LayoutOnly -or $ReaderOnly -or $LongApprovalOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
+$interactive=$interactive -or $HistoryOnly -or $DiffOnly -or $PaneFocusOnly -or $ScheduleNoticeOnly
 if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
  . "$PSScriptRoot/test-live.ps1"
  try{
-  if($GeneralOnly){
+  if($PaneFocusOnly){
+   . "$PSScriptRoot/test-pane-focus.ps1"
+   Test-PaneFocus
+  }elseif($DiffOnly){
+   . "$PSScriptRoot/test-diff.ps1"
+   Test-DiffReading
+  }elseif($HistoryOnly){
+   Test-ThreadHistory
+  }elseif($GeneralOnly){
    . "$PSScriptRoot/test-general.ps1"
    Test-General
   }elseif($ThemeOnly){
@@ -196,6 +210,9 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
   }elseif($UsageOnly){
    . "$PSScriptRoot/test-usage.ps1"
    Test-UsageDashboard
+  }elseif($ScheduleNoticeOnly){
+   . "$PSScriptRoot/test-schedule.ps1"
+   Test-ScheduleNotice
   }elseif($ScheduleOnly){
    . "$PSScriptRoot/test-schedule.ps1"
    Test-ScheduledDispatch
@@ -208,6 +225,7 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
   }elseif($ParallelOnly){. "$PSScriptRoot/test-parallel.ps1";Test-ParallelTasks}elseif($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
    Test-FailedTurn
   }elseif($ProjectsOnly){
+   . "$PSScriptRoot/test-schedule.ps1"
    Test-LocalProjects
   }elseif($CrossInboxOnly){
    . "$PSScriptRoot/test-inbox.ps1"
@@ -276,6 +294,9 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
 if(!$WorkspaceOnly){
  & "$PSCommandPath" -Executable $Executable -RunsOnly -Screenshots:$RunScreenshots
  & "$PSCommandPath" -Executable $Executable -ActivityOnly -Screenshots:$RunScreenshots
+ & "$PSCommandPath" -Executable $Executable -HistoryOnly
+ & "$PSCommandPath" -Executable $Executable -DiffOnly
+ & "$PSCommandPath" -Executable $Executable -PaneFocusOnly
  & "$PSCommandPath" -Executable $Executable -ProjectsOnly
  & "$PSCommandPath" -Executable $Executable -ListsOnly
  & "$PSCommandPath" -Executable $Executable -ChannelsOnly

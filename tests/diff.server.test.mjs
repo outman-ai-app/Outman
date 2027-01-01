@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { start, temp } from "./fixtures/service.mjs";
+import { draft, register } from "./fixtures/projects.mjs";
+
+test("diff previews grow only on the same snapshot and retain redaction", async (t) => {
+  const dir = temp(t);
+  const { api } = await start(t, dir, false);
+  const project = await register(api, dir, "预览");
+  const { task } = await draft(api, project, "变更分页");
+  const url = "tasks/" + task.id + "/diff";
+  const file = join(task.worktree, "中文 文档.md");
+  writeFileSync(file, "变".repeat(70000) + "\npassword=fixture-value\n末尾");
+  const small = await api(url);
+  assert.equal(small.truncated, false);
+  assert.match(small.diff, /末尾$/);
+  assert.doesNotMatch(small.diff, /fixture-value/);
+  const prefix = "\n+++ 中文 文档.md\n+ ";
+  writeFileSync(file, "文".repeat(127999 - prefix.length) + "🚀\npassword=fixture-value\n末尾");
+  const first = await api(url);
+  assert.equal(first.truncated, true);
+  assert.equal(first.diff.length, 127999);
+  assert.ok(first.diff.isWellFormed());
+  const next = url + "?limit=256000&snapshotId=" + first.snapshotId;
+  const full = await api(next);
+  assert.equal(full.truncated, false);
+  assert.ok(full.diff.startsWith(first.diff + "🚀"));
+  assert.match(full.diff, /\[redacted\]/);
+  assert.doesNotMatch(full.diff, /fixture-value/);
+  assert.match(full.diff, /末尾$/);
+  for (const limit of ["256000", "123", "2048001", "NaN"])
+    assert.equal((await api(url + "?limit=" + limit, undefined, 400)).code, "BAD_CURSOR");
+  writeFileSync(file, "内容已变化");
+  assert.equal((await api(next, undefined, 409)).code, "STALE_VERSION");
+  writeFileSync(file, "大".repeat(2048001) + "末尾");
+  const large = await api(url);
+  const token = "&snapshotId=" + large.snapshotId;
+  const max = await api(url + "?limit=2048000" + token);
+  assert.equal(max.diff.length, 2048000);
+  assert.equal(max.truncated, true);
+  assert.ok(max.diff.startsWith(large.diff));
+  assert.equal((await api(url + "?limit=2176000" + token, undefined, 400)).code, "BAD_CURSOR");
+});

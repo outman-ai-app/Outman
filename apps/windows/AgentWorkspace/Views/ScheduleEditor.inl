@@ -17,8 +17,91 @@ void planChanged()
 {
     if (!editingPlan || loadingPlan) return;
     planDirty=true;
+    button(L"PlanRunNow").IsEnabled(false);
     planStatus();
     show(L"PlanError",false);
+}
+wstring planProjectId;
+struct PlanProjectChoice
+{
+    wstring id, name, path;
+    C::Button row;
+    C::TextBlock title;
+};
+std::vector<PlanProjectChoice> planProjects;
+bool planProjectsOpen()
+{
+    return control<C::ScrollViewer>(L"PlanProjectChoices").Visibility() == X::Visibility::Visible;
+}
+void expandPlanProjects(bool open, bool restoreFocus = false)
+{
+    auto picker = button(L"PlanProject");
+    if (restoreFocus) picker.Focus(X::FocusState::Keyboard);
+    show(L"PlanProjectChoices", open);
+    control<C::FontIcon>(L"PlanProjectChevron").Glyph(open ? L"\uE70E" : L"\uE70D");
+    X::Automation::AutomationProperties::SetItemStatus(picker, open ? (english ? L"Expanded" : L"已展开")
+                                                                  : (english ? L"Collapsed" : L"已收起"));
+}
+void syncPlanProject()
+{
+    using Names = X::Automation::AutomationProperties;
+    auto picker = button(L"PlanProject");
+    wstring label = planProjects.empty() ? (english ? L"No projects" : L"暂无项目")
+                                         : (english ? L"Select a project" : L"选择项目");
+    if (!planProjectId.empty())
+        label = (english ? L"Unavailable project · "s : L"不可用项目 · "s) + planProjectId;
+    wstring path;
+    for (auto const &choice : planProjects)
+    {
+        bool selected = choice.id == planProjectId;
+        choice.title.Text((selected ? L"✓  "s : L""s) + choice.name);
+        choice.row.Background(control<C::Border>(selected ? L"ActiveBrush" : L"Composer").Background());
+        Names::SetItemStatus(choice.row, selected ? (english ? L"Selected" : L"已选中") : L"");
+        if (selected)
+        {
+            label = choice.name;
+            path = choice.path;
+        }
+    }
+    picker.IsEnabled(!planProjects.empty());
+    text(L"PlanProjectLabel", label);
+    Names::SetName(picker, (english ? L"Project · "s : L"项目 · "s) + label);
+    Names::SetHelpText(picker, path);
+    C::ToolTipService::SetToolTip(picker, box_value(hstring(path.empty() ? label : path)));
+}
+void fillPlanProjects(wstring id)
+{
+    expandPlanProjects(false);
+    planProjectId = std::move(id);
+    auto rows = stack(L"PlanProjectList").Children();
+    rows.Clear();
+    planProjects.clear();
+    for (auto value : projects)
+    {
+        auto info = value.GetObject();
+        auto key = get(info, L"id"), name = get(info, L"name"), path = get(info, L"root");
+        auto row = tile(L"PlanProjectOption" + std::to_wstring(rows.Size()), name, path, [this, key] {
+            expandPlanProjects(false, true);
+            if (planProjectId == key) return;
+            planProjectId = key;
+            syncPlanProject();
+            planChanged();
+        });
+        row.Padding({12, 8, 12, 8});
+        auto copy = row.Content().as<C::StackPanel>();
+        copy.Spacing(2);
+        for (auto child : copy.Children())
+        {
+            auto line = child.as<C::TextBlock>();
+            line.TextWrapping(X::TextWrapping::NoWrap);
+            line.TextTrimming(X::TextTrimming::CharacterEllipsis);
+        }
+        X::Automation::AutomationProperties::SetName(row, name + L" · " + path);
+        C::ToolTipService::SetToolTip(row, box_value(hstring(path)));
+        planProjects.push_back({key, name, path, row, copy.Children().GetAt(0).as<C::TextBlock>()});
+        rows.Append(row);
+    }
+    syncPlanProject();
 }
 bool planProblem(hstring message)
 {
@@ -105,23 +188,147 @@ void drawPlanRoots()
         list.Append(b);
     }
 }
+static bool planNeedsKey(JsonObject const &channel)
+{
+    auto options = channel.GetNamedObject(L"options",JsonObject());
+    return get(options,L"auth") != L"none" || !get(options,L"headerNames").empty();
+}
+void syncPlanPermission(bool allowed = false)
+{
+    auto id = planTag(L"PlanChannel");
+    bool requiresKey = false;
+    for (auto value : channels)
+        if (get(value.GetObject(),L"id") == id) requiresKey = planNeedsKey(value.GetObject());
+    auto check = control<C::CheckBox>(L"PlanAllowChannel");
+    show(L"PlanAllowChannel",requiresKey);
+    check.IsChecked(requiresKey && allowed);
+    auto caption = english ? L"Allow this plan to use the selected channel’s saved credentials. Model fees may apply."
+                           : L"允许此计划使用所选渠道已保存的凭据，每次运行可能产生费用。";
+    text(L"PlanAllowLabel",caption);
+    X::Automation::AutomationProperties::SetName(check,caption);
+}
+wstring planTaskResult(JsonObject const &task)
+{
+    auto result = taskLabel(task);
+    auto runs = task.GetNamedArray(L"runs");
+    if (runs.Size())
+    {
+        auto code = get(runs.GetAt(runs.Size()-1).GetObject(),L"error");
+        if (code == L"TIMEOUT") return runIssue(code);
+        if (get(task,L"status") == L"failed" && !code.empty()) result += L" · " + runIssue(code);
+    }
+    return result;
+}
+wstring planResult(Plan const &p)
+{
+    auto const &code = p.dispatch;
+    if (code.empty())
+    {
+        for (unsigned i=tasks.Size(); i>0; --i)
+        {
+            auto task = tasks.GetAt(i-1).GetObject();
+            if (scheduledId(task) == p.id)
+                return localClock(get(task.GetNamedArray(L"runs").GetAt(0).GetObject(),L"at")) + L" · " + planTaskResult(task);
+        }
+        return {};
+    }
+    auto prefix = p.attemptedAt + L" · ";
+    if (code == L"SUBMITTED")
+    {
+        for (auto item : tasks)
+        {
+            auto task = item.GetObject();
+            if (get(task,L"id") == p.submittedTask && scheduledId(task) == p.id)
+                return prefix + planTaskResult(task);
+        }
+        return prefix + (english ? L"Submitted" : L"已提交");
+    }
+    if (code == L"PENDING" && submittingPlans.contains(p.id))
+        return prefix + (english ? L"Starting…" : L"正在提交…");
+    if (code == L"UNKNOWN" || code == L"PENDING")
+        return prefix + (english ? L"Submission unconfirmed. Check history before retrying." : L"提交结果未知，请先检查历史再决定是否重试。");
+    if (code == L"MISSED")
+        return prefix + (english ? L"Missed. Run once or reschedule." : L"已错过，未补跑。可运行一次或重新设置时间。");
+    prefix += english ? L"Not started · " : L"未启动 · ";
+    if (code == L"CHANNEL_PERMISSION")
+        return prefix + (english ? L"Review and allow channel access in this plan." : L"请核对计划并允许使用渠道凭据。");
+    if (code == L"STALE_VERSION" || code == L"CHANNEL_UNAVAILABLE" || code == L"CHANNEL_CHANGED")
+        return prefix + (english ? L"Review the project and reselect the channel." : L"请核对项目并重新选择渠道。");
+    if (code == L"PROJECT_NOT_FOUND" || code == L"INVALID_ROOT")
+        return prefix + (english ? L"Check the project and reference folders." : L"请检查项目和参考目录是否可用。");
+    return prefix + actionErrorMessage(code);
+}
+winrt::fire_and_forget runPlanOnce()
+{
+    if (!ready || demo || dialogOpen || planDirty || editing < 0 || editing >= (int)plans.size()) co_return;
+    auto p = plans[editing];
+    if (planActive(p.id)) co_return;
+    if (p.projectId.empty() || p.agent.empty() || planTag(L"PlanChannel").starts_with(L"!") ||
+        (control<C::CheckBox>(L"PlanAllowChannel").Visibility() == X::Visibility::Visible && !p.allowChannel))
+    {
+        planProblem(english ? L"Verify the project, agent and channel permissions, then save." : L"请先核对项目、智能体和渠道授权并保存。");
+        co_return;
+    }
+    dialogOpen = true;
+    try
+    {
+        auto dialog = prompt(english ? L"Run this plan once?" : L"立即运行一次？", L"\uE768",english ? L"Run once" : L"运行一次");
+        auto channel = english ? L"CLI default"s : L"CLI 默认渠道"s;
+        for (auto value : channels)
+            if (get(value.GetObject(),L"id") == p.provider) channel = get(value.GetObject(),L"name");
+        C::StackPanel body;
+        body.Spacing(10);
+        body.Children().Append(note(p.title,16));
+        body.Children().Append(note(projectName(p.projectId) + L" · " + p.agent + L" · " + channel +
+                                    (p.model.empty() ? L""s : L" · " + p.model)));
+        body.Children().Append(note(english ? L"Creates a separate task using the saved settings. The schedule stays unchanged. Model fees may apply."
+            : L"使用已保存的设置创建独立任务，不改变原计划。运行可能产生模型费用。",14,true));
+        dialog.Content(body);
+        if (co_await dialog.ShowAsync() == C::ContentDialogResult::Primary && ready && editingPlan &&
+            !planDirty && editing >= 0 && editing < (int)plans.size() && plans[editing].id == p.id &&
+            plans[editing].attempt == p.attempt && !planActive(p.id))
+            checkSchedules(p.id);
+    }
+    catch (...) { diagnostic("manual schedule"); }
+    dialogOpen = false;
+}
+wstring planHistoryKey;
 void drawPlanHistory()
 {
     auto list=stack(L"PlanHistory").Children();
-    list.Clear();
-    if(editing<0 || editing>=(int)plans.size()) return;
+    bool saved = editing >= 0 && editing < (int)plans.size();
+    show(L"PlanLast",saved && !demo);
+    if(!saved){list.Clear();return;}
+    auto const &p = plans[editing];
+    auto now = button(L"PlanRunNow");
+    now.Content(box_value(hstring(english ? L"Run once" : L"运行一次")));
+    now.IsEnabled(ready && !demo && !planDirty && !planActive(p.id));
+    auto result = planResult(p);
+    if (result.empty()) result = english ? L"Run with the saved settings" : L"按已保存的设置运行";
+    if (control<C::TextBlock>(L"PlanResult").Text() != result) text(L"PlanResult",result);
+    std::vector<JsonObject> history;
+    wstring key = p.id + (english ? L"/en" : L"/zh");
     for(unsigned i=tasks.Size();i>0;--i)
     {
         auto task=tasks.GetAt(i-1).GetObject();
-        auto runs=task.GetNamedArray(L"runs");
-        if(!runs.Size()) continue;
-        auto run=runs.GetAt(0).GetObject();
-        if(!run.HasKey(L"schedule") || get(run.GetNamedObject(L"schedule"),L"id")!=plans[editing].id) continue;
+        if(scheduledId(task) != p.id) continue;
+        history.push_back(task);
+        key += L"/" + get(task,L"id") + L"/" + std::to_wstring(task.GetNamedNumber(L"version"));
+        if(history.size()==10) break;
+    }
+    if (planHistoryKey == key) return;
+    planHistoryKey = std::move(key);
+    list.Clear();
+    for (auto const &task : history)
+    {
+        auto run=task.GetNamedArray(L"runs").GetAt(0).GetObject();
         if(!list.Size()) list.Append(note(english?L"Recent runs":L"最近运行",16));
         auto id=get(task,L"id");
-        list.Append(tile(L"ScheduledRun"+std::to_wstring(list.Size()),get(task,L"title"),
-            get(run,L"at")+L" · "+taskLabel(task),[this,id]{openTask(id);}));
-        if(list.Size()>10) break;
+        auto details = localClock(get(run,L"at"))+L" · "+planTaskResult(task);
+        auto row = tile(L"ScheduledRun"+std::to_wstring(list.Size()),get(task,L"title"),
+            details,[this,id]{openNotificationTask(id);});
+        X::Automation::AutomationProperties::SetName(row,get(task,L"title")+L" · "+details);
+        list.Append(row);
     }
 }
 void syncPlanScheduleFields()
@@ -173,6 +380,8 @@ void connectPlanEditor()
         show(L"EditorTitle",width>=460);
         show(L"RenamePlan",width>=400);
     });
+    button(L"PlanProject").Click([this](auto&&,auto&&){expandPlanProjects(!planProjectsOpen());});
+    button(L"PlanRunNow").Click([this](auto&&,auto&&){runPlanOnce();});
     button(L"PickTime").Click([this](auto&&,auto&&){pickPlanTime();});
     button(L"RenamePlan").Click([this](auto&&,auto&&){
         auto box=control<C::TextBox>(L"PlanName");
@@ -202,9 +411,10 @@ void connectPlanEditor()
         control<C::TextBox>(id).TextChanging(changed);
     control<C::CalendarDatePicker>(L"PlanDate").DateChanged(changed);
     control<C::CheckBox>(L"PlanEnabled").Click(changed);
+    control<C::CheckBox>(L"PlanAllowChannel").Click(changed);
     for(auto id:{L"PlanScope0",L"PlanScope1",L"PlanScope2"}) control<C::RadioButton>(id).Click(changed);
     for(auto id:{L"PlanNetwork",L"PlanChildren"}) control<C::ToggleSwitch>(id).Toggled(changed);
-    for(auto id:{L"PlanProject",L"PlanModel",L"PlanPermission",L"PlanTimeout",L"PlanKeep"})
+    for(auto id:{L"PlanModel",L"PlanPermission",L"PlanTimeout",L"PlanKeep"})
         control<C::ComboBox>(id).SelectionChanged(changed);
     control<C::ComboBox>(L"PlanModel").RegisterPropertyChangedCallback(C::ComboBox::TextProperty(),changed);
     control<C::ComboBox>(L"PlanAgent").SelectionChanged([this](auto&&,auto&&){
@@ -213,11 +423,11 @@ void connectPlanEditor()
         auto it=planChannelVersions.find(channel);
         auto version=it==planChannelVersions.end()?0:it->second;
         auto model=wstring(control<C::ComboBox>(L"PlanModel").Text());
-        fillPlanChannels(channel,version,model);planChanged();
+        fillPlanChannels(channel,version,model);syncPlanPermission();planChanged();
     });
     control<C::ComboBox>(L"PlanChannel").SelectionChanged([this](auto&&,auto&&){
         if(loadingPlan || !editingPlan) return;
-        fillPlanModels();planChanged();
+        fillPlanModels();syncPlanPermission();planChanged();
     });
 }
 bool readPlan(Plan &p)
@@ -229,11 +439,18 @@ bool readPlan(Plan &p)
         return planProblem(english?L"Enter a name and prompt.":L"请填写名称和提示词。");
     if(p.goal.size()>16000) return planProblem(english?L"Use up to 16,000 characters.":L"提示词最多 16000 个字符。");
     bool enable=control<C::CheckBox>(L"PlanEnabled").IsChecked().Value();
-    p.projectId=planTag(L"PlanProject");
+    p.projectId=planProjectId;
+    if (enable && !p.projectId.empty() && std::none_of(planProjects.begin(), planProjects.end(), [&](auto const &choice) {
+        return choice.id == p.projectId;
+    }))
+        return planProblem(english ? L"Project unavailable. Choose another project." : L"项目不可用，请重新选择项目。");
     p.agent=planTag(L"PlanAgent");
     if(enable && (demo || p.projectId.empty() || p.agent.empty()))
         return planProblem(english?L"Select a trusted project and agent in local mode.":L"请在本机模式选择已信任的项目和智能体。");
     p.provider=planTag(L"PlanChannel");
+    p.allowChannel=control<C::CheckBox>(L"PlanAllowChannel").IsChecked().Value();
+    if (enable && control<C::CheckBox>(L"PlanAllowChannel").Visibility() == X::Visibility::Visible && !p.allowChannel)
+        return planProblem(english ? L"Allow this plan to use the selected channel first." : L"请先允许此计划使用所选渠道的凭据。");
     p.providerVersion=0;
     p.model.clear();
     if(!p.provider.empty())

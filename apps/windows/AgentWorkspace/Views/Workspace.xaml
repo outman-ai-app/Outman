@@ -199,7 +199,10 @@
         <TextBlock x:Name="BannerTitle" Foreground="{ThemeResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap"/>
         <TextBlock x:Name="BannerBody" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
-      <Button x:Name="NotificationDismiss" Grid.Column="1" Style="{StaticResource IconButton}" VerticalAlignment="Center"><FontIcon Glyph="&#xE711;" FontSize="12"/></Button>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+        <Button x:Name="NotificationOpen" Content="查看任务" Visibility="Collapsed"/>
+        <Button x:Name="NotificationDismiss" Style="{StaticResource IconButton}" VerticalAlignment="Center"><FontIcon Glyph="&#xE711;" FontSize="12"/></Button>
+      </StackPanel>
     </Grid>
   </Border>
   <Grid Grid.Row="2" Background="{ThemeResource Surface}">
@@ -1152,6 +1155,11 @@
             <Button Grid.Column="3" x:Name="SavePlan" Style="{StaticResource PrimaryButton}" KeyboardAcceleratorPlacementMode="Hidden" Content="保存"/>
             </Grid>
             <TextBlock x:Name="PlanError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource Bad}" FontSize="13" TextWrapping="Wrap"/>
+            <Grid x:Name="PlanLast" ColumnSpacing="10" Visibility="Collapsed">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="PlanResult" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource Sub}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+              <Button x:Name="PlanRunNow" Grid.Column="1" Content="运行一次" CornerRadius="8" VerticalAlignment="Center"/>
+            </Grid>
             <StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="PlanTask" Text="任务" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/></StackPanel>
             <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
             <StackPanel Padding="16,14" Spacing="5"><TextBlock x:Name="PromptHeading" Text="提示词" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PromptDesc" Text="每次运行时，智能体都会收到这段提示词。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="13" />
@@ -1162,8 +1170,20 @@
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanProjectText" Text="项目" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanProjectDesc" Text="每次运行使用独立的 Git 工作目录。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
-            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><ComboBox x:Name="PlanProject" MinWidth="0" Width="212" CornerRadius="8" /></Grid>
+            <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button x:Name="PlanProject" Width="212" Padding="10,7" CornerRadius="8" HorizontalContentAlignment="Stretch">
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <FontIcon Glyph="&#xE8B7;" FontSize="14" Foreground="{ThemeResource Muted}"/>
+                  <TextBlock Grid.Column="1" x:Name="PlanProjectLabel" TextTrimming="CharacterEllipsis"/>
+                  <FontIcon Grid.Column="2" x:Name="PlanProjectChevron" Glyph="&#xE70D;" FontSize="11"/>
+                </Grid>
+              </Button>
             </Grid>
+            </Grid>
+            <ScrollViewer x:Name="PlanProjectChoices" Visibility="Collapsed" Margin="16,0,16,12" MaxHeight="208" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+              <StackPanel x:Name="PlanProjectList" Spacing="4"/>
+            </ScrollViewer>
             <Border Height="1" Background="{ThemeResource Line}"/>
             <Grid x:Name="PlanAgentRow" Padding="16,12" ColumnSpacing="12" RowSpacing="0" MinHeight="58">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1226,6 +1246,9 @@
             <StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="PlanActiveText" Text="启用定时运行" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="14" /><TextBlock x:Name="PlanActiveDesc" Text="仅在 Outman 运行时触发，错过不补跑。启用后可能产生模型费用。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="12" /></StackPanel>
             <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"><CheckBox x:Name="PlanEnabled" MinWidth="0" Width="32" AutomationProperties.Name="启用定时运行"/></Grid>
             </Grid>
+            <CheckBox x:Name="PlanAllowChannel" Margin="16,0,16,12" Visibility="Collapsed">
+              <TextBlock x:Name="PlanAllowLabel" TextWrapping="Wrap"/>
+            </CheckBox>
             </StackPanel>
             <StackPanel Spacing="3" Margin="0,16,0,1"><TextBlock x:Name="AccessHeading" Text="权限" TextWrapping="Wrap" Foreground="{ThemeResource Ink}" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/><TextBlock x:Name="AccessHeadingDesc" Text="设置每次运行时可使用的工具。" TextWrapping="Wrap" Foreground="{ThemeResource Muted}" FontSize="13" /></StackPanel>
             <StackPanel BorderBrush="{ThemeResource Line}" BorderThickness="1" Background="{ThemeResource Surface}" CornerRadius="14">
@@ -2357,8 +2380,10 @@
               <Button x:Name="DiffMode" HorizontalAlignment="Right" Style="{StaticResource PanelButton}" Visibility="Collapsed"/>
             </Grid>
             <TextBlock x:Name="PaneNote" FontSize="13" Foreground="{ThemeResource Sub}" TextWrapping="Wrap" />
+            <Button x:Name="DiffFetch" Style="{StaticResource PanelButton}" HorizontalAlignment="Left" Visibility="Collapsed" />
             <StackPanel x:Name="Evidence" Spacing="0" />
             <StackPanel x:Name="DiffFiles" Spacing="9" Visibility="Collapsed"/>
+            <Button x:Name="DiffNextFiles" Style="{StaticResource QuietButton}" HorizontalAlignment="Center" Visibility="Collapsed" />
             <TextBlock x:Name="Details" IsTextSelectionEnabled="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="13" LineHeight="21" Foreground="{ThemeResource Ink}" />
           </StackPanel>
         </ScrollViewer>

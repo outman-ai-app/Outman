@@ -6,6 +6,7 @@
 #include <bitset>
 #include <sstream>
 #include <ctime>
+#include <algorithm>
 #include <vector>
 
 namespace schedule
@@ -119,6 +120,67 @@ constexpr bool intervalDue(long long now, long long anchor, int minutes, long lo
 {
     return minutes > 0 && anchor > 0 && now/60 > anchor/60 &&
            (now/60 - anchor/60) % minutes == 0 && now/60 > last/60;
+}
+
+inline std::wstring localMinute(std::time_t epoch)
+{
+    std::tm stamp{};
+    wchar_t text[17]{};
+    if (localtime_s(&stamp,&epoch) || !std::wcsftime(text,17,L"%Y-%m-%d %H:%M",&stamp)) return {};
+    return text;
+}
+// Search dates first so a rare Cron rule never scans years minute by minute.
+template<class Plan> std::wstring nextMinute(Plan const &p, std::time_t now)
+{
+    if (!p.enabled || p.projectId.empty() || p.agent.empty()) return {};
+    if (p.scheduleType == 1)
+    {
+        if (p.intervalMinutes < 1 || !p.anchor) return {};
+        auto anchor = p.anchor/60;
+        auto begin = std::max<long long>(now/60, p.lastRunEpoch/60+1);
+        auto steps = std::max(1LL, (begin-anchor+p.intervalMinutes-1)/p.intervalMinutes);
+        return localMinute((anchor+steps*p.intervalMinutes)*60);
+    }
+    using namespace std::chrono;
+    std::tm local{};
+    if (localtime_s(&local,&now)) return {};
+    auto first = sys_days{year{local.tm_year+1900}/(local.tm_mon+1)/local.tm_mday};
+    auto wall = localMinute(now);
+    if (p.scheduleType == 0)
+    {
+        auto at = p.date + L" " + p.time;
+        return at >= wall && p.date != p.lastRunDay && p.date+L"T"+p.time > p.lastMinute ? at : L"";
+    }
+    Cron cron;
+    if (p.scheduleType == 4 && !cron.parse(p.cron)) return {};
+    // Leap days can be eight years apart across a non-leap century.
+    for (int i=0; i<=(p.scheduleType==4?366*8:7); ++i)
+    {
+        auto date = first + days{i};
+        auto dow = weekday{date}.c_encoding();
+        auto ymd = year_month_day{date};
+        if (p.scheduleType == 3 && !(p.weekMask & (1u << ((dow+6)%7)))) continue;
+        if (p.scheduleType == 4 && !cron.date(unsigned(ymd.day()),unsigned(ymd.month()),dow)) continue;
+        auto day = dateString(ymd);
+        if (p.scheduleType != 4)
+        {
+            if (day != p.lastRunDay && day+L"T"+p.time > p.lastMinute && day+L" "+p.time >= wall)
+                return day+L" "+p.time;
+            continue;
+        }
+        for (int h=i?0:local.tm_hour; h<24; ++h)
+        {
+            if (!cron.fields[1][h]) continue;
+            for (int m=!i && h==local.tm_hour?local.tm_min:0; m<60; ++m)
+            {
+                if (!cron.fields[0][m]) continue;
+                wchar_t clock[6]{};
+                swprintf_s(clock,L"%02d:%02d",h,m);
+                if (day+L"T"+clock > p.lastMinute) return day+L" "+clock;
+            }
+        }
+    }
+    return {};
 }
 
 inline JsonObject taskRequest(double projectVersion, std::wstring_view goal, std::wstring_view agent,

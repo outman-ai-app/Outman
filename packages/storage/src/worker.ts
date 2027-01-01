@@ -1087,7 +1087,13 @@ async function route(path: string, method: string, b: Body) {
         ensure(t.mode !== "chat", "PROJECT_REQUIRED");
       if (action === "diff") {
         treeProject(t);
-        return snapshot(t, t.specs);
+        const limit = Number(b.limit ?? 128000);
+        ensure(Number.isSafeInteger(limit) && limit >= 128000 &&
+          limit <= 2048000 && limit % 128000 === 0, "BAD_CURSOR");
+        if (limit > 128000) ensure(typeof b.snapshotId === "string", "BAD_CURSOR");
+        const current = await snapshot(t, t.specs, limit);
+        ensure(b.snapshotId === undefined || current.snapshotId === b.snapshotId, "STALE_VERSION");
+        return current;
       }
       if (action === "report" || action === "export") {
         const r = t.reports.at(-1);

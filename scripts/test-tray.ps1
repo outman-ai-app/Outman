@@ -55,17 +55,29 @@ public static class DemoTray {
  }
  [DllImport("user32")] static extern uint GetMenuItemID(IntPtr menu,int index);
  [DllImport("user32")] static extern uint GetMenuState(IntPtr menu,uint index,uint flags);
- public static void ExitMenu(IntPtr popup,int pid){
+ [DllImport("user32")] static extern int GetMenuItemCount(IntPtr menu);
+ [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu,uint item,System.Text.StringBuilder text,int count,uint flags);
+ public static string MenuText(IntPtr popup){
+  IntPtr menu=SendMessage(popup,0x1e1,IntPtr.Zero,IntPtr.Zero);
+  var labels=new System.Text.StringBuilder();
+  for(uint i=0;i<GetMenuItemCount(menu);i++){
+   var text=new System.Text.StringBuilder(200);
+   GetMenuString(menu,i,text,200,1024);
+   labels.AppendLine(text.ToString());
+  }
+  return labels.ToString();
+ }
+ public static void SelectCommand(IntPtr popup,int pid,uint command){
   // MN_GETHMENU returns the native menu when UI Automation exposes no child items.
   IntPtr menu=SendMessage(popup,0x1e1,IntPtr.Zero,IntPtr.Zero);
-  if(menu==IntPtr.Zero||GetMenuItemID(menu,1)!=2)throw new InvalidOperationException("Missing Exit menu command");
-  // Only press Enter when Exit is highlighted (MF_BYPOSITION, MF_HILITE).
-  for(int i=0;i<5;i++){
-   if(GetMenuState(menu,1,1024)==128)break;
+  if(menu==IntPtr.Zero || GetMenuState(menu,command,0)==0xffffffff)throw new InvalidOperationException("Missing tray command");
+  // Look up the command by ID. Disabled status lines can move it.
+  for(int i=0;i<12;i++){
+   if((GetMenuState(menu,command,0)&128)!=0)break;
    Post(popup,pid,256,40,1);
    System.Threading.Thread.Sleep(150);
   }
-  if(GetMenuState(menu,1,1024)!=128)throw new InvalidOperationException("Cannot select Exit: "+GetMenuState(menu,0,1024)+"/"+GetMenuState(menu,1,1024));
+  if((GetMenuState(menu,command,0)&128)==0)throw new InvalidOperationException("Cannot select tray command");
   Post(popup,pid,256,13,1);
  }
  public static IntPtr Question(IntPtr h,int pid){
@@ -163,6 +175,18 @@ function Test-Tray {
  if(![DemoTray]::GetPhysicalCursorPos([ref]$cursor)){throw 'Cannot read cursor position'}
  try{Test-TrayFlow}finally{$null=[DemoTray]::SetPhysicalCursorPos($cursor.x,$cursor.y)}
 }
+function Get-OutmanTrayMenu {
+ Invoke-DemoTray -Right
+ $own=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$proc.Id)
+ $desktop=[Windows.Automation.AutomationElement]::RootElement
+ for($attempt=0;$attempt -lt 30;$attempt++){
+  $roots=$desktop.FindAll([Windows.Automation.TreeScope]::Children,$own)
+  $menu=$roots | Where-Object {$_.Current.ClassName -eq '#32768'} | Select-Object -First 1
+  if($menu){return [IntPtr]$menu.Current.NativeWindowHandle}
+  Start-Sleep -Milliseconds 100
+ }
+ throw 'No popup menu for demo window'
+}
 function Test-TrayFlow {
  Open-TestWindow
  $handle=$proc.MainWindowHandle
@@ -179,6 +203,24 @@ function Test-TrayFlow {
  Press-Control Start
  Wait-Evidence '写入 messages.md'
  $null=Wait-Control Allow
+ if((Wait-Control BannerTitle).Current.Name -ne '需要审批'){throw 'Missing approval banner'}
+ Press-Control Schedule
+ $null=Wait-Control AddPlan
+ Press-Control NotificationOpen
+ $null=Wait-Control Allow
+ Wait-TrayState { (Find-Control Deny).Current.HasKeyboardFocus } 'approval banner focus on Deny'
+ if((Wait-Control Title).Current.Name -notmatch $title){throw 'Approval banner opened the wrong conversation'}
+ Write-Output 'Approval notification returned to its pending conversation with focus on Deny.'
+ [DemoTray]::Post($handle,$proc.Id,16,0,0)
+ Wait-TrayState { ![DemoTray]::IsWindowVisible($handle) } 'hidden before opening approval inbox'
+ $menu=Get-OutmanTrayMenu
+ [DemoTray]::SelectCommand($menu,$proc.Id,4)
+ Wait-TrayState { [DemoTray]::IsWindowVisible($handle) } 'tray approval inbox'
+ Press-Control InboxApproval
+ Press-Control OverviewTask0
+ $null=Wait-Control Deny
+ if((Wait-Control Title).Current.Name -notmatch $title){throw 'Tray opened the wrong approval'}
+ Write-Output 'Tray approval entry restored the inbox and original pending task.'
  foreach($exit in $false,$true){
   [DemoTray]::Post($handle,$proc.Id,16,0,0)
   Wait-TrayState { ![DemoTray]::IsWindowVisible($handle) } 'hidden window'
@@ -191,18 +233,10 @@ function Test-TrayFlow {
    [DemoTray]::Post($handle,$proc.Id,16,0,0)
    Wait-TrayState { ![DemoTray]::IsWindowVisible($handle) } 'hidden window'
   }
-  Invoke-DemoTray -Right
-  $own=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$proc.Id)
-  $desktop=[Windows.Automation.AutomationElement]::RootElement
-  $menu=$null
-  for($attempt=0;$attempt -lt 30;$attempt++){
-   $roots=$desktop.FindAll([Windows.Automation.TreeScope]::Children,$own)
-   $menu=$roots | Where-Object {$_.Current.ClassName -eq '#32768'} | Select-Object -First 1
-   if($menu){break}
-   Start-Sleep -Milliseconds 100
-  }
-  if(!$menu){throw 'No popup menu for demo window'}
-  [DemoTray]::ExitMenu($menu.Current.NativeWindowHandle,$proc.Id)
+  $menu=Get-OutmanTrayMenu
+  $labels=[DemoTray]::MenuText($menu)
+  if($labels -notmatch '待审批 · 1' -or $labels -notmatch '活动任务 · 1'){throw "Incorrect tray state $labels"}
+  [DemoTray]::SelectCommand($menu,$proc.Id,2)
   Wait-TrayState { [DemoTray]::Question($handle,$proc.Id) -ne 0 } 'exit confirmation'
   $dialog=[DemoTray]::Question($handle,$proc.Id)
   $question=[Windows.Automation.AutomationElement]::FromHandle($dialog)

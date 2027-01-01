@@ -715,11 +715,18 @@ winrt::fire_and_forget removeChat(JsonObject task)
                         {
                             threadId.clear();
                             paintedThread.clear();
+                            turnAnchors.clear();
+                            streamTail = {};
+                            foldedBlocks.clear();
+                            openActivities.clear();
+                            wrapOverrides.clear();
+                            ++historyRequest;
+                            loadingHistory = false;
                             entries.clear();
                             stack(L"Turns").Children().Clear();
                         }
                         drafts.erase(id);
-                        if (parked.id == id) parked = {};
+                        forgetThread(id);
                         previewOffsets.erase(id);
                         if (previewId == id)
                         {

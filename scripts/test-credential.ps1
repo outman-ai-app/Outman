@@ -86,6 +86,48 @@ function Test-CredentialFlow {
   $null=Wait-Control '思考强度 · 自动' -ByName
   $marker='OUTMAN-'+$testId.Substring(0,8)
   $first="In this empty test worktree use apply_patch once to create outman-smoke.txt with the single line $marker. No other actions, no subagents. Reply only OK."
+  if($ScheduleSmoke){
+   Press-Control Schedule
+   Press-Control AddPlan
+   (Get-Field PlanName).SetValue('隔离渠道测试')
+   (Get-Field PlanGoal).SetValue($first)
+   Press-Control Freq2
+   (Wait-Control PlanScope1).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+   $allow=(Wait-Control PlanAllowChannel).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+   if($allow.Current.ToggleState -ne 'Off'){throw 'Plan preauthorized the test provider'}
+   (Wait-Control PlanEnabled).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+   Press-Control SavePlan
+   Wait-Evidence '请先允许此计划使用所选渠道的凭据'
+   (Wait-Control PlanEnabled).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+   $allow.Toggle()
+   Press-Control SavePlan
+   Press-Control EditPlan0
+   Press-Control PlanRunNow
+   Wait-Evidence '运行可能产生模型费用'
+   Press-Control CloseButton
+   for($i=0;$i -lt 60;$i++){
+    if(!(Find-Control CloseButton) -and (Find-Control PlanRunNow).Current.IsEnabled){break}
+    Start-Sleep -Milliseconds 50
+   }
+   if($i -eq 60){throw 'The first confirmation dialog did not close'}
+   if((Read-SmokeState).count -ne 0){throw 'Cancelled schedule sent a request'}
+   Press-Control PlanRunNow
+   Wait-Evidence '运行可能产生模型费用'
+   Press-Control PrimaryButton
+   $one=Wait-SmokeTurn 1
+   if($one.status -ne 'needs_review' -or !$one.written -or !$one.change -or !$one.isolated){throw "Loopback scheduled turn failed: $($one.status) $($one.error)"}
+   $null=Wait-Control ScheduledRun1
+   Wait-Evidence '待验收'
+   $saved=(Get-Content "$dir/drafts.json" -Raw|ConvertFrom-Json).items[0]
+   if($saved.enabled -or $saved.lastMinute -or !$saved.allowChannel -or $saved.submittedTask -ne $one.task){throw 'Manual run changed timer or lost target'}
+   $server.StandardInput.WriteLine('count')
+   if($server.StandardOutput.ReadLine() -ne '2'){throw 'Unexpected scheduled call count'}
+   Press-Control ScheduledRun1
+   Wait-Evidence 'local-verified'
+   $null=Wait-Control Accept
+   Write-Output 'Loopback schedule verified consent, cancellation, isolated write, two local requests, unchanged paused timer and history navigation.'
+   return
+  }
   (Get-Field Goal).SetValue($first)
   Press-Control Start
   $one=Wait-SmokeTurn 1

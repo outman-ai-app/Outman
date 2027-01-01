@@ -196,6 +196,7 @@ const sensitive = /(^|\/)(\.env[^/]*|\.npmrc|id_rsa|[^/]*\.(pem|key|pfx))$/i;
 export async function snapshot(
   t: Tree & { criteria?: string[] },
   specs: unknown,
+  previewLimit = 128000,
 ) {
   const cwd = await verify(t),
     head = (await git(cwd, "rev-parse", "HEAD")).trim();
@@ -230,6 +231,7 @@ export async function snapshot(
     .split(/\r?\n/)
     .filter(Boolean);
   let diff = changes;
+  let omitted = false;
   const digests = [];
   for (const file of untracked) {
     const path = resolve(cwd, file);
@@ -243,14 +245,18 @@ export async function snapshot(
     const bytes = readFileSync(path);
     digests.push([file, hash(bytes)]);
     files.push("? " + file);
-    if (diff.length < 128000)
-      diff +=
-        "\n+++ " +
-        file +
-        "\n" +
-        (bytes.includes(0)
-          ? "[binary]"
-          : bytes.subarray(0, 128001).toString().replace(/^/gm, "+ "));
+    if (diff.length >= previewLimit) {
+      omitted = true;
+      continue;
+    }
+    const binary = bytes.includes(0);
+    const available = previewLimit - diff.length;
+    // A UTF-8 character can occupy more than one byte. Bound decoding without
+    // treating a partial multibyte file as the complete preview.
+    const prefix = bytes.subarray(0, 4 * available + 4);
+    if (!binary && prefix.length < bytes.length) omitted = true;
+    diff += "\n+++ " + file + "\n" +
+      (binary ? "[binary]" : prefix.toString().replace(/^/gm, "+ "));
   }
   const snapshotId = hash(
     JSON.stringify([
@@ -263,12 +269,17 @@ export async function snapshot(
       ...(t.criteria?.length ? [t.criteria] : []),
     ]),
   );
+  // Each request returns a fresh prefix. Redact before slicing and never split
+  // a surrogate pair between the visible prefix and the omitted suffix.
+  const safe = clean(diff);
+  let end = Math.min(previewLimit, safe.length);
+  if (end && /[\uD800-\uDBFF]/.test(safe[end - 1]!)) --end;
   return {
     snapshotId,
     head,
     files,
     untracked,
-    diff: clean(diff.slice(0, 128000)),
-    truncated: diff.length > 128000,
+    diff: safe.slice(0, end),
+    truncated: omitted || safe.length > end,
   };
 }

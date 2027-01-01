@@ -106,6 +106,7 @@ struct Block
 {
     bool code;
     std::wstring language, body;
+    bool operator==(Block const &) const = default;
 };
 inline std::vector<Block> split(const std::wstring &text)
 {

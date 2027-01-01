@@ -1,5 +1,69 @@
 # Windows Alpha 审计
 
+## 2026-12-31 · 当前工作区完整发布审计
+
+- `pnpm typecheck`、`pnpm test:contract`、`pnpm test:windows` 和完整 `pnpm test:ui` 通过。完整服务端回归为 83/88 通过，5 项因开发机未安装 Claude Code CLI 而跳过，无失败或取消项。
+- `pnpm package:windows` 生产构建成功。解压包与发布目录的 214 个文件一致并通过内容扫描。随包 Nitro 服务端回归 16/16 通过。便携启动在精简 PATH 下连续两次成功，偏好恢复、私有 WinUI、118 个加载模块、随包 Node、回环监听与未认证 401 检查通过。完整 Release UI 自动化通过。
+- `TrayOnly` 的首次运行在显式退出阶段等待超时，独立复跑完整通过。该现象未复现，保留为测试波动记录，不将首次运行计作通过。
+- `dist/outman-windows-x64.zip` 大小 76,125,302 字节，SHA-256 `6CFF0F00B83AE4F1BD8F124EA9AFE6A33A2841E5FCE2D1A79CF23E374784A5E9`。开发机为 Windows 10.0.26300.0 x64。未完成干净第三方 Windows 用户环境和双屏验证，也未调用收费模型。
+
+## 2026-12-31 · schedule-background 候选包
+
+- Nuxt/Nitro 生产构建、XAML 引用检查和 Release NativeTests 通过。新增下次运行时间断言，覆盖暂停、错过的一次性计划、跨年、周一、闰日、间隔和 Cron。
+- Release ScheduleOnly 在开发机 18:47、18:50 两轮通过。自动模式关窗进入托盘，取消退出后在后台各创建一项有效任务。向测试窗口发送三次模拟恢复消息并等待下一轮询，均未重复创建。托盘和重启后的计划页均显示次日时间。手动再运行一次后，服务重连未产生第三次任务。第二轮还核对了通用设置中明确退出并确认的路径。
+- ScheduleNoticeOnly 通过。项目不可用时点击「查看计划」打开正确计划，关闭退出确认时可直接退出。TrayOnly 通过，覆盖待审批计数与收件箱入口、保留原服务、取消及确认退出、重启后无错误写入。托盘入口通过测试窗口回调和原生菜单操作验证。
+- 随包 Node 和 Nitro 执行 schedule 与 scheduler 两组测试，5/5 通过。定时界面测试隔离了 CLI，预期 Agent 不可用并显示失败原因。未调用收费模型，未让电脑实际休眠，未执行本版物理托盘鼠标、双屏、独立系统复验或完整发布审计。
+- `dist/schedule-background/outman-windows-x64.zip` 与发布目录 214 个文件逐一校验，内容扫描通过。SHA-256 为 `3B7458F7F01548CD9E70AF8C50FDE98518E33FBF3CB3758698E5BE6BEAA14C7A`。
+
+## 2026-12-31 · pane-focus 候选包
+
+- Release PaneDraftsOnly 首次在收到回复后未读到 Goal 焦点。保留焦点断言并增加分阶段日志，同包连续 3 次复测通过，480 宽度下两栏通过 Shift+Enter 各自提交，两个回环端点收到预期的模型与消息。最后两次记录显示测试窗口所属线程不在前台，窗口内输入框仍报告焦点。首次失败原因未确定，不作为系统前台焦点稳定性的证明。
+- 在 diff-reading 旧包中延迟终端和返工请求，复现编辑焦点丢失、发送目标退回「已固定」两项问题。新版 Release PaneFocusOnly 通过。验证返工完成不改变发送目标、点击完成通知返回原会话、140 行终端输出暂停和恢复跟随、两个审批同时等待时取消副栏弹窗后拒绝甲并允许乙，只有乙的工作树出现新增文件。
+- Release ParallelOnly、StreamOnly 通过。验证双终端、中文、Ctrl+C、39×20 → 39×14、切换 Shell、取消与确认多行输入、按任务停止与审批、发送失败后草稿归属和实时连接恢复。
+- 生产构建和 XAML 检查通过。直接从当前命令行调用 NativeTests 在终端环节返回非零，首次未记录具体退出码。按仓库 test-windows.ps1 的独立隐藏窗口方式运行同一 Release NativeTests，连续 4 次退出码均为 0。
+- ZIP 逐一核对 214 个文件并通过内容扫描。SHA-256 为 `0812EC2D71C6367EBF7923CB487BE03FD26C8ED2B2F5E515AB3AEDB75AC55E71`。开发机专项回归，未接入付费端点，未做双屏、独立系统复验或完整发布审计。
+
+## 2026-12-31 · diff-reading 候选包
+
+- Release WorkspaceOnly、ReviewOnly 均通过，覆盖产物定位、返工后的历史报告、审批允许与拒绝、断线重连、重启恢复、验收意见、主题及窄窗跳转。追加测试后再跑 Release DiffOnly 通过。在首批和第二次请求之间改写临时工作树的第 42 个文件，确认新正文可见、首批没有混入末尾文件，再次加载后第 47 个文件可见。
+
+- 类型检查、生产构建、XAML 引用检查（869 个名称、25 个源文件）、开发版和 Release NativeTests 通过。候选包自带 Node 启动随包 Nitro，在独立临时目录执行 diff、m1、review 三组服务端测试，6/6 通过。另补测 2048000 上限、超限请求，Diff 专项重跑 1/1 通过。
+- Release DiffOnly 在隔离 Git 工作树验证 47 个文件、182 行文本、长行、二进制和分批加载。文件视图 → 原文 → 文件视图的滚动位置为 36% → 36%，切到验收再返回为 36.05%。通过 850×640 窄窗第 42 个文件定位、加载超出首批的末尾文件、历史文件撤回后不误开其他文件。
+- `dist/diff-reading/outman-windows-x64.zip` 的 214 个文件逐一比对 SHA-256 并通过包内容扫描。ZIP SHA-256 为 `2DA8FD4F0FE37E2ADE9F0869CAC02E1FBBDB5C8C1E65DC9F98DC5B3F412D8537`。本轮为开发机专项回归，未执行完整发布审计、双屏或独立系统复验，未调用付费模型。
+
+## 2026-12-31 · long-thread 候选包
+
+- 生产构建、XAML 引用检查、Release NativeTests 和六组隔离界面测试通过。使用候选包执行 HistoryOnly、ActivityOnly、ChatOnly、RunsOnly、PaneDraftsOnly、WorkspaceOnly。普通对话与双栏使用真实 Codex CLI 连接本机模拟服务，未调用收费模型。
+- HistoryOnly 首次复现补页后命令收起。修复后排除了屏幕外无效坐标，要求标题在可视区域且补页前后偏移不超过 3 像素。Release 实测纵坐标 404 → 404，连续切换三个任务后进度 43% → 43%，展开和换行状态保留。ChatOnly 分三段输出，验证旧消息与已完成代码块的控件标识、阅读位置、代码折叠和恢复跟随。
+- ZIP 的 214 个文件逐一校验与内容扫描通过。SHA-256 为 `B42F182CB3831BEA9ED5EC39BE817C1E94BA0EBECE1569593C77E3AF82CEB8D2`。本轮未跑完整发布审计、双屏或独立系统复验，未测量内存和帧率。
+
+## 2026-12-31 · 会话消息操作
+
+开发机原生 Debug 构建、工作区检查、隔离数据 -RunsOnly 与 -ActivityOnly 通过。复现取消后立即再次编辑时确认框未打开，改为等待弹窗结束后恢复按钮，复测通过。检查草稿取消和替换、失败轮与原任务保留、跨页前后复制入口、验收定位和工具折叠。未写入系统剪贴板，未验证粘贴结果。未调用付费模型。
+
+## 2026-12-31 · 定时任务运行与恢复
+
+候选包 `dist/schedule-runs/outman-windows-x64.zip` 的 SHA-256 为 `DB65F97EC059949DB650FD53C7F18BB86135F410E5D3B78576FB372A4377F972`。ZIP 与目录中 214 个文件逐一核对通过，发布文件扫描、867 个 XAML 名称及 25 个源文件引用检查、Release NativeTests 通过。
+
+- `tests/schedule.server.test.mjs` 与 `tests/budget.server.test.mjs` 串行 11/11。新增双计划用例后，计划与 `tests/scheduler.server.test.mjs` 串行 5/5，两轮有重叠。模拟适配器验证并发名额为 1 时跨项目排队、取消、审批过期和工作树隔离。预算回归覆盖日/月预算、排队、迟到用量、超时与返工。
+- 发布版 `-ScheduleSmoke` 使用真实 Codex CLI 与回环服务，验证授权、取消、创建独立任务、查看历史、文件写入和原有暂停状态。首次取消后过早再次触发导致等待确认按钮超时，改为等待弹窗关闭并核对第二次确认内容后通过。
+- 发布版 `-NotificationOnly` 和 `-TrayOnly` 通过。应用内审批横幅从定时页返回原会话并聚焦拒绝，托盘回调验证隐藏、恢复、取消退出及显式退出。未实点 Windows 系统通知气泡。
+- 首次定时重试后，测试读取到旧任务的失败文本便尝试退出，窗口未按预期关闭。增加最新历史行、独立任务 ID 和运行结束检查后 Debug 复测通过。测试使用昨日的一次性计划验证错过后不补跑，未实际让电脑睡眠。
+- 发布版 `-ScheduleOnly` 退出码 0。同一分钟的有效计划、缺失项目和失效渠道分别得到独立结果，仅有效计划创建任务。无 CLI 环境下确认失败原因、历史实时刷新、重启后查看、手动重试与本机服务退出重连，额外轮询后总计仍为两条任务。此次只执行专项和文件检查，未对新 ZIP 重跑完整发布审计或独立系统首启。
+
+## 2026-12-31 · 定时任务项目选择与 CLI 回归
+
+使用 `scripts/package-windows.ps1 -Variant schedule-picker` 生成 `dist/schedule-picker/outman-windows-x64.zip`，SHA-256 为 `04ACAD547CA18C9BB8B5174494B0487BC319BC8DFA7DDFC3C899CBE3FB2E2A4F`。开发机运行 `scripts/audit-windows.ps1 -Variant schedule-picker -ApprovalTimeout` 退出码 0。本次没有在独立 Windows 环境重新验收。
+
+- 214 个文件逐项比对和扫描通过。包内服务测试 16/16，零跳过。仅 System32 路径下两次启动、偏好恢复、私有 WinUI、Node、SQLite、回环监听、未认证请求 401 和退出回收通过。Release NativeTests 退出码 0。
+- 解压版界面回归通过，覆盖项目、草稿和收藏、活动记录、渠道、工作区、审批、预算和恢复。等待实际 120 秒后确认按钮不可用，审批过期和服务断线均未写入工作树。
+- 单独运行 `scripts/test-ui.ps1 -Executable dist/schedule-picker/windows-x64/outman.exe -ScheduleOnly` 退出码 0。除下列定时任务回归外，验证空列表禁用，失效项目不能启用、不会被静默替换，重新选择有效项目后可取消。
+
+- 针对 12 月 27 日并发运行中的 5 项失败和 2 项取消，改为按文件串行复测后，86 项中 81 通过、5 跳过、0 失败、0 取消。本次将 Claude CLI 临时加入 PATH 补跑 `tests/claude.server.test.mjs`，6/6 通过，覆盖全部 5 项跳过用例及一项用量测试。两次测试有重叠。未发起收费请求。
+- `scripts/check-workspace.ps1` 检查 861 个控件名和 25 个源文件。Debug 客户端编译通过。运行中的应用占用了同目录的 Bootstrap DLL，改用独立目录 `SchedulePickerTests` 构建并运行 NativeTests，退出码 0。
+- `-ScheduleOnly` 在单项目下连续选择 12 次，检查每次选中标记、名称、路径与收起状态。480×740 窄窗下用 Enter 展开、Esc 收起并返回焦点。间隔与 Cron 校验、工作日和保存默认值、旧版计划迁移、重启触发、额外轮询不重复、工作区可写与 900 秒时限通过。隔离 PATH 没有 Codex，验证到创建任务和写入选项为止。
+- `-ProjectsOnly` 在两个一次性 Git 项目之间交替切换计划目标 13 次，切走页面再返回，保存并重启。工作区与定时计划分别保留不同项目，重复选择不标记修改，取消后仍为已保存项目。原有项目历史、分支、草稿、预算、缺少 Git 或 CLI 和无提交仓库恢复检查通过。
+
 ## 2026-12-27 · T17 单屏 DPI 完整回归
 
 对当前 `apps/windows/x64/Debug/outman.exe` 分别设置 Windows 单屏缩放并运行 `scripts/test-ui.ps1 -DisplayOnly -ExpectedDpi <DPI>`。各档测试前核对 `GetDpiForSystem` 返回值，测试后窗口正常关闭。

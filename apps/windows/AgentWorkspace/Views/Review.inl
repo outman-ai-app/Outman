@@ -340,10 +340,8 @@ void renderChecks(JsonObject t)
             list.HorizontalContentAlignment(X::HorizontalAlignment::Stretch);
             list.Header(
                 box_value(hstring(std::to_wstring(files.Size()) + (english ? L" files at review" : L" 个文件变更"))));
-            wstring names;
-            for (auto file : files)
-                names += wstring(file.GetString()) + L"\n";
-            list.Content(prose(names, true));
+            X::Automation::AutomationProperties::SetAutomationId(list, L"ReviewFiles" + number);
+            attachReportFiles(list, r, L"ReviewFile" + number);
             card.Children().Append(list);
         }
         auto verified = r.GetNamedArray(L"confirmedCriteria", JsonArray());

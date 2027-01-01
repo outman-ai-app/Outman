@@ -418,6 +418,7 @@ static JsonObject requestOptions(ComposerSettings opts)
 }
 void connectInput()
 {
+    root.GotFocus([this](auto &&, auto &&) { ++inputIntent; });
     connectPlanEditor();
     using Key = winrt::Windows::System::VirtualKey;
     for (auto id :
@@ -460,7 +461,7 @@ void connectInput()
                 updateRunSettings();
         });
     agent().SelectionChanged([this](auto &&, auto &&) { fitComposer(); updateDraft(); });
-    goal().TextChanged([this](auto &&, auto &&) { updateDraft(); });
+    goal().TextChanged([this](auto &&, auto &&) { ++inputIntent; updateDraft(); });
     // A multiline TextBox can consume Enter before a window accelerator sees it.
     // Keep this binding local so terminal, dialog and IME input cannot submit a task.
     goal().PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
@@ -582,7 +583,10 @@ void setupLogView()
     auto log = control<C::ScrollViewer>(L"LogView");
     log.ViewChanged([this](auto const &sender, auto &&) {
         auto view = sender.template as<C::ScrollViewer>();
-        if (tab != L"Console" || !pane || view.ViewportHeight() <= 0)
+        if (tab == L"Diff" && diffReady && pane && !diffPositioning && view.ViewportHeight() > 0)
+            (rawDiff ? rawOffset : fileOffset) = view.VerticalOffset();
+        if (tab != L"Console" || !pane || view.ViewportHeight() <= 0 || restoringShell ||
+            logTask.empty() || logTask != sessionId())
             return;
         // Reflow and an in-flight ChangeView can leave the old bottom above the new bottom.
         // Only an actual move up should interrupt live output.
@@ -592,6 +596,8 @@ void setupLogView()
         else if (offset + 1 < lastLogOffset)
             followLog = false;
         lastLogOffset = offset;
+        if (followLog) shellOffsets.erase(logTask);
+        else shellOffsets[logTask] = offset;
         show(L"LogLatest", !followLog);
     });
     control<C::TextBlock>(L"Details").SizeChanged([this](auto &&, auto &&) { scrollLog(); });
@@ -628,12 +634,36 @@ winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer logUpdates{nullptr};
 double lastLogOffset = 0;
 bool followLog = true;
 wstring logTask;
+std::map<wstring, double> shellOffsets;
+uint64_t logGeneration = 0;
+bool restoringShell = false;
+void bindShellLog()
+{
+    auto key = tab == L"Console" && selected ? sessionId() : L""s;
+    if (key == logTask) return;
+    logTask = key;
+    ++logGeneration;
+    followLog = !shellOffsets.contains(key);
+    lastLogOffset = followLog ? 0 : shellOffsets.at(key);
+    restoringShell = !followLog;
+    if (!restoringShell) return;
+    queue.TryEnqueue([this, generation = logGeneration] {
+        if (generation != logGeneration) return;
+        if (!followLog && tab == L"Console" && logTask == sessionId())
+        {
+            auto view = control<C::ScrollViewer>(L"LogView");
+            view.UpdateLayout();
+            view.ChangeView(nullptr, std::min(lastLogOffset, view.ScrollableHeight()), nullptr, true);
+        }
+        restoringShell = false;
+    });
+}
 void scrollLog()
 {
     if (!followLog || tab != L"Console" || !pane)
         return;
-    queue.TryEnqueue([this] {
-        if (!followLog || tab != L"Console" || !pane)
+    queue.TryEnqueue([this, generation = logGeneration] {
+        if (generation != logGeneration || !followLog || tab != L"Console" || !pane)
             return;
         auto view = control<C::ScrollViewer>(L"LogView");
         view.ChangeView(nullptr, view.ScrollableHeight(), nullptr, true);

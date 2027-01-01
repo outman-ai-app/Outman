@@ -1,8 +1,41 @@
 std::map<wstring, wstring> observedStatuses;
 std::map<wstring, wstring> observedBudgets;
 winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer notificationTimer{nullptr};
-void notify(wstring title, wstring body, bool test = false)
+wstring bannerTask;
+void openNotificationTask(wstring const &id)
 {
+    if (!ready || dialogOpen || id.empty()) return;
+    if (id.starts_with(L"plan/"))
+    {
+        show(L"NotificationBanner",false);
+        navigate(L"Schedule");
+        if (editingPlan && planDirty)
+        {
+            planProblem(english ? L"Save or cancel your changes before opening the other schedule."
+                                : L"请先保存或取消当前编辑，再查看其他计划。");
+            return;
+        }
+        for (int i=0; i<(int)plans.size(); ++i)
+            if (plans[i].id == id.substr(5)) { editPlan(i,plans[i]); break; }
+        return;
+    }
+    for (auto value : tasks)
+    {
+        auto task = value.GetObject();
+        if (get(task,L"id") != id) continue;
+        show(L"NotificationBanner",false);
+        selectTask(task);
+        auto approval = pendingApproval(task);
+        if (approval && stillPending(approval)) button(L"Deny").Focus(X::FocusState::Programmatic);
+        return;
+    }
+}
+void notify(wstring title, wstring body, bool test = false, wstring taskId = {})
+{
+    bannerTask = taskId;
+    show(L"NotificationOpen",!taskId.empty());
+    button(L"NotificationOpen").Content(box_value(hstring(taskId.starts_with(L"plan/") ?
+        (english ? L"View schedule" : L"查看计划") : (english ? L"View task" : L"查看任务"))));
     auto banner = control<C::Border>(L"NotificationBanner");
     text(L"BannerTitle", title);
     text(L"BannerBody", body);
@@ -16,7 +49,9 @@ void notify(wstring title, wstring body, bool test = false)
     notificationTimer.Tick([this](auto &&, auto &&) { show(L"NotificationBanner", false); });
     notificationTimer.Start();
     if (test || !IsWindowVisible(hwnd) || GetAncestor(GetForegroundWindow(), GA_ROOT) != hwnd)
-        tray.notify(title, body);
+        tray.notify(title, body, [this,taskId] {
+            if (!taskId.empty()) queue.TryEnqueue([this,taskId]{openNotificationTask(taskId);});
+        });
     else if (notifySound)
         MessageBeep(MB_ICONASTERISK);
 }
@@ -24,27 +59,33 @@ void observeTaskChanges()
 {
     if (firstSnapshot)
         return;
+    JsonObject approvalTask{nullptr};
     for (auto value : tasks)
     {
         auto t = value.GetObject();
         auto id = get(t, L"id"), status = get(t, L"status");
         auto previous = observedStatuses.find(id);
-        if (previous != observedStatuses.end() && previous->second != status)
+        if ((previous != observedStatuses.end() && previous->second != status) ||
+            (previous == observedStatuses.end() && notificationsInitialized &&
+             (status == L"waiting_approval" || !scheduledId(t).empty())))
         {
             if (status == L"waiting_approval" && notifyApproval)
-                notify(english ? L"Approval required" : L"需要审批", get(t, L"title"));
-            else if (!busy(previous->second) && busy(status))
+                approvalTask = t;
+            else if ((previous == observedStatuses.end() || busy(previous->second) ||
+                      (previous->second == L"draft" && !scheduledId(t).empty())) && !busy(status))
             {
-                // A new run supersedes the previous resting state.
-            }
-            else if (busy(previous->second) && !busy(status))
-            {
-                if ((status == L"failed" || status == L"check_failed" || status == L"interrupted") && notifyError)
-                    notify(english ? L"Task needs attention" : L"任务需要处理", get(t, L"title") +
-                           (status == L"interrupted" ? (english ? L" · Interrupted" : L" · 已中断")
-                                                       : (english ? L" · Review the result" : L" · 请查看结果")));
-                else if (notifyComplete)
-                    notify(english ? L"Turn completed" : L"本轮已完成", get(t, L"title"));
+                auto runs = t.GetNamedArray(L"runs");
+                bool timeout = runs.Size() && get(runs.GetAt(runs.Size()-1).GetObject(),L"error") == L"TIMEOUT";
+                if (timeout || status == L"failed" || status == L"check_failed" || status == L"interrupted")
+                {
+                    if (notifyError) notify(english ? L"Task needs attention" : L"任务需要处理", get(t, L"title") +
+                           (status == L"failed" && !scheduledId(t).empty() ? L" · " + planTaskResult(t) :
+                           (timeout ? (english ? L" · Timed out" : L" · 已超时") :
+                            status == L"interrupted" ? (english ? L" · Interrupted" : L" · 已中断")
+                                                       : (english ? L" · Review the result" : L" · 请查看结果"))),false,id);
+                }
+                else if (notifyComplete && (status == L"needs_review" || status == L"answered" || status == L"accepted"))
+                    notify(english ? L"Turn completed" : L"本轮已完成", get(t, L"title"),false,id);
             }
         }
         observedStatuses[id] = status;
@@ -59,13 +100,17 @@ void observeTaskChanges()
                 auto key = id + L"/" + get(budget, L"scope") + L"/" + std::to_wstring((int)budget.GetNamedNumber(L"pct"));
                 if (!observedBudgets.contains(key) && notifyBudget)
                     notify(english ? L"Budget alert" : L"预算提醒",
-                           get(t, L"title") + L" · " + std::to_wstring((int)budget.GetNamedNumber(L"pct")) + L"%");
+                           get(t, L"title") + L" · " + std::to_wstring((int)budget.GetNamedNumber(L"pct")) + L"%",false,id);
                 observedBudgets[key] = L"seen";
             }
             break;
         }
     }
+    notificationsInitialized = true;
+    if (approvalTask)
+        notify(english ? L"Approval required" : L"需要审批", get(approvalTask,L"title"),false,get(approvalTask,L"id"));
 }
+bool notificationsInitialized{};
 void drawNotifications()
 {
     using A = X::Automation::AutomationProperties;
@@ -132,6 +177,7 @@ void connectNotifications()
     bind(L"NotificationSound", notifySound);
     auto test = button(L"TestNotification");
     auto dismiss = button(L"NotificationDismiss");
+    button(L"NotificationOpen").Click([this](auto&&,auto&&){openNotificationTask(bannerTask);});
     X::Automation::AutomationProperties::SetAutomationId(test, L"TestNotification");
     X::Automation::AutomationProperties::SetAutomationId(dismiss, L"NotificationDismiss");
     test.Click([this](auto &&, auto &&) {

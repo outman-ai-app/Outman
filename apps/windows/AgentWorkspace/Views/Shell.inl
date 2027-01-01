@@ -22,6 +22,8 @@ void startShell(wstring const &key, wstring const &cwd, bool powershell)
     shellIds[key] = id;
     shellChoice[key] = powershell;
     output.erase(key);
+    shellOffsets.erase(key);
+    logTask.clear();
     followLog = true;
 }
 void paintShell(wstring const &key)

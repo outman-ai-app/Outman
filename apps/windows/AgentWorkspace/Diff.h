@@ -21,12 +21,17 @@ struct Line
     wchar_t sign;
     std::uint64_t number;
     std::wstring text;
+    std::uint64_t oldNumber = 0;
 };
+enum class Kind { Modified, Added, Deleted, Renamed, Untracked };
 struct File
 {
     std::wstring name;
     int added = 0, removed = 0;
     std::vector<Line> lines;
+    Kind kind = Kind::Modified;
+    bool binary = false;
+    std::wstring previousName;
 };
 // Parse the service's unified hunks and its separate "+++ path\n+ text" untracked sections.
 // Interpret markers only at boundaries. A source line may itself begin with ++ or --.
@@ -79,12 +84,15 @@ inline std::vector<File> parse(std::wstring_view input)
             if (!afterOldPath)
             {
                 files.push_back({std::wstring(name)});
+                files.back().kind = Kind::Untracked;
                 binary = false;
                 untracked = true;
                 next = 1;
             }
             else if (name != L"/dev/null")
                 files.back().name = path(name);
+            else
+                files.back().kind = Kind::Deleted;
             afterOldPath = false;
             continue;
         }
@@ -94,9 +102,19 @@ inline std::vector<File> parse(std::wstring_view input)
         afterOldPath = !untracked && !hunk && line.starts_with(L"--- ");
         if (afterOldPath && line.substr(4) != L"/dev/null")
             file.name = path(line.substr(4));
+        if ((afterOldPath && line.substr(4) == L"/dev/null") || line.starts_with(L"new file mode "))
+            file.kind = Kind::Added;
+        if (line.starts_with(L"deleted file mode ")) file.kind = Kind::Deleted;
+        if (line.starts_with(L"rename from ")) file.previousName = line.substr(12);
+        if (line.starts_with(L"rename to "))
+        {
+            file.kind = Kind::Renamed;
+            file.name = line.substr(10);
+        }
         if (line == L"GIT binary patch" || line.starts_with(L"Binary files ") || line == L"[binary]")
         {
             binary = true;
+            file.binary = true;
             file.lines.push_back({L'@', 0, L"[binary]"});
         }
         if (binary)
@@ -125,7 +143,8 @@ inline std::vector<File> parse(std::wstring_view input)
             const auto sign = line.front();
             file.added += sign == L'+';
             file.removed += sign == L'-';
-            file.lines.push_back({sign, sign == L'-' ? old : next, std::wstring(line.substr(1))});
+            file.lines.push_back({sign, sign == L'-' ? old : next, std::wstring(line.substr(1)),
+                                  sign == L'+' ? 0 : old});
             old += sign != L'+';
             next += sign != L'-';
         }

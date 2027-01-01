@@ -1,5 +1,9 @@
 # outman
 
+回复生成时可以向上翻阅历史，点击「回到最新」恢复自动跟随。当前窗口在运行期间还会记住最近切走的三个会话的阅读位置、已加载的历史和命令展开状态。
+
+在主会话中，点击「重新编辑」可把原消息放回输入框，修改后按 Shift+Enter 发送。已有草稿时会先询问。点击「复制回复」可复制该轮正文和 Markdown 代码块，遇到跨页回复请先加载更早内容。
+
 outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使用 C++/WinRT、WinUI 3 与 XAML，随应用启动本机 Node.js、Nuxt 4/Nitro 服务。桌面端不加载网页，也不使用 Electron、Tauri、Flutter、Qt 或 WebView。
 
 ## 已实现流程
@@ -21,13 +25,18 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - 在[项目模式](docs/screenshots/layout-home.png)中选择项目和 Agent，用上箭头按钮或 Shift+Enter 发送。点击“读懂项目”“补充测试”“起草文档”可以将提示追加到草稿，离线演示的初始示例会被替换。点击提示不会自动发送。
 - [输入框](docs/screenshots/session-draft.png)聚焦时会显示紫色边框。空白内容不可发送。达到 14,000 个 UTF-16 代码单元后显示长度，超过 16,000 时保留草稿并提示分段。
 - 点击侧栏的“最近任务”可折叠或展开历史。搜索会展开任务列表。点击[总览](docs/screenshots/overview.png)的统计数字筛选任务，再点同一项恢复全部未归档任务。筛选后可以继续切换列表和看板。没有匹配任务时，可从[空白页](docs/screenshots/overview-empty.png)返回全部或新建会话。
-- [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。如果当前变更的前 40 个文件里找不到这一项，默认展开第一项。
+- [产物](docs/screenshots/artifacts.png)提供文档、幻灯片、表格、网页、画布和代码六类起草入口。选择格式会把提示追加到会话。按来源筛选[最近的文件](docs/screenshots/artifacts-changes.png)，点本机文件查看路径，点任务文件打开[对应的变更](docs/screenshots/artifacts-preview.png)。也可以从会话或验收报告的文件清单直接定位。目标文件还没读到时点「加载更多变更」。如果文件已撤回，界面会提示找不到该文件。
+- 在定时任务里点项目名，直接在[页内列表](docs/screenshots/layout-schedule-picker.png)选择仓库。悬停可查看完整路径。再点一次项目名或按 Esc 收起列表。保存计划不会切换主工作区的项目。
+- 打开已保存的计划，点「运行一次」并确认，即可按原设置新建一个独立任务。暂停中的计划也可单次运行，原定时时间不变。如有未保存修改，请先保存。使用需要凭据的渠道时，须在计划里勾选授权。旧计划没有默认授权，需要核对渠道并重新保存。
+- 默认关闭窗口时，只要有已启用的定时计划，Outman 就会隐藏到 Windows 通知区域，继续检查计划。右键托盘图标可查看活动任务、待审批数、已启用计划和下次运行时间，点击相应入口可打开收件箱或定时任务页。要彻底停止调度，请从托盘退出，或在「设置 → 通用 → 关闭窗口时」选择「退出 Outman」。退出不会删除计划。
+- 下次运行时间按本地时钟估算。启动、服务重连和系统唤醒后检查当前分钟，错过的分钟不补跑。错过的一次性计划会暂停并标记为已错过。计划未能启动时可点击提醒中的「查看计划」核对原因。已有任务的运行失败提醒会打开对应会话。
+- 计划列表显示最近一次提交或运行结果。编辑页底部的「最近运行」最多列出 10 个关联会话，点击可查看输出或处理审批。一次性计划错过时间后自动暂停，不会补跑。若提示提交结果未知，请先检查任务历史，以免重复执行和计费。
 - 在[定时任务编辑器](docs/screenshots/layout-schedule-editor.png)设置原样发送的提示词、项目、Agent、渠道/模型及一次、间隔、每天、每周或五段 Cron 计划。保存时可选启用，配置和到点记录在本机保存。Outman 与本机服务都运行时每 15 秒按本地时钟检查，到点创建独立任务。应用关闭期间不补跑。权限可选只读、编辑项目或编辑并运行命令，并分别控制网络、派生子 Agent、最长运行时间和保留数。Codex 使用只读或工作区可写沙箱策略，额外目录只是提示参考，不扩大沙箱；Claude Code 按允许的 CLI 工具集限制，但已允许的 Bash 命令仍可能自行联网。[权限与保留设置](docs/screenshots/layout-schedule-permissions.png)可查看范围说明。超出保留数时仅安全归档同一计划的已结束、无未提交改动和未处理项目的独立任务，数据与证据仍保留。每次定时任务可能产生模型费用。
 - [市场](docs/screenshots/market-refresh.png)可按分类或关键词查找本地模板。点击星标保存到本机，重启后可在“收藏”中找到。搜索框中按 Enter 预览首个匹配项，按 Esc 收起预览。点卡片[预览提示](docs/screenshots/market-detail.png)。点击“在新会话中使用”会保留原草稿并追加提示，发送前仍可修改。
 - [会话页](docs/screenshots/layout-activity-review.png)将连续的命令和文件操作折叠成一行，显示执行进度、成功数量及失败提示。点摘要展开或收起详情。长输出随会话一起上下滚动，取消换行后可横向滚动。代码块支持复制，消息支持标题、列表、引用、加粗和行内代码。
 - 在「验收」点[当轮需求标题](docs/screenshots/layout-review-first.png)回到对应回复。核对文件清单、[检查日志](docs/screenshots/run-log.png)和人工意见。历史报告保留当时的检查证据和文件清单，不能还原当时的完整源码。最新有效结果可查看当前变更。
 - 点[开始验收](docs/screenshots/layout-review-decision.png)后可选填意见，空白时不显示意见行。填写后意见随验收结果保存并写入导出报告，再选择「确认通过」「退回修改」或「取消」。退回不会自动调用模型，手动发起修复时会附上退回意见。代码或检查定义变更后需要重新检查。
-- [文件变更](docs/screenshots/run-changes.png)按文件展示增删行和行号。点击文件名展开或收起。点击“原文”查看服务返回的文本，再点“按文件”返回预览。若服务已截断内容，计数只包括返回的部分。
+- [文件变更](docs/screenshots/run-changes.png)展示文件状态、增删统计和新旧行号。每批显示 40 个文件，展开文件后每次显示 80 行。超过 1600 个字符的行会折叠，点「原文」查看已加载的文本，再点「按文件」返回原阅读位置。大变更可分批读取，最多预览 204.8 万个 UTF-16 代码单元。计数仅覆盖已读取内容。工作目录变化后会重新读取当前变更，历史报告不会还原旧源码。
 - [工具审批](docs/screenshots/approval.png)先说明用途和可能影响。点「查看命令与详情」可核对原命令，无法判断影响的操作请先核对再决定。点“允许一次”后核对[确认窗口](docs/screenshots/run-approval.png)中的请求和剩余时间。默认取消，取消后请求仍可处理。过期或断线时禁止确认。点“拒绝”直接拒绝这次操作。
 - 设置页分为通用、项目、[智能体](docs/screenshots/layout-agents-light.png)、[模型服务商](docs/screenshots/layout-providers-light.png)和当前任务。可从缩略图选择浅色、深色或跟随系统，也可直接切换简体中文和 English。
 - 在「模型服务商」中可添加和编辑 Codex 和 Claude 渠道。连接配置未改变时可留空沿用已保存的凭据。Windows 凭据管理器不可用时，密钥只在本次运行中有效。
@@ -46,6 +55,7 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 - [终端](docs/screenshots/terminal-reading.png)保留最近约 64,000 个 UTF-16 代码单元。向上滚动可暂停跟随，点击“最新输出”回到末尾。
 - 当前开发版终端默认使用 cmd。在终端内可切换到系统 Windows PowerShell，切换前会提示结束当前任务的终端进程并清空输出，草稿保留。多行粘贴时先预览，再按 Enter 确认执行。控制字符会被拒绝。ANSI 颜色使用原生文字标记，高对比度模式沿用系统配色。
 - [并排查看](docs/screenshots/layout-pane-models.png)时点击副栏标题切换，详情和终端跟随当前任务。每项任务分别保留渠道、模型、运行选项、会话和终端草稿。[窄窗](docs/screenshots/layout-pane-compact.png)或高度不足时，输入框上方显示发送目标与另一任务的切换按钮。终端输入框无选区时按 Ctrl+C 可中断前台命令，有选区时复制所选文字。
+- 在终端向上翻看历史后，切换任务再打开原终端可回到之前的位置。点击「最新输出」恢复跟随输出。切栏后，后台返工或检查完成时会保留当前发送目标。点击完成通知中的「查看任务」可回到对应会话。
 - [连接中断](docs/screenshots/offline.png)时，顶部可手动重新连接。仅实时更新暂停时，重连会复用仍在运行的本机服务。未发送的消息保留在当前窗口内。重连后请先确认任务状态，客户端不会自动重发消息或代为审批。
 - 通过 Codex app-server 适配器处理握手、流式消息、审批、续聊、用量、取消和恢复。Claude Code 适配器和 Anthropic Messages 本地兼容端点已提供，真实 Claude CLI 仍需本机安装。
 - SQLite 数据、事件和账本由服务端单写入。客户端只通过带 Bearer 的 /api/v1 访问服务。
@@ -136,12 +146,14 @@ outman 是 Windows 原生优先的本地 AI 编程工作台 Alpha。桌面端使
 
 package:windows 生成未签名免安装 ZIP。当前包路径为 dist/outman-windows-x64.zip，入口为 dist/windows-x64/outman.exe。
 
+2026-12-31 含定时任务单次运行和运行记录的候选包位于 `dist/schedule-runs/outman-windows-x64.zip`，本机入口为 `dist/schedule-runs/windows-x64/outman.exe`。运行 `pwsh -File scripts/audit-windows.ps1 -Variant schedule-runs -ApprovalTimeout` 可复核该包。
+
 2026-12-25 的独立候选包在 `dist/p0-parallel/outman-windows-x64.zip`。完整解压后打开 `outman.exe`，或运行 `.\outman.exe --demo` 体验离线双任务。可用 `pwsh -File scripts/audit-windows.ps1 -Variant p0-parallel -ApprovalTimeout` 复核该候选。验证双终端还需本地编译的 Release NativeTests，详见 [审计记录](docs/AUDIT.md)。
 
 ## 安全边界和已知限制
 
 服务只监听 127.0.0.1，拒绝无 Bearer、错误 Host、网页 Origin 和重定向。桌面服务与终端子进程使用受限环境变量、匿名管道和 Job Object。工作区没有操作系统级网络或文件沙箱，用户批准的检查脚本仍可执行任意项目代码。
 
-Codex 已通过 CodeProxy 真实写文件、续聊读取和用量验证。Claude Code 2.1.358 已通过本机模拟服务的对话、用量和重启续聊测试，尚未验证真实模型写入和读回。p0-parallel 解压版在独立 Windows 11 x64 普通账户下通过离线首启、Git 任务恢复和微软拼音候选及换行验证。开发机已通过真实通知区图标自动化点击验证。其他 DPI、Narrator 和长时间运行待测。开发版终端已验证中文、工作目录、调整尺寸、Ctrl+C、切换 Shell、彩色输出和多行执行确认。剪贴板多行粘贴尚待独立实测。完整状态见 docs/PROGRESS.md，集成细节见 docs/INTEGRATIONS.md，审计结果见 docs/AUDIT.md。
+Codex 和 Claude Code 2.1.358 都已通过 CodeProxy 真实写文件、续聊读取和用量验证。p0-parallel 解压版在独立 Windows 11 x64 普通账户下通过离线首启、Git 任务恢复和微软拼音候选及换行验证。开发机已验证通知区图标、讲述人审批朗读、100% 至 200% 的五档单屏缩放和 175% 下五分钟驻留。异倍率双屏往返待测。开发版终端已验证中文、工作目录、调整尺寸、Ctrl+C、切换 Shell、彩色输出和多行执行确认。剪贴板多行粘贴尚待独立实测。完整状态见[开发进度](docs/PROGRESS.md)、[集成记录](docs/INTEGRATIONS.md)和[审计结果](docs/AUDIT.md)。
 
 这是免安装包。关闭应用后删除发布目录即可卸载。正式数据需要单独删除 %LOCALAPPDATA%\\AgentWorkspace，删除前请导出需要保留的报告。应用不会自动删除用户项目、Worktree 或项目中的代码。

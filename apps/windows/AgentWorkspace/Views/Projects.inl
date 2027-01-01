@@ -33,6 +33,8 @@ void rememberProject(JsonObject const &info)
 }
 void syncProjectPicker(bool rebuild = false)
 {
+    if (rebuild && editingPlan)
+        fillPlanProjects(planProjectId);
     auto picker = control<C::ComboBox>(L"ProjectPicker");
     bool multiple = !demo && projects.Size() > 0;
     show(L"ProjectPicker", multiple);

@@ -78,6 +78,7 @@ bool serviceAlive() const
 }
 void showConnection()
 {
+    tray.offline = !ready;
     show(L"ConnectionBar", !ready && recovering);
     show(L"ConnectionIcon", !connecting);
     show(L"Reconnecting", connecting);
@@ -89,6 +90,7 @@ void showConnection()
         button(name).IsEnabled(ready);
     if (historyOnly()) for(auto name:{L"Console",L"ShellTab",L"Diff",L"Retry"})button(name).IsEnabled(false);
     control<C::ComboBox>(L"ProjectPicker").IsEnabled(ready);
+    if (!ready) button(L"PlanRunNow").IsEnabled(false);
     updateDraft();
     if (!ready)
         for (auto name : {L"Auto", L"Repair", L"Accept", L"Waive", L"Stop", L"OtherAllow", L"OtherDeny", L"OtherStop", L"Export", L"AddChannel", L"Earlier"})
@@ -158,6 +160,7 @@ void reconnect()
 winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer updates{nullptr};
 winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer scheduleTimer{nullptr};
 bool refreshing = false;
+bool checkOnSnapshot = true;
 void scheduleRefresh()
 {
     if (!ready || updates.IsRunning())

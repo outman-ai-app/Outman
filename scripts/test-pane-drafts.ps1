@@ -1,5 +1,9 @@
 function Test-PaneDrafts {
  . "$PSScriptRoot/test-layout.ps1"
+ function Trace-PaneFocus([string]$stage){
+  $front=[DemoLayout]::ForegroundThread($proc.MainWindowHandle)
+  Write-Output "$stage foreground thread = $front, editor focused = $((Wait-Control Goal).Current.HasKeyboardFocus)"
+ }
  $si=[Diagnostics.ProcessStartInfo]::new((Get-Command node.exe).Source)
  $si.ArgumentList.Add("$root/tests/fixtures/pane-drafts.mjs")
  $si.ArgumentList.Add($testId)
@@ -15,6 +19,11 @@ function Test-PaneDrafts {
    Start-Sleep -Milliseconds 100
   }
   throw "Missing endpoint event $name"
+ }
+ function Send-PaneDraft {
+  (Wait-Control Goal).SetFocus()
+  Assert-DemoFocus Goal
+  if(![DemoLayout]::ShiftEnter($proc.MainWindowHandle,$proc.Id)){throw 'Could not send focused draft'}
  }
  function Pick-PaneOption([string]$id,[string]$value){
   $picker=(Wait-Control $id).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
@@ -97,14 +106,18 @@ function Test-PaneDrafts {
   Press-Control CompactSwitch
   Assert-PaneDraft '开发渠道' primary-next '仅核对计费规则'
   if((Wait-Control CompactSwitch).Current.Name -notmatch '使用说明.*secondary-next'){throw 'Missing second draft'}
-  Press-Control Send
+  Send-PaneDraft
   Wait-PaneEvent sent-primary
+  Trace-PaneFocus 'primary request received'
   Press-Control CompactSwitch
   Assert-PaneDraft '文档渠道' secondary-next '仅核对文档示例'
-  Press-Control Send
+  Send-PaneDraft
   Wait-PaneEvent both
+  Trace-PaneFocus 'both requests received'
   Wait-Evidence 'local-ok'
   Wait-Evidence '待验收'
+  Trace-PaneFocus 'response visible'
+  Assert-DemoFocus Goal
   Assert-PaneDraft '文档渠道' secondary-next ''
   Set-DemoSize 1440 810
   $null=Wait-Control SwitchPane

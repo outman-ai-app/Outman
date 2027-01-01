@@ -104,6 +104,11 @@ void loadLocalLists()
             p.date=get(item,L"date");
             p.cron=get(item,L"cron");
             p.lastMinute=get(item,L"lastMinute");
+            p.attempt=get(item,L"attempt");
+            p.attemptedAt=get(item,L"attemptedAt");
+            p.dispatch=get(item,L"dispatch");
+            p.submittedTask=get(item,L"submittedTask");
+            p.allowChannel=item.GetNamedBoolean(L"allowChannel",false);
             p.lastRunEpoch=integer(L"lastRunEpoch",0,0,32503680000LL);
             p.anchor=integer(L"anchor",p.lastRunEpoch?p.lastRunEpoch:std::time(nullptr),0,32503680000LL);
             p.scope=(int)integer(L"scope",p.permissionMode==L"read-only"?0:1,0,2);
@@ -205,6 +210,11 @@ bool updateDrafts(std::vector<Plan> next)
                 obj.SetNamedValue(L"lastRunEpoch", JsonValue::CreateNumberValue((double)p.lastRunEpoch));
                 field(obj,L"id",p.id);
                 field(obj,L"lastMinute",p.lastMinute);
+                field(obj,L"attempt",p.attempt);
+                field(obj,L"attemptedAt",p.attemptedAt);
+                field(obj,L"dispatch",p.dispatch);
+                field(obj,L"submittedTask",p.submittedTask);
+                obj.SetNamedValue(L"allowChannel",JsonValue::CreateBooleanValue(p.allowChannel));
                 obj.SetNamedValue(L"anchor",JsonValue::CreateNumberValue((double)p.anchor));
                 obj.SetNamedValue(L"scope",JsonValue::CreateNumberValue(p.scope));
                 obj.SetNamedValue(L"mode",JsonValue::CreateNumberValue(p.mode));
@@ -219,5 +229,6 @@ bool updateDrafts(std::vector<Plan> next)
         }))
         return false;
     plans.swap(next);
+    syncScheduleTray();
     return true;
 }

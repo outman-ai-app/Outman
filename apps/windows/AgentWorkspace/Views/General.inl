@@ -62,12 +62,12 @@ void drawGeneral()
                      : L"让 Outman 保持在其他窗口上方。按 Ctrl+Shift+P 可随时切换。");
     describe(L"CloseAction", english ? L"When closing the window" : L"关闭窗口时",
              tray.close == Tray::Close::Auto
-                 ? (english ? L"Hide while work is running. Otherwise, exit Outman." : L"有任务运行时隐藏到通知区域，空闲时退出 Outman。")
+                 ? (english ? L"Hide when tasks are running or schedules are enabled. Otherwise, exit Outman." : L"有任务运行或已启用定时计划时隐藏到通知区域，其余情况退出。")
              : tray.close == Tray::Close::Hide
                  ? (english ? L"Work continues in the background. Right-click the tray icon to exit." : L"任务会在后台继续运行。右键点击托盘图标可退出。")
-                 : (english ? L"Exit Outman and stop running tasks and terminals." : L"退出 Outman，同时停止运行中的任务和终端。"));
+                 : (english ? L"Exit Outman and stop tasks, terminals and scheduling." : L"退出 Outman，停止任务、终端和定时调度。"));
     describe(L"ConfirmExit", english ? L"Ask before quitting" : L"退出前先询问",
-             english ? L"Ask only when tasks or terminal commands are running." : L"仅在任务或终端命令仍在运行时询问。");
+             english ? L"Ask when tasks or commands are running or schedules are enabled." : L"有任务或终端命令正在运行，或已启用定时计划时询问。");
     auto choices = [this](hstring id, std::initializer_list<hstring> names, int selectedIndex) {
         auto box = control<C::ComboBox>(id);
         auto items = box.Items();

@@ -165,6 +165,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     std::map<wstring, terminalText::Log> output;
     std::map<wstring, wstring> shellDrafts;
     wstring shellOwner;
+    // A response may refresh task data, but only the latest navigation may change the inspector.
+    uint64_t inspectorIntent = 0, inputIntent = 0;
     wstring pinned;
     bool english = false;
     void localize()
@@ -279,6 +281,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     }
     void shutdown()
     {
+        scheduleTimer.Stop();
         auto api = service;
         auto q = queue;
         std::thread([=, this] {
@@ -634,6 +637,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
     void render()
     {
         wstring names;
+        int activeCount = 0, approvalCount = 0;
         rendering = true;
         auto items = list().Items();
         visible.clear();
@@ -646,7 +650,11 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             auto state = get(t, L"status");
             auto title = get(t, L"title");
             if (busy(state))
+            {
+                ++activeCount;
+                if (state == L"waiting_approval") ++approvalCount;
                 names += title + L"\n";
+            }
             bool needs = taskLane(t) == 0;
             if (get(t, L"projectId") != activeProjectId())
                 continue;
@@ -753,7 +761,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             items.RemoveAtEnd();
             recent.pop_back();
         }
-        tray.update(names);
+        tray.update(std::move(names), activeCount, approvalCount);
         storeWorkspace();
         if (list().SelectedIndex() != index)
             list().SelectedIndex(index);
@@ -887,12 +895,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             line.Text(shellDrafts[shellOwner]);
         }
         show(L"Shell", has && tab == L"Console");
-        if (tab != L"Console" || logTask != sessionId())
-        {
-            followLog = true;
-            lastLogOffset = 0;
-            logTask = sessionId();
-        }
+        bindShellLog();
         show(L"LogLatest", has && tab == L"Console" && !followLog);
         show(L"ReviewActions", has && tab == L"Checks" && !busy(state));
         show(L"Repair", !cleaned && state == L"check_failed");
@@ -1008,6 +1011,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         auto api = service;
         auto q = queue;
         auto view = tab;
+        const auto preview = diffLimit;
+        const auto expected = diffSnapshot;
         bool loadUsage = page == L"Usage";
         const bool logs = includeUsageLogs && !demo;
         bool rescan = loadUsage && std::exchange(forceUsageScan,false);
@@ -1027,20 +1032,34 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             {
                 auto snapshot = api->call(query);
                 auto items = snapshot.GetNamedArray(L"tasks");
-                wstring details;
-                bool truncated = false, unavailable = false;
+                wstring details, snapshotKey;
+                bool truncated = false, unavailable = false, changed = false, tooLarge = false;
                 if (view == L"Diff" && !key.empty())
                 {
                     // Git errors must not block task events, especially pending approvals.
                     try
                     {
-                        auto diff = api->call(L"tasks/" + key + L"/diff");
+                        auto path = L"tasks/" + key + L"/diff";
+                        JsonObject diff{nullptr};
+                        try
+                        {
+                            diff = api->call(preview > 128000 && !expected.empty()
+                                ? path + L"?limit=" + std::to_wstring(preview) + L"&snapshotId=" + expected : path);
+                        }
+                        catch (hresult_error const &e)
+                        {
+                            if (e.message() != L"STALE_VERSION") throw;
+                            changed = true;
+                            diff = api->call(path);
+                        }
+                        snapshotKey = get(diff, L"snapshotId");
                         details = get(diff, L"diff");
                         truncated = diff.GetNamedBoolean(L"truncated");
                     }
-                    catch (hresult_error const &)
+                    catch (hresult_error const &e)
                     {
                         unavailable = true;
+                        tooLarge = e.message() == L"DIFF_TOO_LARGE";
                     }
                 }
                 JsonObject spend{nullptr};
@@ -1100,11 +1119,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         restoreWorkspace();
                     observeTaskChanges();
                     render();
+                    if (std::exchange(checkOnSnapshot, false)) checkSchedules();
                     if (view == L"Diff" && tab == view && key == sessionId() && selected)
                     {
-                        if (!diffReady || diffText != details || diffTruncated != truncated ||
+                        diffFetching = false;
+                        diffTooLarge = tooLarge;
+                        if (changed) diffLimit = 128000;
+                        if (!diffReady || diffSnapshot != snapshotKey || diffText != details || diffTruncated != truncated ||
                             diffUnavailable != unavailable)
                         {
+                            diffChanged = changed || (!diffSnapshot.empty() && diffSnapshot != snapshotKey);
+                            diffSnapshot = snapshotKey;
                             diffText = details;
                             diffTruncated = truncated;
                             diffUnavailable = unavailable;
@@ -1385,6 +1410,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                                          ? get(channels.GetAt(previousChannel - 1).GetObject(), L"id")
                                          : L""s;
                     ready = true;
+                    checkOnSnapshot = true;
                     scheduler = health.GetNamedObject(L"scheduler", JsonObject());
                     gitReady = health.GetNamedBoolean(L"git");
                     connecting = false;
@@ -1528,7 +1554,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 return;
             if (command == L"Dismiss")
             {
-                if (!lastError.empty())
+                if (page == L"Schedule" && editingPlan && planProjectsOpen())
+                    expandPlanProjects(false, true);
+                else if (!lastError.empty())
                     actionError(L"");
                 else if (search.FocusState() != X::FocusState::Unfocused)
                 {
@@ -1625,13 +1653,17 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         if (name == L"DiffMode")
         {
-            rawDiff = !rawDiff;
-            updateDiff();
-            control<C::ScrollViewer>(L"LogView").ChangeView(nullptr, 0., nullptr, true);
+            toggleDiffMode();
+            return;
+        }
+        if (name == L"DiffFetch" || name == L"DiffNextFiles")
+        {
+            moreDiff(name == L"DiffFetch");
             return;
         }
         if (name == L"LogLatest")
         {
+            shellOffsets.erase(logTask);
             followLog = true;
             scrollLog();
             return;
@@ -1709,6 +1741,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             return;
         if (name == L"Inspector" || name == L"HidePane")
         {
+            ++inspectorIntent;
             pane = name == L"Inspector" && !pane;
             compactDetails = pane && singleColumn();
             layout();
@@ -1756,6 +1789,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
             {
                 if (name == L"EndShell")
                 {
+                    ++inspectorIntent;
+                    shellOffsets.erase(id);
                     shellIds.erase(id);
                     terminals.erase(id);
                     output.erase(id);
@@ -1807,6 +1842,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         }
         if (name == L"Diff" || name == L"Checks")
         {
+            ++inspectorIntent;
             pane = !!selected;
             compactDetails = singleColumn();
             bool transitioning = tab != name;
@@ -2025,6 +2061,9 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         else if (!t)
             return;
         const auto source = draftKey();
+        const bool shellRequest = name == L"Console" || name == L"SwitchShell";
+        const auto inspectorAtRequest = shellRequest ? ++inspectorIntent : inspectorIntent;
+        const auto inputAtRequest = inputIntent;
         if (name == L"Start" || name == L"Send")
         {
             draftSendErrors.erase(source);
@@ -2076,11 +2115,14 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                     auto key = get(t, L"id");
                     auto info = api->call(L"tasks/" + key + L"/terminal");
                     q.TryEnqueue([=, this] {
-                        if (service != api || !ready || page != L"Workspace" || !selected ||
+                        if (service != api || !ready || generation != connectionGeneration ||
+                            inspectorAtRequest != inspectorIntent || page != L"Workspace" || !selected ||
                             get(selected, L"id") != key)
                             return;
                         try
                         {
+                            const bool focusLine = inputAtRequest == inputIntent && !dialogOpen && !composing;
+                            if (!focusLine && singleColumn()) return;
                             auto current = shellIds.contains(key) ? shellIds.at(key) : uint64_t{};
                             if (historyOnly() || treeOperation==key || epochAtRequest!=treeEpoch[key] || current != shellAtRequest ||
                                 (name == L"SwitchShell" && (!current || tab != L"Console" || !pane)))
@@ -2093,7 +2135,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                             tab = L"Console";
                             render();
                             resizeShell();
-                            control<C::TextBox>(L"Line").Focus(X::FocusState::Programmatic);
+                            if (focusLine) control<C::TextBox>(L"Line").Focus(X::FocusState::Programmatic);
                             text(L"Status", info.GetNamedBoolean(L"active")
                                                 ? (english ? L"Task running in parallel" : L"任务正在并行修改")
                                                 : (english ? L"Ready" : L"就绪"));
@@ -2362,18 +2404,28 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         refresh();
                         return;
                     }
+                    // Only creation selects a new task. A delayed repair, check or review
+                    // must never put its old task under another conversation's draft.
+                    if (name != L"Start" && (sessionId() != id || page != L"Workspace" ||
+                                             inspectorAtRequest != inspectorIntent))
+                    {
+                        refresh();
+                        return;
+                    }
                     pane = true;
                     newTask = false;
                     tab = L"Checks";
-                    if (name != L"Send")
+                    if (name == L"Start")
                         selected = t;
                     refresh(id);
                 });
             }
             catch (hresult_error const &e)
             {
-                q.TryEnqueue([this, api, taskControl, generation, source, t, name, m = e.message()] {
+                q.TryEnqueue([this, api, taskControl, generation, source, t, name, shellRequest, inspectorAtRequest, m = e.message()] {
                     if (api != service || !ready)
+                        return;
+                    if (shellRequest && (inspectorIntent != inspectorAtRequest || draftKey() != source))
                         return;
                     if (name == L"Start" || name == L"Send")
                     {
@@ -2396,6 +2448,8 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                         refresh();
                     }
                     actionError(wstring(m));
+                    if (t && get(t, L"id") != sessionId())
+                        text(L"ErrorText", get(t, L"title") + L" · " + actionErrorMessage(wstring(m)));
                 });
             }
         }).detach();
@@ -2519,7 +2573,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                   L"Rename",        L"Budget",        L"Checks",       L"Diff",         L"ShellTab",
                   L"HidePane",      L"Enter",         L"Break",        L"EndShell",     L"Auto",
                   L"Retry",         L"Export",        L"Repair",       L"Accept", L"Waive", L"ReviewLimit",
-                  L"Reconnect",     L"LogLatest",     L"DismissError", L"DiffMode",     L"Stat0",
+                  L"Reconnect",     L"LogLatest",     L"DismissError", L"DiffMode", L"DiffFetch", L"DiffNextFiles", L"Stat0",
                   L"Stat1",         L"Stat2",         L"Stat3"})
 
             {
@@ -2622,6 +2676,20 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
                 return work;
             };
             tray.attach(hwnd, [this] { shutdown(); });
+            syncScheduleTray();
+            tray.openPlans = [this] {
+                if (!dialogOpen) navigate(L"Schedule");
+            };
+            tray.openApprovals = [this] {
+                if (!dialogOpen && ready) action(L"Inbox");
+            };
+            tray.resume = [this] {
+                queue.TryEnqueue([this] {
+                    if (tray.stopping || tray.leaving) return;
+                    checkSchedules();
+                    scheduleRefresh();
+                });
+            };
             MONITORINFO monitor{sizeof(MONITORINFO)};
             GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
             auto work = monitor.rcWork;

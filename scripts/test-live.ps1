@@ -1,14 +1,79 @@
 # Local mode uses a disposable profile and process-only sample credentials.
+function Test-ThreadHistory {
+ . "$PSScriptRoot/test-layout.ps1"
+ node "$root/tests/fixtures/activity.mjs" $testId --history
+ if($LASTEXITCODE){throw 'Could not prepare long conversation'}
+ Open-TestWindow -Local
+ Set-DemoSize 1440 810
+ function Select-HistoryTask([string]$name){
+  if((Wait-Control Title).Current.Name -eq $name){return}
+  $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+  $rows=(Wait-Control Tasks).FindAll([Windows.Automation.TreeScope]::Descendants,$filter)
+  $row=$rows|Where-Object {$_.Current.Name -like "*$name*"}|Select-Object -First 1
+  if(!$row){throw "Missing history task $name"}
+  $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  for($i=0;$i -lt 50;$i++){
+   if((Wait-Control Title).Current.Name -eq $name){Start-Sleep -Milliseconds 500;return}
+   Start-Sleep -Milliseconds 100
+  }
+  throw "Task switch failed: $name"
+ }
+ $name='梳理项目结构和启动入口'
+ Select-HistoryTask $name
+ $null=Wait-Control LoadReply2
+ Press-Control Activity0
+ $null=Wait-Control CopyCode0
+ $flow=(Wait-Control Flow).GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+ Start-Sleep -Milliseconds 400
+ $view=(Wait-Control Flow).Current.BoundingRectangle
+ $header=Wait-Control FoldCode1
+ foreach($percent in 36,32,40,28,44,24,48,20,52,16,56){
+  $flow.SetScrollPercent(-1,$percent)
+  Start-Sleep -Milliseconds 300
+  $y=$header.Current.BoundingRectangle.Top
+  if([double]::IsFinite($y) -and $y -gt $view.Top+15 -and $y -lt $view.Bottom-65){break}
+ }
+ if(![double]::IsFinite($y) -or $y -le $view.Top+15 -or $y -ge $view.Bottom-65){throw 'Command header outside viewport'}
+ Press-Control Earlier
+ $null=Wait-Control CopyReply1
+ Start-Sleep -Milliseconds 450
+ if(!(Find-Control CopyCode0)){throw 'Paging collapsed an expanded command group'}
+ $after=(Wait-Control FoldCode1).Current.BoundingRectangle.Top
+ Write-Output "Second command header before and after paging: $y -> $after"
+ if(![double]::IsFinite($after) -or [math]::Abs($after-$y) -gt 3){throw 'Paging displaced command output'}
+ Press-Control WrapCode0
+ $null=Wait-Control '自动换行' -ByName
+ $flow.SetScrollPercent(-1,43)
+ Start-Sleep -Milliseconds 450
+ $prior=$flow.Current.VerticalScrollPercent
+ if([math]::Abs($prior-43) -gt 1){throw 'Unable to position within history'}
+ Select-HistoryTask '对照任务甲'
+ Select-HistoryTask '对照任务乙'
+ Select-HistoryTask $name
+ $null=Wait-Control CopyReply1
+ $null=Wait-Control CopyCode0
+ $null=Wait-Control '自动换行' -ByName
+ $restored=$flow.Current.VerticalScrollPercent
+ Write-Output "Three-task history offset: $prior -> $restored"
+ if([math]::Abs($restored-$prior) -gt 1){throw 'Lost reading position across tasks'}
+ Press-Control Latest
+ Start-Sleep -Milliseconds 400
+ if($flow.Current.VerticalScrollPercent -lt 99){throw 'Cannot return to latest'}
+}
 function Test-ActivityHistory {
  . "$PSScriptRoot/test-layout.ps1"
  node "$root/tests/fixtures/activity.mjs" $testId
  if($LASTEXITCODE){throw 'Could not prepare activity fixture'}
  Open-TestWindow -Local
  Set-DemoSize 1230 800
+ $null=Wait-Control LoadReply2
+ if(Find-Control CopyReply2){throw 'Partial reply offered for copying'}
  Press-Control Checks
  $null=Wait-Control ReviewTurn1
  Press-Control ReviewTurn1
  Wait-Evidence '入口位于 main.cpp'
+ $null=Wait-Control CopyReply1
+ $null=Wait-Control CopyReply2
  Wait-Evidence '运行项目测试.*shipping.test.mjs'
  $operation=(Wait-Control ApprovalHistory_nodecheck).GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
  if($operation.Current.ExpandCollapseState -ne 'Collapsed'){throw 'Approval command expanded on entry'}
@@ -181,6 +246,37 @@ function Test-PlainChat {
   Wait-Evidence 'codex.*gpt-6.3-astra'
   Wait-Evidence 'codex.*local-alternate'
   Write-Output 'Changed model reached local upstream with history, persisted across restart and retained original turn labels'
+  (Get-Field Goal).SetValue('分段输出')
+  Press-Control Send
+  Wait-Evidence '第一段结束'
+  $flow=(Wait-Control Flow).GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+  Start-Sleep -Milliseconds 400
+  if($flow.Current.VerticalScrollPercent -lt 99){throw 'Initial stream did not follow the tail'}
+  $flow.SetScrollPercent(-1,0)
+  $null=Wait-Control Latest
+  Press-Control FoldCode0
+  Wait-Evidence '展开 JavaScript'
+  Start-Sleep -Milliseconds 300
+  $history=(Wait-Control CopyMessage1).GetRuntimeId() -join '.'
+  $code=(Wait-Control FoldCode0).GetRuntimeId() -join '.'
+  $top=(Wait-Control CopyMessage1).Current.BoundingRectangle.Top
+  $null=New-Item -ItemType File -Path "$dir/continue-1"
+  Wait-Evidence '第二段结束'
+  Start-Sleep -Milliseconds 300
+  if(((Wait-Control CopyMessage1).GetRuntimeId() -join '.') -ne $history){throw 'Rebuilt earlier message during streaming'}
+  if(((Wait-Control FoldCode0).GetRuntimeId() -join '.') -ne $code){throw 'Rebuilt completed code block'}
+  if([math]::Abs((Wait-Control CopyMessage1).Current.BoundingRectangle.Top-$top) -gt 2 -or $flow.Current.VerticalScrollPercent -gt 1){throw 'Reading position changed'}
+  Wait-Evidence '展开 JavaScript'
+  Press-Control Latest
+  Start-Sleep -Milliseconds 350
+  if($flow.Current.VerticalScrollPercent -lt 99){throw 'Jump to latest failed'}
+  $null=New-Item -ItemType File -Path "$dir/continue-2"
+  $null=Wait-Control CopyReply4
+  Wait-Evidence '流式输出完成'
+  Wait-Evidence '展开 JavaScript'
+  Start-Sleep -Milliseconds 400
+  if($flow.Current.VerticalScrollPercent -lt 99){throw 'Lost tail on completion'}
+  Write-Output 'Stream retained earlier controls, code folding, reading position and latest follow'
   if(Test-Path "$dir/worktrees"){throw 'Unexpected worktree'}
   Write-Output 'Chat without project: seven efforts plus Auto, high, Shift+Enter, real Codex with local endpoint, restart, context and send button passed'
   Invoke-TaskMenuItem TaskMenuArchive
@@ -253,6 +349,7 @@ function Test-LocalProjects {
  Wait-Evidence "$other 的历史"
  Assert-Goal '^$'
  if((Wait-Control Location).Current.Name -ne $other -or (Find-Control Send)){throw 'New task selection lost on restart'}
+ Test-PlanProjectSwitch $other $first
  # The first history refresh can replace a realized row after restart.
  $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
  for($attempt=0;$attempt -lt 5;$attempt++){
@@ -359,6 +456,23 @@ function Test-FailedTurn {
  $null=Wait-Control RetryWithModel
  $null=Wait-Control '协作模式 · 计划' -ByName
  Wait-Evidence '已检查项目结构'
+ $null=Wait-Control CopyMessage1
+ $null=Wait-Control CopyReply1
+ if(Find-Control CopyReply2){throw 'Empty failure offered for copying'}
+ Press-Control EditMessage1
+ Assert-Goal '^检查项目结构$'
+ Press-Control EditMessage2
+ $null=Wait-Control PrimaryButton
+ Press-Control CloseButton
+ for($i=0;$i -lt 50 -and (Find-Control PrimaryButton);$i++){Start-Sleep -Milliseconds 100}
+ if(Find-Control PrimaryButton){throw 'Draft confirmation did not close'}
+ Assert-Goal '^检查项目结构$'
+ Press-Control EditMessage2
+ Press-Control PrimaryButton
+ Assert-Goal '^列出建议补充的测试$'
+ $null=Wait-Control RetryWithModel
+ if(Find-Control Turn3){throw 'Editing sent a new message'}
+ (Get-Field Goal).SetValue('')
  $transcript=(Wait-Control Flow).FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
  if($transcript|Where-Object {$_.Current.AutomationId -like 'TurnUsage_*' -or $_.Current.Name -match '输入 210|用量未知|费用未知|缓存读/写|实付'}){throw 'Per-turn cost or tokens are visible in the transcript'}
  Press-Control Usage

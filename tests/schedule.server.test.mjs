@@ -5,6 +5,47 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { nextOccurrence } from "../packages/core/src/schedule.ts";
 import { start, temp } from "./fixtures/service.mjs";
+import { draft, register } from "./fixtures/projects.mjs";
+
+test("two scheduled projects share one slot without sharing approvals or worktrees", async (t) => {
+  const dir = temp(t);
+  const { api, until } = await start(t, dir, false, 0, {
+    SystemRoot: process.env.SystemRoot,
+    HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir, TEMP: dir, TMP: dir,
+    NODE_OPTIONS: "--import=" + new URL("./fixtures/late-events.mjs", import.meta.url).href,
+    Path: [
+      process.env.SystemRoot + "\\System32",
+      dirname(execFileSync("where.exe", ["git.exe"], {encoding:"utf8"}).split(/\r?\n/)[0]),
+    ].join(";"),
+  });
+  await api("scheduler", {version:0, concurrency:1});
+  async function submit(name, id) {
+    const p = await register(api, dir, name);
+    const {task} = await draft(api, p, name);
+    await api("tasks/" + task.id + "/runs", {
+      version:task.version,
+      options:{permissionMode:"workspace-write", collaborationMode:"default", fastMode:false},
+      schedule:{id:id.repeat(64), scope:1, network:false, children:false, roots:[], seconds:900, keep:1},
+    });
+    return task;
+  }
+  const a = await submit("schedule-A", "a");
+  const pending = await until(a.id, "waiting_approval");
+  const b = await submit("schedule-B", "b");
+  const queued = await until(b.id, "queued");
+  assert.notEqual(a.worktree,b.worktree);
+  assert.equal(queued.approvals,undefined);
+  assert.equal(queued.runs[0].schedule.id,"b".repeat(64));
+  await api("runs/"+pending.runs[0].id+"/interrupt", {version:pending.version,taskId:a.id});
+  const stopped = await until(a.id,"cancelled");
+  const done = await until(b.id,"needs_review","failed");
+  assert.equal(done.status,"needs_review");
+  assert.equal(done.runs.length,1);
+  assert.equal(stopped.approvals[0].decision,"expired");
+  assert.equal(stopped.runs[0].schedule.id,"a".repeat(64));
+  assert.ok(!existsSync(join(a.worktree,"value.mjs")));
+  assert.ok(existsSync(join(b.worktree,"value.mjs")));
+});
 
 test("schedule recurrence calculates next local occurrence for daily, weekdays and weekly days", () => {
   const prior = process.env.TZ;

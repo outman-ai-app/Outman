@@ -164,6 +164,8 @@ struct Plan
     wstring date, cron;
     long long lastRunEpoch{}, anchor{};
     wstring id, lastMinute;
+    wstring attempt, attemptedAt, dispatch, submittedTask;
+    bool allowChannel{};
     int scope{}, mode{}, keep{100};
     bool network{}, children{};
     std::vector<wstring> roots;
@@ -171,9 +173,42 @@ struct Plan
 std::vector<Plan> plans;
 int editing = -1, detail = -1;
 std::set<int> favorites;
-void checkSchedules()
+std::set<wstring> submittingPlans;
+void syncScheduleTray()
 {
-    if (!ready || demo || !service)
+    tray.enabledPlans = 0;
+    tray.pendingPlans = (int)submittingPlans.size();
+    tray.nextRun.clear();
+    auto now = std::time(nullptr);
+    if (!demo) for (const auto &p : plans)
+    {
+        if (!p.enabled) continue;
+        ++tray.enabledPlans;
+        auto at = schedule::nextMinute(p, now);
+        if (!at.empty() && (tray.nextRun.empty() || at < tray.nextRun)) tray.nextRun = at;
+    }
+    tray.sync();
+}
+bool planActive(wstring const &id)
+{
+    if (submittingPlans.contains(id)) return true;
+    for (auto value : tasks)
+    {
+        auto t = value.GetObject();
+        if (busy(get(t,L"status")) && scheduledId(t) == id) return true;
+    }
+    return false;
+}
+wstring scheduledId(JsonObject const &task)
+{
+    auto runs = task.GetNamedArray(L"runs");
+    if (!runs.Size()) return {};
+    auto first = runs.GetAt(0).GetObject();
+    return first.HasKey(L"schedule") ? get(first.GetNamedObject(L"schedule"),L"id") : L""s;
+}
+void checkSchedules(wstring manual = {})
+{
+    if (!ready || firstSnapshot || demo || !service || tray.stopping || tray.leaving)
         return;
     SYSTEMTIME local{};
     GetLocalTime(&local);
@@ -187,45 +222,92 @@ void checkSchedules()
     bool changed = false;
     for (auto &item : next)
     {
-        if (!item.enabled || item.projectId.empty() || item.agent.empty()) continue;
         const auto minute = wstring(day) + L"T" + clock;
-        if (item.lastMinute >= minute && item.scheduleType != 1) continue;
-        bool isDue = item.time == clock && item.lastRunDay != day;
-        switch (item.scheduleType)
+        if (item.projectId.empty() || item.agent.empty() || submittingPlans.contains(item.id)) continue;
+        if (!manual.empty())
         {
-        case 0: isDue = isDue && item.date == day; break;
-        case 1: isDue = schedule::intervalDue(nowEpoch,item.anchor,item.intervalMinutes,item.lastRunEpoch); break;
-        case 2: break;
-        case 3: isDue = isDue && (item.weekMask & (1u << weekday)); break;
-        case 4: isDue = schedule::cronMatches(item.cron,local.wMinute,local.wHour,local.wDay,local.wMonth,
-                                               local.wDayOfWeek); break;
-        default: continue;
+            if (manual != item.id || planActive(item.id)) continue;
         }
-        if (!isDue) continue;
-        item.lastMinute = minute;
-        item.lastRunDay = day;
-        item.lastRunEpoch = nowEpoch;
-        if (item.scheduleType == 0) item.enabled = false;
+        else
+        {
+            if (!item.enabled || (item.lastMinute >= minute && item.scheduleType != 1)) continue;
+            if (item.scheduleType == 0 && item.date + L"T" + item.time < minute)
+            {
+                item.enabled = false;
+                item.dispatch = L"MISSED";
+                item.attemptedAt = item.date + L" " + item.time;
+                item.submittedTask.clear();
+                changed = true;
+                continue;
+            }
+            bool isDue = item.time == clock && item.lastRunDay != day;
+            switch (item.scheduleType)
+            {
+            case 0: isDue = isDue && item.date == day; break;
+            case 1: isDue = schedule::intervalDue(nowEpoch,item.anchor,item.intervalMinutes,item.lastRunEpoch); break;
+            case 2: break;
+            case 3: isDue = isDue && (item.weekMask & (1u << weekday)); break;
+            case 4: isDue = schedule::cronMatches(item.cron,local.wMinute,local.wHour,local.wDay,local.wMonth,
+                                                   local.wDayOfWeek); break;
+            default: continue;
+            }
+            if (!isDue) continue;
+            item.lastMinute = minute;
+            item.lastRunDay = day;
+            item.lastRunEpoch = nowEpoch;
+            if (item.scheduleType == 0) item.enabled = false;
+        }
+        item.attempt = randomHex();
+        item.attemptedAt = wstring(day) + L" " + clock;
+        item.dispatch = L"PENDING";
+        item.submittedTask.clear();
         due.push_back(item);
         changed = true;
     }
     if (!changed || !updateDrafts(std::move(next)))
+    {
+        syncScheduleTray();
         return;
-    if (page == L"Schedule" && !editingPlan) drawPlans();
+    }
+    for (auto const &item : due) submittingPlans.insert(item.id);
+    syncScheduleTray();
+    if (page == L"Schedule") drawPlans();
     if (editingPlan && editing >= 0 && editing < (int)plans.size())
-        for (auto const &item : due)
-            if (item.id == plans[editing].id && item.scheduleType == 0)
-                control<C::CheckBox>(L"PlanEnabled").IsChecked(false);
+        if (manual.empty() && plans[editing].scheduleType == 0 && !plans[editing].enabled &&
+            (plans[editing].dispatch == L"MISSED" || plans[editing].lastMinute == wstring(day) + L"T" + clock))
+            control<C::CheckBox>(L"PlanEnabled").IsChecked(false);
+    if (due.empty()) return;
     text(L"Status", (english ? L"Scheduled task "s : L"定时任务 "s) + due.front().title +
                          (english ? L" · starting" : L" · 正在创建任务"));
     auto api = service;
     auto q = queue;
-    for (auto const &plan : due)
-        std::thread([this, api, q, plan] {
-            init_apartment();
-            wstring outcome = L"failed";
+    // Submit a batch in plan order. The service owns the concurrent execution limit.
+    std::thread([this, api, q, due = std::move(due)] {
+        init_apartment();
+        for (auto const &plan : due)
+        {
+            wstring outcome = L"UNKNOWN", taskId;
             try
             {
+                wstring expectedTarget;
+                if (!plan.provider.empty())
+                {
+                    bool matched = false;
+                    for (auto value : api->call(L"providers").GetNamedArray(L"providers"))
+                    {
+                        auto provider = value.GetObject();
+                        if (get(provider,L"id") != plan.provider ||
+                            provider.GetNamedNumber(L"version") != plan.providerVersion) continue;
+                        matched = true;
+                        if (planNeedsKey(provider))
+                        {
+                            if (!plan.allowChannel) throw hresult_error(E_FAIL,L"CHANNEL_PERMISSION");
+                            expectedTarget = CredentialStore::target(provider);
+                        }
+                        break;
+                    }
+                    if (!matched) throw hresult_error(E_FAIL,L"CHANNEL_UNAVAILABLE");
+                }
                 auto list = api->call(L"projects").GetNamedArray(L"projects");
                 JsonObject target{nullptr};
                 for (auto value : list)
@@ -236,7 +318,11 @@ void checkSchedules()
                 auto create = schedule::taskRequest(target.GetNamedNumber(L"version"), plan.goal, plan.agent,
                                                     plan.provider, plan.model, plan.providerVersion);
                 auto task = api->call(L"projects/" + plan.projectId + L"/tasks", create).GetNamedObject(L"task");
-                auto taskId = get(task, L"id");
+                taskId = get(task, L"id");
+                if (get(task,L"agent") != plan.agent || get(task,L"provider") != plan.provider ||
+                    (!plan.provider.empty() && (get(task,L"model") != plan.model ||
+                        task.GetNamedNumber(L"providerVersion") != plan.providerVersion)))
+                    throw hresult_error(E_FAIL,L"CHANNEL_UNAVAILABLE");
                 auto run = schedule::runRequest(task.GetNamedNumber(L"version"),plan.agent==L"codex",plan.permissionMode);
                 JsonObject policy;
                 field(policy,L"id",plan.id);
@@ -249,7 +335,8 @@ void checkSchedules()
                 for (auto const &path:plan.roots) paths.Append(JsonValue::CreateStringValue(path));
                 policy.SetNamedValue(L"roots",paths);
                 run.SetNamedValue(L"schedule",policy);
-                api->call(L"tasks/" + taskId + L"/runs",run);
+                if (!expectedTarget.empty()) submitRun(*api,task,run,expectedTarget,nullptr);
+                else api->call(L"tasks/" + taskId + L"/runs",run);
                 if (plan.keep) q.TryEnqueue([this,api,taskId] {
                     if (api != service) return;
                     std::set<wstring> protect{pinned,sessionId(),shellOwner};
@@ -267,22 +354,38 @@ void checkSchedules()
                         } catch (...) {diagnostic("schedule retention");}
                     }).detach();
                 });
-                outcome = L"queued";
+                outcome = L"SUBMITTED";
             }
             catch (hresult_error const &e)
             {
                 diagnostic("scheduled task", e.code());
-                outcome = e.message();
+                wstring code(e.message());
+                if (!code.empty() && code.size() < 64 && code.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZ_") == wstring::npos)
+                    outcome = code;
             }
             catch (...)
             {
                 diagnostic("scheduled task");
             }
-            q.TryEnqueue([this, api, title = plan.title, outcome] {
-                if (api == service)
-                    text(L"Status", (english ? L"Scheduled task "s : L"定时任务 "s) + title + L" · " + outcome);
+            q.TryEnqueue([this, id = plan.id, attempt = plan.attempt, outcome, taskId] {
+                submittingPlans.erase(id);
+                auto next = plans;
+                for (auto &item : next)
+                {
+                    if (item.id != id || item.attempt != attempt) continue;
+                    item.dispatch = outcome;
+                    item.submittedTask = taskId;
+                    if (outcome != L"SUBMITTED" && notifyError)
+                        notify(english ? L"Schedule could not start" : L"定时任务未确认启动", item.title + L" · " + planResult(item), false, L"plan/" + id);
+                    updateDrafts(std::move(next));
+                    break;
+                }
+                syncScheduleTray();
+                if (page == L"Schedule") drawPlans();
+                scheduleRefresh();
             });
-        }).detach();
+        }
+    }).detach();
 }
 struct Template
 {
@@ -764,10 +867,9 @@ void drawFiles()
                                                           : (english ? L"Changed" : L"已变更");
                 add(L"ArtifactFile" + std::to_wstring(index++), path,
                     get(t, L"title") + L"  ·  " + status + (english ? L"    View changes" : L"    查看变更"),
-                    false, [this, id, path] {
-                        openTask(id, L"Diff");
-                        if (sessionId() == id && tab == L"Diff")
-                            requestedFile = path;
+                    false, [this, id, path, snapshot = get(reports.GetAt(reports.Size() - 1).GetObject(), L"snapshotId")] {
+                        openTask(id);
+                        openDiffFile(id, path, snapshot);
                     });
             }
         }
@@ -802,29 +904,7 @@ void editPlan(int i, Plan p)
     }
     editing = i;
     editingPlan = true;
-    auto projectPicker = control<C::ComboBox>(L"PlanProject");
-    projectPicker.PlaceholderText(english?L"Select a project":L"选择项目");
-    projectPicker.Items().Clear();
-    int selectedProject = -1;
-    for (auto value : projects)
-    {
-        auto info = value.GetObject();
-        C::ComboBoxItem item;
-        auto id = get(info, L"id");
-        item.Content(box_value(hstring(get(info, L"name"))));
-        item.Tag(box_value(hstring(id)));
-        projectPicker.Items().Append(item);
-        if (id == p.projectId) selectedProject = (int)projectPicker.Items().Size() - 1;
-    }
-    if (!p.projectId.empty() && selectedProject < 0)
-    {
-        C::ComboBoxItem item;
-        item.Content(box_value(hstring((english ? L"Unavailable project · "s : L"不可用项目 · "s) + p.projectId)));
-        item.Tag(box_value(hstring(p.projectId)));
-        projectPicker.Items().Append(item);
-        selectedProject = (int)projectPicker.Items().Size() - 1;
-    }
-    projectPicker.SelectedIndex(selectedProject);
+    fillPlanProjects(p.projectId);
     auto agentPicker = control<C::ComboBox>(L"PlanAgent");
     agentPicker.Items().Clear();
     int selectedAgentIndex = -1;
@@ -853,7 +933,6 @@ void editPlan(int i, Plan p)
                                                      (english?L"None found":L"未检测到"));
     agentPicker.IsEnabled(agentPicker.Items().Size()>0);
     using Names=X::Automation::AutomationProperties;
-    Names::SetName(projectPicker,english?L"Project":L"项目");
     Names::SetName(agentPicker,english?L"Agent":L"智能体");
     Names::SetName(control<C::ComboBox>(L"PlanChannel"),english?L"Provider channel":L"服务商渠道");
     Names::SetName(control<C::ComboBox>(L"PlanModel"),english?L"Model":L"模型");
@@ -867,6 +946,7 @@ void editPlan(int i, Plan p)
     Names::SetName(control<C::TextBox>(L"PlanCron"),english?L"Cron expression":L"Cron 表达式");
     Names::SetName(control<C::CalendarDatePicker>(L"PlanDate"),english?L"Date":L"日期");
     fillPlanChannels(p.provider,p.providerVersion,p.model);
+    syncPlanPermission(p.allowChannel);
     control<C::TextBox>(L"PlanName").Text(p.title);
     control<C::TextBox>(L"PlanGoal").Text(p.goal);
     control<C::TextBox>(L"PlanTime").Text(p.time);
@@ -909,7 +989,7 @@ void editPlan(int i, Plan p)
     planDirty=i<0;
     loadingPlan=false;
     planStatus();
-    drawPlanHistory();
+    planHistoryKey.clear();
     drawPlans();
     control<C::ScrollViewer>(L"ScheduleView").ChangeView(nullptr, 0.0, nullptr, true);
     control<C::TextBox>(L"PlanName").Focus(X::FocusState::Programmatic);
@@ -949,6 +1029,7 @@ wstring planFrequency(Plan const &p)
 void drawPlans()
 {
     showLocalStatus(true);
+    if (editingPlan) drawPlanHistory();
     auto list = stack(L"PlanList").Children();
     list.Clear();
     if (plans.empty())
@@ -1011,8 +1092,14 @@ void drawPlans()
                                     : (english ? L"     Paused" : L"     已暂停")), 13);
         when.Foreground(tone(L"BlueBrush"));
         copy.Children().InsertAt(0, when);
+        auto next = schedule::nextMinute(p, std::time(nullptr));
+        if (!next.empty()) copy.Children().Append(note((english ? L"Next · " : L"下次运行 · ") + next,13,true));
+        auto result = planResult(p);
+        if (!result.empty()) copy.Children().Append(note(result,13,true));
         X::Automation::AutomationProperties::SetName(b, p.title + L" " + freq +
-            (p.enabled ? (english ? L" Enabled" : L" 已启用") : (english ? L" Paused" : L" 已暂停")));
+            (p.enabled ? (english ? L" Enabled" : L" 已启用") : (english ? L" Paused" : L" 已暂停")) +
+            (next.empty() ? L""s : (english ? L" Next · " : L" 下次运行 · ") + next) +
+            (result.empty() ? L""s : L" · " + result));
         b.Margin({0, 0, 82, 0});
         row.Children().Append(b);
         C::Button del;
@@ -1512,6 +1599,7 @@ void syncPage()
 }
 void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0")
 {
+    ++inspectorIntent;
     bool changed = page != target;
     if (changed && record)
     {
@@ -1519,6 +1607,8 @@ void navigate(wstring target, bool record = true, wstring settingsTab = L"Pref0"
     }
     if (changed && !lastError.empty())
         actionError(L"");
+    if (changed && page == L"Schedule" && editingPlan)
+        expandPlanProjects(false);
     if (page == L"Usage" && changed)
     {
         usageTimer.Stop();
@@ -1587,6 +1677,7 @@ bool pageCommand(wstring const &n)
         {
             wrapCode = n == L"WrapOn";
             wrapOverrides.clear();
+            for (auto &p : parked) p.wrapped.clear();
             paintedThread.clear();
         }
         else
@@ -1831,6 +1922,7 @@ bool pageCommand(wstring const &n)
         }
         if (n == L"SavePlan")
             planDay = -1;
+        expandPlanProjects(false);
         editingPlan = false;
         drawPlans();
         control<C::ScrollViewer>(L"ScheduleView").ChangeView(nullptr,0.,nullptr,true);
