@@ -445,6 +445,22 @@ int main(int argc, char **argv)
     lineEditScreen.screenColumns = 10;
     lineEditScreen.append(cursorDecoder.read("\x1b[?1049habcdefghij\x1b[1;3H\x1b[2@"));
     if (lineEditScreen.text.substr(0, 10) != L"ab  cdefgh") return 89;
+    terminalText::Log progressScreen;
+    progressScreen.screenRows = 2;
+    progressScreen.screenColumns = 10;
+    progressScreen.append(cursorDecoder.read("\x1b[?1049hold value\r\x1b[Knew\x1b[K"));
+    if (progressScreen.text.substr(0, 10) != L"new       ") return 93;
+    terminalText::Log unicodeScreen;
+    unicodeScreen.screenRows = 2;
+    unicodeScreen.screenColumns = 10;
+    unicodeScreen.append(cursorDecoder.read("\x1b[?1049hA界B e\xcc\x81"));
+    if (unicodeScreen.text.substr(0, 6) != L"A界B e\u0301") return 91;
+    terminalText::Log sgrText;
+    sgrText.append(cursorDecoder.read("plain\x1b[1;7mreverse-bold\x1b[27;22m normal"));
+    auto styled = std::find_if(sgrText.ranges.begin(), sgrText.ranges.end(), [](auto const &range) {
+        return range.style.bold && range.style.inverse;
+    });
+    if (styled == sgrText.ranges.end()) return 92;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;

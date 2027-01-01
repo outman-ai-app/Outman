@@ -61,6 +61,8 @@ void paintShell(wstring const &key)
         mix(range.end);
         mix((size_t)range.style.foreground + 1);
         mix((size_t)range.style.background + 1);
+        mix(range.style.bold);
+        mix(range.style.inverse);
     }
     bool repaint = !paintedShellValid || textChanged || paintedShellKey != key || paintedShellStyleHash != styleHash ||
                    paintedShellDark != dark || paintedShellHighContrast != highContrast;
@@ -81,7 +83,14 @@ void paintShell(wstring const &key)
     std::map<std::pair<int, int>, X::Documents::TextHighlighter> styles;
     for (auto const &r : log.ranges)
     {
-        auto [fg, bg] = r.style;
+        auto fg = r.style.foreground, bg = r.style.background;
+        if (r.style.inverse)
+        {
+            if (fg < 0) fg = dark ? 7 : 0;
+            if (bg < 0) bg = dark ? 0 : 7;
+            std::swap(fg, bg);
+        }
+        if (r.style.bold && fg >= 0 && fg < 8) fg += 8;
         auto pair = std::make_pair(fg, bg);
         if (!styles.contains(pair))
         {

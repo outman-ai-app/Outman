@@ -4,8 +4,9 @@
 
 - `TerminalText::Log` 增加受 ConPTY 行列限制的固定单元缓冲。CSI `?1049h/l` 保存主日志并切换备用缓冲，退出恢复主日志；CSI J/K、H/f、A/B/C/D/G、s/u、S/T，以及 r 区域、L/M 插删行和 @/P/X 插删擦字符在缓冲内应用。SGR 颜色按单元转回有界范围。普通日志保留既有限制。
 - NativeTests 覆盖 3×10 单元网格、行列定位、清屏重绘、整屏滚动、scroll margins 插删行、字符插入、alternate enter/exit 与同一块里的退出后普通历史续写。Debug 原生和完整 UI 通过。Release 全量审计通过，服务端 16/16、214 文件扫描、便携启动和完整 Release UI 通过。含 2,000 行回显的 UI 压测约 376 ms、峰值 RSS 约 223 MB。
+- 网格按有限 CJK/emoji 区间放置宽字符和组合符号，SGR bold/inverse 映射高亮。NativeTests 验证 CJK、组合音标和彩色样式。此为有限宽度估算，不覆盖所有 Unicode emoji grapheme cluster 或终端 shaping。
 - 这是有限 ANSI 固定屏幕缓冲，不是完整 VT 仿真。UTF-16 宽字符/组合字形列宽、软换行、滚动边界自动推进、鼠标报告、增强键盘和完整 OSC 私有序列仍未兼容。
-- ZIP 为 76,140,154 字节，SHA-256 `5C7ADAEC8C8CB35AB81ED74332C79B03957EB59132A492A48690068AC29CD79E`。
+- ZIP 为 76,143,225 字节，SHA-256 `787F2D54919F6AE1BCD473BAA7403DF06D0615A8DA5E6A3453AFCC9C3AD5F1A5`。
 
 ## 2027-01-01 · 水平光标控制和屏幕清除
 

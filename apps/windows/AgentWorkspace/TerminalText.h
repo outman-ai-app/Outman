@@ -9,6 +9,7 @@ namespace terminalText
 struct Style
 {
     int foreground = -1, background = -1;
+    bool bold{}, inverse{};
     bool operator==(Style const &) const = default;
 };
 struct Range
@@ -26,9 +27,34 @@ struct Edit
 };
 struct Cell
 {
-    wchar_t value = L' ';
+    std::wstring value = L" ";
     Style style{};
+    bool continuation{};
 };
+inline bool combining(wchar_t value)
+{
+    return (value >= 0x0300 && value <= 0x036f) || (value >= 0x1ab0 && value <= 0x1aff) ||
+           (value >= 0x1dc0 && value <= 0x1dff) || (value >= 0x20d0 && value <= 0x20ff) ||
+           (value >= 0xfe20 && value <= 0xfe2f) || (value >= 0xfe00 && value <= 0xfe0f);
+}
+inline int cellWidth(wchar_t first, wchar_t second = 0)
+{
+    unsigned codepoint = (unsigned)first;
+    if (first >= 0xd800 && first <= 0xdbff && second >= 0xdc00 && second <= 0xdfff)
+        codepoint = 0x10000 + ((unsigned)first - 0xd800) * 0x400 + ((unsigned)second - 0xdc00);
+    if (combining(first)) return 0;
+    return (codepoint >= 0x1100 &&
+            (codepoint <= 0x115f || codepoint == 0x2329 || codepoint == 0x232a ||
+             (codepoint >= 0x2e80 && codepoint <= 0xa4cf && codepoint != 0x303f) ||
+             (codepoint >= 0xac00 && codepoint <= 0xd7a3) ||
+             (codepoint >= 0xf900 && codepoint <= 0xfaff) ||
+             (codepoint >= 0xfe10 && codepoint <= 0xfe19) ||
+             (codepoint >= 0xfe30 && codepoint <= 0xfe6f) ||
+             (codepoint >= 0xff00 && codepoint <= 0xff60) ||
+             (codepoint >= 0xffe0 && codepoint <= 0xffe6) ||
+             (codepoint >= 0x1f300 && codepoint <= 0x1faff) ||
+             (codepoint >= 0x20000 && codepoint <= 0x3fffd))) ? 2 : 1;
+}
 struct Log
 {
     std::wstring text;
@@ -39,6 +65,7 @@ struct Log
     int scrollTop{}, scrollBottom{24}, savedScrollTop{}, savedScrollBottom{24};
     bool alternateScreen{};
     std::vector<Cell> screen;
+    std::vector<Cell> primaryScreen;
     std::wstring primaryText;
     std::vector<Range> primaryRanges;
     size_t primaryCursor{}, primaryLineStart{}, primarySavedCursor{};
@@ -136,6 +163,11 @@ struct Log
                 }
                 else std::fill(cursorCell, cursorCell + count, Cell{});
             };
+            auto lineFeed = [&] {
+                screenColumn = 0;
+                if (screenRow == scrollBottom && screenRow >= scrollTop) scroll(true, 1);
+                else if (screenRow < rows - 1) ++screenRow;
+            };
             auto render = [&] {
                 text.clear();
                 ranges.clear();
@@ -144,9 +176,13 @@ struct Log
                 for (size_t i = 0; i < count; ++i)
                 {
                     auto cell = screen[i];
-                    text.push_back(cell.value);
-                    mark(outputPosition, outputPosition + 1, cell.style);
-                    ++outputPosition;
+                    if (!cell.continuation)
+                    {
+                        text += cell.value;
+                        auto length = cell.value.size();
+                        mark(outputPosition, outputPosition + length, cell.style);
+                        outputPosition += length;
+                    }
                     if ((i + 1) % columns == 0 && i + 1 < count) text.push_back(L'\n'), ++outputPosition;
                 }
                 cursor = (size_t)screenRow * (columns + 1) + screenColumn;
@@ -162,6 +198,7 @@ struct Log
                     primaryLineStart = lineStart;
                     primarySavedCursor = savedCursor;
                     primaryClipped = clipped;
+                    primaryScreen = std::move(screen);
                     screenRow = screenColumn = savedScreenRow = savedScreenColumn = 0;
                     scrollTop = 0;
                     scrollBottom = rows - 1;
@@ -172,7 +209,11 @@ struct Log
                 if (edit.kind == 8 && edit.mode == 0 && alternateScreen)
                 {
                     alternateScreen = false;
-                    screen.clear();
+                    screen = std::move(primaryScreen);
+                    primaryScreen.clear();
+                    screenRow = screenColumn = savedScreenRow = savedScreenColumn = 0;
+                    scrollTop = 0;
+                    scrollBottom = rows - 1;
                     text = std::move(primaryText);
                     ranges = std::move(primaryRanges);
                     cursor = primaryCursor;
@@ -184,7 +225,11 @@ struct Log
                 if (!alternateScreen) return;
                 ensureGrid();
                 const int amount = (std::clamp)(edit.value, 1, (std::max)(rows, columns));
-                if (edit.kind == 4)
+                if (edit.kind == 1)
+                    screenColumn = 0;
+                else if (edit.kind == 3 && screenColumn > 0)
+                    --screenColumn;
+                else if (edit.kind == 4)
                 {
                     switch (edit.mode)
                     {
@@ -236,19 +281,58 @@ struct Log
                     for (auto const &range : chunk.ranges)
                         if (position >= range.start && position < range.end) { style = range.style; break; }
                     ensureGrid();
+                    if (combining(value))
+                    {
+                        int previousRow = screenRow, previousColumn = screenColumn - 1;
+                        if (previousColumn < 0 && previousRow > 0) { --previousRow; previousColumn = columns - 1; }
+                        if (previousColumn >= 0)
+                        {
+                            auto &candidate = screen[(size_t)previousRow * columns + previousColumn];
+                            if (candidate.continuation && previousColumn > 0) --previousColumn;
+                            auto &previous = screen[(size_t)previousRow * columns + previousColumn];
+                            if (!previous.continuation) previous.value.push_back(value);
+                        }
+                        ++position;
+                        continue;
+                    }
                     if (value == L'\n')
                     {
-                        screenColumn = 0;
-                        if (++screenRow >= rows) { scroll(true, 1); screenRow = rows - 1; }
+                        lineFeed();
                     }
                     else
                     {
-                        screen[(size_t)screenRow * columns + screenColumn] = {value, style};
-                        if (++screenColumn >= columns)
+                        if (combining(value))
                         {
-                            screenColumn = 0;
-                            if (++screenRow >= rows) { scroll(true, 1); screenRow = rows - 1; }
+                            int previousRow = screenRow, previousColumn = screenColumn - 1;
+                            if (previousColumn < 0 && previousRow > 0) { --previousRow; previousColumn = columns - 1; }
+                            if (previousColumn >= 0)
+                            {
+                                auto &previous = screen[(size_t)previousRow * columns + previousColumn];
+                                if (!previous.continuation) previous.value.push_back(value);
+                            }
+                            ++position;
+                            continue;
                         }
+                        wchar_t second = position + 1 < end ? chunk.text[position + 1] : 0;
+                        auto width = cellWidth(value, second);
+                        const bool surrogatePair = width == 2 && value >= 0xd800 && value <= 0xdbff &&
+                                                   second >= 0xdc00 && second <= 0xdfff;
+                        if (width == 2 && screenColumn == columns - 1)
+                        {
+                            lineFeed();
+                        }
+                        std::wstring grapheme(1, value);
+                        if (surrogatePair)
+                            grapheme.push_back(second);
+                        screen[(size_t)screenRow * columns + screenColumn] = {std::move(grapheme), style, false};
+                        if (width == 2) screen[(size_t)screenRow * columns + screenColumn + 1] = {L"", style, true};
+                        screenColumn += width;
+                        if (screenColumn >= columns)
+                        {
+                            lineFeed();
+                        }
+                        position += surrogatePair ? 2 : 1;
+                        continue;
                     }
                     ++position;
                 }
@@ -365,8 +449,8 @@ struct Log
             return end == std::wstring::npos ? text.size() : end;
         };
         auto viewportStart = [&] {
-            auto start = text.rfind(L'\n');
-            size_t rowStart = start == std::wstring::npos ? 0 : start + 1;
+            auto last = text.rfind(L'\n');
+            size_t rowStart = last == std::wstring::npos ? 0 : last + 1;
             for (int row = 1; row < (std::max)(1, screenRows) && rowStart; ++row)
             {
                 if (rowStart <= 1) return size_t{};
@@ -556,6 +640,14 @@ class Decoder
             int n = codes[i];
             if (n == 0)
                 current = {};
+            else if (n == 1)
+                current.bold = true;
+            else if (n == 22)
+                current.bold = false;
+            else if (n == 7)
+                current.inverse = true;
+            else if (n == 27)
+                current.inverse = false;
             else if (n == 39)
                 current.foreground = -1;
             else if (n == 49)
