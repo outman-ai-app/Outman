@@ -7,7 +7,7 @@
 - 网格增加常见 CJK/emoji 一或两列占位与组合标记附着，并映射 SGR bold/inverse 到文本高亮。原生测试验证界面样例、彩色状态和组合音标。Unicode 列宽使用有限区间表，不覆盖所有 grapheme shaping。
 - 最新包大小 76,143,225 字节，SHA-256 `787F2D54919F6AE1BCD473BAA7403DF06D0615A8DA5E6A3453AFCC9C3AD5F1A5`。
 - `CSI r` 滚动区域覆盖 LF 与 S/T 编辑；边界抵达后自动滚动仍有限。备用屏幕按 ConPTY 网格绘制，普通历史在 ?1049 进出时保存恢复。键盘映射常用方向、导航、功能键、Tab/Backspace/Escape/Ctrl+A–Z，测试夹具验证实际 `?1` application cursor 上箭头与 UTF-8 文本经 ConPTY 收发后退出恢复。IME 合成结束后发送组合文本。
-- 本轮更新的 Release 包为 76,147,911 字节，SHA-256 `248153C01490E9A45C81AEAC70FE672EE7CA5ECE9C39E15C7DDA17D9ECEA4250`。完整 Debug UI 与 Release 完整审计通过；额外 Release `TerminalScreenOnly` 实测 application-cursor 上箭头、文本输入和主屏恢复通过。该专项测试使用已完成的隔离任务，避免关窗等待活动任务。
+- 本轮更新的 Release 包为 76,147,908 字节，SHA-256 `B3971C9E37F1ACFE034729985907C7A027853B30AFBA5852CAC0EB0C3458198E`。完整 Debug UI 与 Release 完整审计通过；额外 Release `TerminalScreenOnly` 实测 application-cursor 上箭头、文本输入和主屏恢复通过。该专项测试使用已完成的隔离任务，避免关窗等待活动任务。
 - 当前 ZIP `dist/outman-windows-x64.zip` 为 76,140,154 字节，SHA-256 `5C7ADAEC8C8CB35AB81ED74332C79B03957EB59132A492A48690068AC29CD79E`。这是有限 ANSI/备用屏幕实现，不是完整 VT 仿真。宽字符列宽、软换行、滚动边界自动推进、鼠标和键盘增强协议及所有私有控制序列仍未完成。
 
 ## 2027-01-01 · 终端水平光标控制

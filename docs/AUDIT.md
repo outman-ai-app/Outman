@@ -6,7 +6,7 @@
 - NativeTests 覆盖 3×10 单元网格、行列定位、清屏重绘、整屏滚动、scroll margins 插删行、字符插入、alternate enter/exit 与同一块里的退出后普通历史续写。Debug 原生和完整 UI 通过。Release 全量审计通过，服务端 16/16、214 文件扫描、便携启动和完整 Release UI 通过。含 2,000 行回显的 UI 压测约 376 ms、峰值 RSS 约 223 MB。
 - 网格按有限 CJK/emoji 区间放置宽字符和组合符号，SGR bold/inverse 映射高亮。NativeTests 验证 CJK、组合音标和彩色样式。此为有限宽度估算，不覆盖所有 Unicode emoji grapheme cluster 或终端 shaping。
 - `scripts/test-terminal-screen.ps1` 用已完成的隔离任务启动 NativeTests VT 探针，真实 ConPTY 进入 ?1049 备用屏幕、启用 ?1 application cursor。UI 发上箭头与 `q`，探针核对收到 SS3 Up 与文本后输出完成标记并退出 alternate screen，测试核实主日志恢复。NativeTests 保持终端子进程隔离，UI fixture 停在已完成任务以保证关闭回收。
-- 更新后的 `dist/outman-windows-x64.zip` 为 76,147,911 字节，SHA-256 `248153C01490E9A45C81AEAC70FE672EE7CA5ECE9C39E15C7DDA17D9ECEA4250`。额外针对该包执行 `-TerminalScreenOnly`，alternate/app-cursor/按键输入/恢复闭环通过。
+- 更新后的 `dist/outman-windows-x64.zip` 为 76,147,908 字节，SHA-256 `B3971C9E37F1ACFE034729985907C7A027853B30AFBA5852CAC0EB0C3458198E`。额外针对该包执行 `-TerminalScreenOnly`，alternate/app-cursor/按键输入/恢复闭环通过。
 - 常用方向/home/end/insert/delete/page/f-keys/tab/backspace/escape/Ctrl+A–Z 做了序列映射。IME 组合完成后发送 UTF-8 文本。其余修饰组合键和鼠标报告未支持。
 - 这是有限 ANSI 固定屏幕缓冲，不是完整 VT 仿真。UTF-16 宽字符/组合字形列宽、软换行、滚动边界自动推进、鼠标报告、增强键盘和完整 OSC 私有序列仍未兼容。
 - ZIP 为 76,143,225 字节，SHA-256 `787F2D54919F6AE1BCD473BAA7403DF06D0615A8DA5E6A3453AFCC9C3AD5F1A5`。
