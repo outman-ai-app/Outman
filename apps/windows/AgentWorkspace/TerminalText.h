@@ -21,13 +21,14 @@ struct Edit
     size_t at{};
     int kind{};
     int mode{};
+    int value{};
 };
 struct Log
 {
     std::wstring text;
     std::vector<Range> ranges;
     std::vector<Edit> edits;
-    size_t cursor{}, lineStart{};
+    size_t cursor{}, lineStart{}, savedCursor{};
     bool clipped = false;
     void mark(size_t start, size_t end, Style style)
     {
@@ -105,6 +106,24 @@ struct Log
             }
             if (mode == 1 || mode == 2) cursor = lineStart;
         };
+        auto eraseDisplay = [&](int mode) {
+            size_t begin = mode == 1 || mode == 2 ? 0 : cursor;
+            size_t finish = mode == 0 ? text.size() : cursor;
+            finish = (std::min)(finish, text.size());
+            if (finish <= begin) return;
+            text.erase(begin, finish - begin);
+            removeStyle(begin, finish);
+            for (auto &range : ranges)
+            {
+                if (range.start >= finish) range.start -= finish - begin;
+                if (range.end >= finish) range.end -= finish - begin;
+            }
+            if (cursor > finish) cursor -= finish - begin;
+            else if (cursor >= begin) cursor = begin;
+            if (lineStart > finish) lineStart -= finish - begin;
+            else if (lineStart >= begin) lineStart = begin;
+            if (mode == 2) cursor = lineStart = savedCursor = 0;
+        };
         if (!chunk.edits.empty() || cursor < text.size())
         {
             size_t position = 0;
@@ -118,6 +137,18 @@ struct Log
                 if (edit.kind == 1) cursor = lineStart;
                 else if (edit.kind == 2) eraseLine(edit.mode);
                 else if (edit.kind == 3 && cursor > lineStart) --cursor;
+                else if (edit.kind == 4)
+                {
+                    auto end = text.find(L'\n', lineStart);
+                    if (end == std::wstring::npos) end = text.size();
+                    const auto distance = (size_t)(std::max)(1, edit.value);
+                    if (edit.mode == 'C') cursor = (std::min)(end, cursor + distance);
+                    else if (edit.mode == 'D') cursor = cursor > lineStart + distance ? cursor - distance : lineStart;
+                    else if (edit.mode == 'G') cursor = (std::min)(end, lineStart + distance - 1);
+                }
+                else if (edit.kind == 5) eraseDisplay(edit.mode);
+                else if (edit.kind == 6) savedCursor = cursor;
+                else if (edit.kind == 7) cursor = (std::min)(savedCursor, text.size());
             }
             appendSegment(chunk.text.size());
             if (cursor >= text.size())
@@ -367,6 +398,40 @@ class Decoder
                             flush(out, false);
                             out.edits.push_back({out.text.size(), 2, mode});
                         }
+                    }
+                    else if ((c == 'C' || c == 'D' || c == 'G') && params.size() <= 8)
+                    {
+                        int value = params.empty() ? 1 : 0;
+                        bool valid = params.empty();
+                        if (!params.empty())
+                        {
+                            valid = params.find_first_not_of("0123456789") == std::string::npos;
+                            for (char digit : params)
+                            {
+                                if (!valid || value > 100000) { valid = false; break; }
+                                value = value * 10 + digit - '0';
+                            }
+                        }
+                        if (valid)
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), 4, c, value});
+                        }
+                    }
+                    else if (c == 'J' && params.size() <= 1 && (params.empty() || (params[0] >= '0' && params[0] <= '2')))
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 5, params.empty() ? 0 : params[0] - '0'});
+                    }
+                    else if (c == 's')
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 6, 0});
+                    }
+                    else if (c == 'u')
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 7, 0});
                     }
                     state = State::Text;
                 }

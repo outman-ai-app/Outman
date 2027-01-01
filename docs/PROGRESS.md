@@ -1,10 +1,17 @@
 # Windows Alpha 进度
 
+## 2027-01-01 · 终端水平光标控制
+
+- 新增 ANSI `CSI C` / `D` 水平移动、`G` 当前行列定位、`s` / `u` 保存和恢复光标，以及 `J` 清屏/擦除显示。保留上一轮 CR + CSI K 的单行进度更新。
+- Release NativeTests 覆盖左右移动、列定位、光标保存恢复、CSI J 清屏、三种 CSI K 擦行及 ConPTY 长行。Release 完整 `pnpm audit:windows` 通过，服务端 16/16、全量 Release UI 通过。
+- Debug 的 `-PaneFocusOnly` 复测仍有偶发焦点断言超时，错误发生于返工回复后将输入焦点恢复到 Goal；同轮 140 行 ConPTY 输出已通过。该焦点波动不记为完整 Debug UI 回归通过。
+- ZIP `dist/outman-windows-x64.zip` 为 76,131,156 字节，SHA-256 `7B460B5DC6A75437BDF14EAAD9C8013B6CAD6C1FBC668BD2983788F501FAA0E2`。完整行列定位、垂直移动、滚动区和 alternate screen 仍未支持。
+
 ## 2027-01-01 · 终端进度原地更新
 
 - ConPTY 滚动日志支持 CR 后接 ANSI `CSI K` 的有限行内改写，包含清除行尾、行首到光标和整行。普通 CRLF 与未带清行命令的回车仍作为正常行输出，避免普通命令结果覆盖前文。
-- NativeTests 覆盖 140 行单块/分块 CRLF、下载状态重写、ANSI 三种清除模式、UTF-8 拆包及颜色。双栏焦点 140 行回归通过。Debug 全量 UI 与 Release 完整发布审计通过，包内服务端 16/16。
-- 当前 ZIP `dist/outman-windows-x64.zip` 为 76,127,119 字节，SHA-256 `199E05E787B32A04F68F009912090987C3D114CB94E690A8C1BF0E422DF1E480`。任意位置光标移动、全屏滚动区和 alternate screen 仍未实现。
+- NativeTests 覆盖 140 行单块/分块 CRLF、下载状态重写、ANSI 三种清除模式、UTF-8 拆包及颜色。Release 完整发布审计和 UI 通过，包内服务端 16/16。Debug 双栏焦点测试有间歇性 UIA 焦点断言失败。
+- 上一轮 ZIP SHA-256 为 `199E05E787B32A04F68F009912090987C3D114CB94E690A8C1BF0E422DF1E480`。任意行定位、全屏滚动区和 alternate screen 仍未实现。
 
 ## 2027-01-01 · 页面切换和持续终端输出基线
 

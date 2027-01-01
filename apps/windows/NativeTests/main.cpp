@@ -366,7 +366,7 @@ int main(int argc, char **argv)
     terminalText::Decoder decoder;
     terminalText::Log ansiLog;
     for (auto bytes : {"a\x1b[3", "1m\xe4\xb8", "\xad\x1b[48;5;200mB", "\x1b[0mC\x1b]52;c;secret",
-                       "\x1b\\\x1b]8;;https://invalid.test\aD\x1b[2J", "\x1b[38;2;5;6;7mE"})
+                       "\x1b\\\x1b]8;;https://invalid.test\aD", "\x1b[38;2;5;6;7mE"})
         ansiLog.append(decoder.read(bytes));
     if (ansiLog.text != L"a中BCDE" || ansiLog.ranges.size() != 3 || ansiLog.ranges[0].start != 1 ||
         ansiLog.ranges[0].end != 2 || ansiLog.ranges[0].style.foreground != 1 || ansiLog.ranges[1].style.background != 200 ||
@@ -387,6 +387,19 @@ int main(int argc, char **argv)
     eraseModes.append(progressDecoder.read("whole line\x1b[2Kclean\r\n"));
     eraseModes.append(progressDecoder.read("prefix remove\x1b[1Ktail\r\n"));
     if (eraseModes.text != L"clean\ntail\n") return 68;
+    terminalText::Decoder cursorDecoder;
+    terminalText::Log cursorLog;
+    cursorLog.append(cursorDecoder.read("abcdef\x1b[3DXYZ"));
+    if (cursorLog.text != L"abcXYZ") return 74;
+    terminalText::Log cursorColumn;
+    cursorColumn.append(cursorDecoder.read("abcdef\x1b[2GZ"));
+    if (cursorColumn.text != L"aZcdef") return 76;
+    terminalText::Log cursorSave;
+    cursorSave.append(cursorDecoder.read("abcdef\x1b[2D\x1b[s\x1b[1GZ\x1b[uX"));
+    if (cursorSave.text != L"ZbcdXf") return 77;
+    terminalText::Log clearLog;
+    clearLog.append(cursorDecoder.read("old screen\x1b[2Jnew screen"));
+    if (clearLog.text != L"new screen") return 75;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;
