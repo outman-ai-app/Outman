@@ -13,6 +13,8 @@
     "test:contract": "node --test tests/contract.test.mjs",
     "test:windows": "pwsh -File scripts/test-windows.ps1",
     "test:ui": "pwsh -File scripts/test-ui.ps1",
+    "measure:navigation": "pwsh -File scripts/measure-navigation.ps1",
+    "measure:stream": "pwsh -File scripts/measure-stream.ps1",
     "measure:thread": "pwsh -File scripts/measure-thread.ps1",
     "measure:usage": "node scripts/measure-usage-scan.mjs",
     "build:windows": "pwsh -File scripts/build-windows.ps1",

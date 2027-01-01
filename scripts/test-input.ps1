@@ -49,6 +49,28 @@ function Test-TerminalNavigation {
  Press-Key 13
  Wait-Evidence 'log-row-140'
  Assert-Scroll LogView $true
+ $payload='x'*80
+ $stressCommand="for /L %i in (1,1,2000) do @echo stream-load-%i-$payload"
+ $appCpuStart=$proc.CPU
+ $peakWorkingSet=$proc.WorkingSet64
+ $streamClock=[Diagnostics.Stopwatch]::StartNew()
+ (Get-Field Line).SetValue($stressCommand)
+ (Wait-Control Line).SetFocus()
+ Press-Key 13
+ $streamReady=$false
+ for($attempt=0;$attempt -lt 1200;$attempt++){
+  $proc.Refresh()
+  if($proc.HasExited){throw "Window exited during stream test $($proc.ExitCode)"}
+  $peakWorkingSet=[math]::Max($peakWorkingSet,$proc.WorkingSet64)
+  $names=$window.FindAll([Windows.Automation.TreeScope]::Descendants,
+   [Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}
+  if(($names -join ' ') -match 'stream-load-2000-'){$streamReady=$true;break}
+  Start-Sleep -Milliseconds 100
+ }
+ if(!$streamReady){throw 'Sustained terminal output did not reach its final marker'}
+ $streamMilliseconds=$streamClock.Elapsed.TotalMilliseconds
+ if(!(Wait-Control PaneNote).Current.Name.Contains('64,000')){throw 'Terminal log did not report its bounded history'}
+ Write-Output "T07 stream sample 2,000 lines, $([math]::Round($streamMilliseconds))ms, $([math]::Round(2000/($streamMilliseconds/1000),1)) lines/s, app CPU $([math]::Round($proc.CPU-$appCpuStart,2))s, peak working set $([math]::Round($peakWorkingSet/1MB,1))MB"
  (Get-ScrollView LogView).SetScrollPercent(-1,0)
  $null=Wait-Control LogLatest
  $inputBox.SetValue('echo latest-marker')
