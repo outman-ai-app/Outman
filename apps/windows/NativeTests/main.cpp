@@ -408,6 +408,30 @@ int main(int argc, char **argv)
     terminalText::Log clearLog;
     clearLog.append(cursorDecoder.read("old screen\x1b[2Jnew screen"));
     if (clearLog.text != L"new screen") return 75;
+    terminalText::Log screenLog;
+    screenLog.screenRows = 3;
+    screenLog.screenColumns = 10;
+    screenLog.append(cursorDecoder.read("primary history\n"));
+    auto primaryBefore = screenLog.text;
+    screenLog.append(cursorDecoder.read("\x1b[?1049h\x1b[2;2Hhello!"));
+    if (!screenLog.alternateScreen || screenLog.text.size() != 32 || screenLog.text.substr(11, 6) != L" hello") return 80;
+    screenLog.append(cursorDecoder.read("\x1b[2J\x1b[Hclear\x1b[3;1Hdone"));
+    if (screenLog.text.substr(0, 5) != L"clear" || screenLog.text.substr(22, 4) != L"done") return 81;
+    screenLog.append(cursorDecoder.read("\x1b[?1049l"));
+    if (screenLog.alternateScreen || screenLog.text != primaryBefore) return 82;
+    screenLog.append(cursorDecoder.read("\x1b[?1049halt\x1b[?1049lrestored"));
+    if (screenLog.alternateScreen || screenLog.text != primaryBefore + L"restored") return 86;
+    terminalText::Log scrollingScreen;
+    scrollingScreen.screenRows = 3;
+    scrollingScreen.screenColumns = 10;
+    scrollingScreen.append(cursorDecoder.read("\x1b[?1049hrow1\nrow2\nrow3\nrow4"));
+    if (scrollingScreen.text.find(L"row1") != std::wstring::npos ||
+        scrollingScreen.text.find(L"row4") == std::wstring::npos) return 83;
+    scrollingScreen.append(cursorDecoder.read("\x1b[S"));
+    if (scrollingScreen.text.find(L"row2") != std::wstring::npos) return 84;
+    scrollingScreen.append(cursorDecoder.read("\x1b[T"));
+    if (scrollingScreen.text.find(L"row3") == std::wstring::npos ||
+        scrollingScreen.text.find(L"row4") == std::wstring::npos) return 85;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;

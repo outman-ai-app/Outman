@@ -326,7 +326,7 @@ function Test-ParallelTasks {
   Write-Output 'T07 Shift+Enter, side approval cancellation, stop, allow, scoped file write and review targets passed'
   Press-Control Console
   $stressPayload='x'*80
-  $stressCommand="for /L %i in (1,1,1000) do @echo stream-load-%i-$stressPayload"
+  $stressCommand="for /L %i in (1,1,1500) do @echo stream-load-%i-$stressPayload"
   $stressCpu=$proc.CPU
   $stressPeak=$proc.WorkingSet64
   $stressClock=[Diagnostics.Stopwatch]::StartNew()
@@ -338,13 +338,13 @@ function Test-ParallelTasks {
    $stressPeak=[math]::Max($stressPeak,$proc.WorkingSet64)
    $names=$window.FindAll([Windows.Automation.TreeScope]::Descendants,
     [Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}
-   if(($names -join ' ') -match 'stream-load-1000-'){$stressDone=$true;break}
+   if(($names -join ' ') -match 'stream-load-1500-'){$stressDone=$true;break}
    Start-Sleep -Milliseconds 100
   }
-  if(!$stressDone){throw '1,000-line terminal stress did not reach its final marker'}
+  if(!$stressDone){throw '1,500-line terminal stress did not reach its final marker'}
   $stressMs=$stressClock.Elapsed.TotalMilliseconds
-  if(!(Wait-Control PaneNote).Current.Name.Contains('64,000')){throw 'Terminal output did not stay within its retained log limit'}
-  Write-Output "T07 stream sample 1,000 lines, $([math]::Round($stressMs))ms, $([math]::Round(1000/($stressMs/1000),1)) lines/s, app CPU $([math]::Round($proc.CPU-$stressCpu,2))s, peak working set $([math]::Round($stressPeak/1MB,1))MB"
+  if(!(Wait-Control PaneNote).Current.Name.Contains('64,000')){throw 'Terminal log did not report its 64,000-character history limit'}
+  Write-Output "T07 stream sample 1,500 lines, $([math]::Round($stressMs))ms, $([math]::Round(1500/($stressMs/1000),1)) lines/s, app CPU $([math]::Round($proc.CPU-$stressCpu,2))s, peak working set $([math]::Round($stressPeak/1MB,1))MB"
   foreach($nav in 'Overview','Inbox','Schedule','Market','Overview'){
    Press-Control $nav
    Start-Sleep -Milliseconds 350

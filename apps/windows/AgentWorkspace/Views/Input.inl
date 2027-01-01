@@ -624,6 +624,7 @@ void resizeShell()
     {
         shell->second->resize(cols, rows);
         output[sessionId()].screenRows = rows;
+        output[sessionId()].screenColumns = cols;
         X::Automation::AutomationProperties::SetItemStatus(view, to_hstring(cols) + L"x" + to_hstring(rows));
     }
     catch (hresult_error const &)

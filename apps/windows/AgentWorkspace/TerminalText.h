@@ -24,13 +24,24 @@ struct Edit
     int value{};
     int value2{};
 };
+struct Cell
+{
+    wchar_t value = L' ';
+    Style style{};
+};
 struct Log
 {
     std::wstring text;
     std::vector<Range> ranges;
     std::vector<Edit> edits;
     size_t cursor{}, lineStart{}, savedCursor{};
-    int screenRows = 25;
+    int screenRows = 25, screenColumns = 80, screenRow{}, screenColumn{}, savedScreenRow{}, savedScreenColumn{};
+    bool alternateScreen{};
+    std::vector<Cell> screen;
+    std::wstring primaryText;
+    std::vector<Range> primaryRanges;
+    size_t primaryCursor{}, primaryLineStart{}, primarySavedCursor{};
+    bool primaryClipped{};
     bool clipped = false;
     void mark(size_t start, size_t end, Style style)
     {
@@ -43,6 +54,172 @@ struct Log
     }
     void append(Log const &chunk)
     {
+        auto entersAlternate = std::any_of(chunk.edits.begin(), chunk.edits.end(),
+                                           [](auto const &edit) { return edit.kind == 8 && edit.mode == 1; });
+        if (alternateScreen || entersAlternate)
+        {
+            const int rows = (std::clamp)(screenRows, 2, 500);
+            const int columns = (std::clamp)(screenColumns, 10, 1000);
+            auto ensureGrid = [&] {
+                if ((int)screen.size() != rows * columns)
+                {
+                    std::vector<Cell> next((size_t)rows * columns);
+                    for (int y = 0; y < (std::min)(rows, screenRows); ++y)
+                        for (int x = 0; x < (std::min)(columns, screenColumns); ++x)
+                            if (!screen.empty()) next[(size_t)y * columns + x] = screen[(size_t)y * screenColumns + x];
+                    screen = std::move(next);
+                }
+                screenRows = rows;
+                screenColumns = columns;
+                screenRow = (std::clamp)(screenRow, 0, rows - 1);
+                screenColumn = (std::clamp)(screenColumn, 0, columns - 1);
+            };
+            auto clearScreen = [&](int mode) {
+                ensureGrid();
+                auto position = (size_t)screenRow * columns + screenColumn;
+                auto begin = mode == 1 || mode == 2 ? (size_t)0 : position;
+                auto end = mode == 0 ? screen.size() : mode == 2 ? screen.size() : position + 1;
+                for (auto i = begin; i < end; ++i) screen[i] = {};
+            };
+            auto scroll = [&](bool up, int count) {
+                ensureGrid();
+                count = (std::clamp)(count, 1, rows);
+                if (up)
+                {
+                    std::move(screen.begin() + (size_t)count * columns, screen.end(), screen.begin());
+                    std::fill(screen.end() - (size_t)count * columns, screen.end(), Cell{});
+                }
+                else
+                {
+                    std::move_backward(screen.begin(), screen.end() - (size_t)count * columns, screen.end());
+                    std::fill(screen.begin(), screen.begin() + (size_t)count * columns, Cell{});
+                }
+            };
+            auto render = [&] {
+                text.clear();
+                ranges.clear();
+                auto count = (size_t)rows * columns;
+                size_t outputPosition = 0;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    auto cell = screen[i];
+                    text.push_back(cell.value);
+                    mark(outputPosition, outputPosition + 1, cell.style);
+                    ++outputPosition;
+                    if ((i + 1) % columns == 0 && i + 1 < count) text.push_back(L'\n'), ++outputPosition;
+                }
+                cursor = (size_t)screenRow * (columns + 1) + screenColumn;
+                lineStart = (size_t)screenRow * (columns + 1);
+                if (ranges.size() > 512) ranges.erase(ranges.begin(), ranges.end() - 512);
+            };
+            auto applyEdit = [&](Edit const &edit) {
+                if (edit.kind == 8 && edit.mode == 1 && !alternateScreen)
+                {
+                    primaryText = text;
+                    primaryRanges = ranges;
+                    primaryCursor = cursor;
+                    primaryLineStart = lineStart;
+                    primarySavedCursor = savedCursor;
+                    primaryClipped = clipped;
+                    screenRow = screenColumn = savedScreenRow = savedScreenColumn = 0;
+                    screen.assign((size_t)rows * columns, Cell{});
+                    alternateScreen = true;
+                    return;
+                }
+                if (edit.kind == 8 && edit.mode == 0 && alternateScreen)
+                {
+                    alternateScreen = false;
+                    screen.clear();
+                    text = std::move(primaryText);
+                    ranges = std::move(primaryRanges);
+                    cursor = primaryCursor;
+                    lineStart = primaryLineStart;
+                    savedCursor = primarySavedCursor;
+                    clipped = primaryClipped;
+                    return;
+                }
+                if (!alternateScreen) return;
+                ensureGrid();
+                const int amount = (std::clamp)(edit.value, 1, (std::max)(rows, columns));
+                if (edit.kind == 4)
+                {
+                    switch (edit.mode)
+                    {
+                    case 'A': screenRow = (std::max)(0, screenRow - amount); break;
+                    case 'B': screenRow = (std::min)(rows - 1, screenRow + amount); break;
+                    case 'C': screenColumn = (std::min)(columns - 1, screenColumn + amount); break;
+                    case 'D': screenColumn = (std::max)(0, screenColumn - amount); break;
+                    case 'G': screenColumn = (std::clamp)(edit.value - 1, 0, columns - 1); break;
+                    case 'H': case 'f':
+                        screenRow = (std::clamp)(edit.value - 1, 0, rows - 1);
+                        screenColumn = (std::clamp)(edit.value2 - 1, 0, columns - 1);
+                        break;
+                    }
+                }
+                else if (edit.kind == 2)
+                {
+                    auto begin = (size_t)screenRow * columns;
+                    if (edit.mode == 1 || edit.mode == 2)
+                        std::fill(screen.begin() + begin, screen.begin() + begin + screenColumn + (edit.mode == 1), Cell{});
+                    if (edit.mode == 0 || edit.mode == 2)
+                        std::fill(screen.begin() + begin + screenColumn + (edit.mode == 0), screen.begin() + begin + columns, Cell{});
+                }
+                else if (edit.kind == 5) clearScreen(edit.mode);
+                else if (edit.kind == 6) { savedScreenRow = screenRow; savedScreenColumn = screenColumn; }
+                else if (edit.kind == 7) { screenRow = savedScreenRow; screenColumn = savedScreenColumn; }
+                else if (edit.kind == 9) scroll(edit.mode == 'S', amount);
+            };
+            size_t position = 0;
+            auto writeText = [&](size_t end) {
+                end = (std::min)(end, chunk.text.size());
+                while (position < end)
+                {
+                    wchar_t value = chunk.text[position];
+                    auto style = Style{};
+                    for (auto const &range : chunk.ranges)
+                        if (position >= range.start && position < range.end) { style = range.style; break; }
+                    ensureGrid();
+                    if (value == L'\n')
+                    {
+                        screenColumn = 0;
+                        if (++screenRow >= rows) { scroll(true, 1); screenRow = rows - 1; }
+                    }
+                    else
+                    {
+                        screen[(size_t)screenRow * columns + screenColumn] = {value, style};
+                        if (++screenColumn >= columns)
+                        {
+                            screenColumn = 0;
+                            if (++screenRow >= rows) { scroll(true, 1); screenRow = rows - 1; }
+                        }
+                    }
+                    ++position;
+                }
+            };
+            for (auto const &edit : chunk.edits)
+            {
+                writeText(edit.at);
+                applyEdit(edit);
+                if (edit.kind == 8 && edit.mode == 0 && !alternateScreen)
+                {
+                    Log rest;
+                    rest.text = chunk.text.substr(position);
+                    for (auto const &range : chunk.ranges)
+                    {
+                        if (range.end <= position) continue;
+                        rest.mark((std::max)(position, range.start) - position, range.end - position, range.style);
+                    }
+                    for (auto later = &edit + 1; later != chunk.edits.data() + chunk.edits.size(); ++later)
+                        rest.edits.push_back({later->at > position ? later->at - position : 0,
+                                              later->kind, later->mode, later->value, later->value2});
+                    if (!rest.text.empty() || !rest.edits.empty()) append(rest);
+                    return;
+                }
+            }
+            writeText(chunk.text.size());
+            if (alternateScreen) render();
+            return;
+        }
         auto styleAt = [&](size_t position) {
             for (auto const &range : chunk.ranges)
                 if (position >= range.start && position < range.end) return range.style;
@@ -521,6 +698,30 @@ class Decoder
                     {
                         flush(out, false);
                         out.edits.push_back({out.text.size(), 7, 0});
+                    }
+                    else if ((c == 'S' || c == 'T') && params.size() <= 8)
+                    {
+                        int count = params.empty() ? 1 : params[0] - '0';
+                        bool valid = params.empty() || (params.find_first_not_of("0123456789") == std::string::npos);
+                        if (!params.empty() && valid)
+                        {
+                            count = 0;
+                            for (char digit : params)
+                            {
+                                if (count > 100000) { valid = false; break; }
+                                count = count * 10 + digit - '0';
+                            }
+                        }
+                        if (valid)
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), 9, c, (std::max)(1, count)});
+                        }
+                    }
+                    else if ((c == 'h' || c == 'l') && params == "?1049")
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 8, c == 'h' ? 1 : 0});
                     }
                     state = State::Text;
                 }
