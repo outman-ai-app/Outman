@@ -41,8 +41,39 @@ static BOOL WINAPI captureInterrupt(DWORD code)
 {
     return code == CTRL_C_EVENT && SetEvent(interrupted);
 }
+static int vtScreenProbe()
+{
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD original{};
+    const bool hasConsoleMode = GetConsoleMode(input, &original) != FALSE;
+    if (hasConsoleMode)
+    {
+        DWORD mode = (original & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT)) |
+                     ENABLE_VIRTUAL_TERMINAL_INPUT;
+        SetConsoleMode(input, mode);
+    }
+    std::cout << "\x1b[?1049h\x1b[?1h\x1b[2J\x1b[H\x1b[1;34mSCREEN-PROBE\x1b[0m\nPress Up, then type q" << std::flush;
+    char received[4]{};
+    size_t count = 0;
+    while (count < sizeof(received))
+    {
+        DWORD read{};
+        if (!ReadFile(input, received + count, (DWORD)(sizeof(received) - count), &read, nullptr) || !read)
+        {
+            if (hasConsoleMode) SetConsoleMode(input, original);
+            return 103;
+        }
+        count += read;
+    }
+    const bool expected = received[0] == 27 && received[1] == 'O' && received[2] == 'A' && received[3] == 'q';
+    std::cout << "\x1b[2J\x1b[H\x1b[2;1H\x1b[?1l\x1b[?1049l"
+              << (expected ? "UP+TEXT-OK\r\n" : "KEY-SEQUENCE-ERROR\r\n") << std::flush;
+    if (hasConsoleMode) SetConsoleMode(input, original);
+    return expected ? 0 : 104;
+}
 int main(int argc, char **argv)
 {
+    if (argc == 2 && std::string(argv[1]) == "--vt-screen-probe") return vtScreenProbe();
     if (!schedule::validCron(L"*/15 9-17 * * 1-5") || schedule::validCron(L"61 9 * * 1-5") ||
         !schedule::cronMatches(L"0 9 * * 1-5", 0, 9, 29, 12, 1) ||
         schedule::cronMatches(L"0 9 * * 1-5", 1, 9, 29, 12, 1))
@@ -461,6 +492,13 @@ int main(int argc, char **argv)
         return range.style.bold && range.style.inverse;
     });
     if (styled == sgrText.ranges.end()) return 92;
+    terminalText::Log applicationKeys;
+    applicationKeys.screenRows = 2;
+    applicationKeys.screenColumns = 10;
+    applicationKeys.append(cursorDecoder.read("\x1b[?1049h\x1b[?1h"));
+    if (!applicationKeys.applicationCursor) return 94;
+    applicationKeys.append(cursorDecoder.read("\x1b[?1l"));
+    if (applicationKeys.applicationCursor) return 95;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;

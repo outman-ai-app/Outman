@@ -43,6 +43,14 @@ void paintShell(wstring const &key)
     box.PlaceholderText(hint);
     X::Automation::AutomationProperties::SetName(box, hint);
     auto const &log = output[key];
+    auto shellState = terminals.find(key);
+    if (shellState != terminals.end())
+    {
+        auto size = shellState->second->size;
+        X::Automation::AutomationProperties::SetItemStatus(
+            control<C::ScrollViewer>(L"LogView"), to_hstring(size.X) + L"x" + to_hstring(size.Y) +
+                (log.alternateScreen ? L" · screen" : L" · log"));
+    }
     if (log.clipped)
         text(L"PaneNote", english ? L"Showing the latest 64,000 characters." : L"仅保留最近的 64,000 个字符。");
     auto details = control<C::TextBlock>(L"Details");

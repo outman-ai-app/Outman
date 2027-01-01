@@ -2,7 +2,7 @@ param(
  [switch]$HistoryOnly,[switch]$DiffOnly,[switch]$PaneFocusOnly,[switch]$ScheduleNoticeOnly,
  [string]$Configuration='Debug',[string]$Executable,
  [switch]$ApprovalTimeout,[switch]$ChatOnly,[switch]$TrustOnly,[switch]$ActivityOnly,[switch]$ReviewOnly,[switch]$UsageOnly,[switch]$WaiverOnly,[switch]$StopChecksOnly,[switch]$TooltipOnly,[switch]$WorktreeOnly,[switch]$OpenWorktreeFolder,
- [switch]$ParallelOnly,[switch]$PaneDraftsOnly,[switch]$GeneralOnly,[switch]$ThemeOnly,[switch]$NotificationOnly,[switch]$NotificationMouse,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$ScheduleOnly,
+ [switch]$ParallelOnly,[switch]$TerminalScreenOnly,[switch]$PaneDraftsOnly,[switch]$GeneralOnly,[switch]$ThemeOnly,[switch]$NotificationOnly,[switch]$NotificationMouse,[switch]$WorkspaceOnly,[switch]$ChannelsOnly,[switch]$RunsOnly,[switch]$ScheduleOnly,
  [switch]$RunScreenshots,[switch]$CredentialSmoke,[switch]$ScheduleSmoke,[switch]$AllowPaidCodeProxy,[switch]$ClaudeSmoke,[switch]$AllowPaidClaudeCodeProxy,
  [switch]$StreamOnly,[switch]$ListsOnly,[switch]$ProjectsOnly,[switch]$ChecksOnly,[switch]$InboxOnly,[switch]$CrossInboxOnly,[switch]$PreparationOnly,[switch]$FiltersOnly,
  [switch]$TrayOnly,[switch]$TrayMouse,[switch]$LayoutOnly,[switch]$Chords,[switch]$Screenshots,
@@ -175,7 +175,7 @@ if($CredentialSmoke){
  return
 }
 $interactive=$GeneralOnly -or $ThemeOnly -or $NotificationOnly -or $PaneDraftsOnly -or $UsageOnly -or $WaiverOnly -or $StopChecksOnly -or $CrossInboxOnly -or $InboxOnly -or $PreparationOnly -or $WorktreeOnly -or $ParallelOnly -or $TooltipOnly -or $ReviewOnly -or $ActivityOnly -or $TrustOnly -or $ChatOnly -or $RunsOnly -or $ScheduleOnly -or
- $TrayOnly -or $LayoutOnly -or $ReaderOnly -or $LongApprovalOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
+ $TrayOnly -or $TerminalScreenOnly -or $LayoutOnly -or $ReaderOnly -or $LongApprovalOnly -or $DisplayOnly -or $ChannelsOnly -or $ChecksOnly -or $FiltersOnly
 $interactive=$interactive -or $HistoryOnly -or $DiffOnly -or $PaneFocusOnly -or $ScheduleNoticeOnly
 if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
  . "$PSScriptRoot/test-live.ps1"
@@ -222,7 +222,7 @@ if($interactive -or $StreamOnly -or $ListsOnly -or $ProjectsOnly){
   }elseif($ReviewOnly){
    . "$PSScriptRoot/test-review.ps1"
    Test-ReviewTimeline
-  }elseif($ParallelOnly){. "$PSScriptRoot/test-parallel.ps1";Test-ParallelTasks}elseif($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
+  }elseif($TerminalScreenOnly){. "$PSScriptRoot/test-terminal-screen.ps1";Test-TerminalScreen}elseif($ParallelOnly){. "$PSScriptRoot/test-parallel.ps1";Test-ParallelTasks}elseif($ActivityOnly){Test-ActivityHistory}elseif($TrustOnly){Test-TrustProject}elseif($ChatOnly){Test-PlainChat}elseif($RunsOnly){
    Test-FailedTurn
   }elseif($ProjectsOnly){
    . "$PSScriptRoot/test-schedule.ps1"

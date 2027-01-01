@@ -58,7 +58,7 @@ struct Terminal
             while (ReadFile(output.h, buf, sizeof(buf), &n, nullptr) && n)
             {
                 auto chunk = decoder.read({buf, n});
-                if (!chunk.text.empty())
+                if (!chunk.text.empty() || !chunk.edits.empty())
                     show(std::move(chunk));
             }
         });

@@ -435,8 +435,14 @@ void connectInput()
             // A newly started composition must survive an older queued completion.
             if (composing == sender)
                 queue.TryEnqueue([this, sender, generation = compositionGeneration] {
-                    if (generation == compositionGeneration && composing == sender)
-                        composing = nullptr;
+                    if (generation != compositionGeneration || composing != sender) return;
+                    if (sender.Name() == L"Line" && page == L"Workspace" && tab == L"Console" && selected &&
+                        output[sessionId()].alternateScreen && !sender.Text().empty() && shellIds.contains(sessionId()))
+                    {
+                        terminals.at(sessionId())->send(to_string(sender.Text()));
+                        sender.Text(L"");
+                    }
+                    composing = nullptr;
                 });
         });
         box.LostFocus([this](auto const &sender, auto &&) {
@@ -444,6 +450,17 @@ void connectInput()
                 composing = nullptr;
         });
     }
+    control<C::TextBox>(L"Line").TextChanged([this](auto &&sender, auto &&) {
+        auto box = sender.template as<C::TextBox>();
+        auto key = sessionId();
+        if (box.Text().empty() || page != L"Workspace" || tab != L"Console" || !selected ||
+            !shellIds.contains(key) || !output[key].alternateScreen || (composing && composing == sender))
+            return;
+        auto value = box.Text();
+        if (!terminalText::validInput(std::wstring_view(value))) return;
+        terminals.at(key)->send(to_string(value));
+        box.Text(L"");
+    });
     for (auto id : {L"ChannelName", L"Model", L"Endpoint"})
         control<C::TextBox>(id).TextChanged([this](auto &&, auto &&) {
             if (!channelError.empty() && channelError != L"interrupted")
@@ -553,6 +570,52 @@ void connectInput()
         pasteShell();
     });
     control<C::TextBox>(L"Line").PreviewKeyDown([this](auto &&, X::Input::KeyRoutedEventArgs const &args) {
+        auto key = sessionId();
+        if (page == L"Workspace" && tab == L"Console" && selected && shellIds.contains(key) &&
+            output[key].alternateScreen && !args.KeyStatus().WasKeyDown)
+        {
+            using Key = winrt::Windows::System::VirtualKey;
+            std::string sequence;
+            auto navigation = output[key].applicationCursor ? std::string("\x1bO") : std::string("\x1b[");
+            switch (args.Key())
+            {
+            case Key::Up: sequence = navigation + "A"; break;
+            case Key::Down: sequence = navigation + "B"; break;
+            case Key::Right: sequence = navigation + "C"; break;
+            case Key::Left: sequence = navigation + "D"; break;
+            case Key::Home: sequence = "\x1b[H"; break;
+            case Key::End: sequence = "\x1b[F"; break;
+            case Key::Insert: sequence = "\x1b[2~"; break;
+            case Key::Delete: sequence = "\x1b[3~"; break;
+            case Key::PageUp: sequence = "\x1b[5~"; break;
+            case Key::PageDown: sequence = "\x1b[6~"; break;
+            case Key::Tab: sequence = "\t"; break;
+            case Key::Back: sequence = "\x7f"; break;
+            case Key::Escape: sequence = "\x1b"; break;
+            case Key::F1: sequence = "\x1bOP"; break;
+            case Key::F2: sequence = "\x1bOQ"; break;
+            case Key::F3: sequence = "\x1bOR"; break;
+            case Key::F4: sequence = "\x1bOS"; break;
+            case Key::F5: sequence = "\x1b[15~"; break;
+            case Key::F6: sequence = "\x1b[17~"; break;
+            case Key::F7: sequence = "\x1b[18~"; break;
+            case Key::F8: sequence = "\x1b[19~"; break;
+            case Key::F9: sequence = "\x1b[20~"; break;
+            case Key::F10: sequence = "\x1b[21~"; break;
+            case Key::F11: sequence = "\x1b[23~"; break;
+            case Key::F12: sequence = "\x1b[24~"; break;
+            default: break;
+            }
+            auto virtualKey = (int)args.Key();
+            if (sequence.empty() && GetKeyState(VK_CONTROL) < 0 && virtualKey >= 'A' && virtualKey <= 'Z')
+                sequence.push_back((char)(virtualKey - 'A' + 1));
+            if (!sequence.empty())
+            {
+                args.Handled(true);
+                terminals.at(key)->send(sequence);
+                return;
+            }
+        }
         if (args.Key() == Key::C && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
             GetKeyState(VK_SHIFT) >= 0 && !inputBusy() && tab == L"Console" &&
             !control<C::TextBox>(L"Line").SelectionLength())
@@ -625,7 +688,9 @@ void resizeShell()
         shell->second->resize(cols, rows);
         output[sessionId()].screenRows = rows;
         output[sessionId()].screenColumns = cols;
-        X::Automation::AutomationProperties::SetItemStatus(view, to_hstring(cols) + L"x" + to_hstring(rows));
+        X::Automation::AutomationProperties::SetItemStatus(
+            view, to_hstring(cols) + L"x" + to_hstring(rows) +
+            (output[sessionId()].alternateScreen ? L" · screen" : L" · log"));
     }
     catch (hresult_error const &)
     {

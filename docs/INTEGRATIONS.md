@@ -4,7 +4,9 @@
 
 滚动终端现有固定行列 ANSI 单元格缓冲；`CSI ?1049h/l` 切换备用屏幕并保留普通历史。实现基本单元格覆盖、自动换行、SGR 颜色、CSI J/K 清除、H/f 行列定位、A/B/C/D/G 光标移动、s/u 游标保存恢复，以及 S/T 整屏滚动。CSI r 可设上下滚动边界，L/M 在边界内插入/删除行，@/P/X 插入/删除/清空当前行字符。ConPTY resize 后以现有内容迁移到新网格。模拟原生测试覆盖进入/退出后的缓冲恢复、清屏重绘、滚动和行列编辑。
 
-网格按当前常见 East Asian/emoji 范围以一或两列放置宽字符，组合标记附着到前一格。SGR 粗体与反显会映射到 XAML 前景/背景色。宽度识别是有限区间表，不是完整 Unicode grapheme/emoji shaping，ZWJ 序列、区域旗帜及终端字体度量仍会偏差。还没有软换行映射、边缘滚动和 scroll margin 自动推进、光标闪烁样式、鼠标报告、键盘增强协议、全部私有 CSI 模式和完整 OSC。对依赖这些行为的 TUI 不能承诺兼容。
+网格按有限 East Asian/emoji 区间表以一或两列放置宽字符，组合标记附着到前一格。SGR 粗体和反显映射到 XAML 前景/背景色。Unicode 宽度不是完整 grapheme/emoji shaping，ZWJ 序列、旗帜和终端字体度量仍可能偏差。
+
+备用屏幕模式下，方向键按普通或 application-cursor 序列发送。Home/End、Insert/Delete、PageUp/PageDown、F1–F12、Tab、Backspace、Escape 与 Ctrl+A–Z 有基础 VT 映射。IME 组合文本确认后作为 UTF-8 写入 PTY。其余组合键、Alt/meta 修饰、Shift+Tab、键盘增强协议和鼠标报告尚未实现。滚动区在 CSI r 设置边界、CSI S/T 和 LF 时工作，边界到屏幕底部自动滚动仍不完整。
 
 ## 2027-01-01 · 终端横向光标和清屏
 

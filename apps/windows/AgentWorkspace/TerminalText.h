@@ -64,12 +64,14 @@ struct Log
     int screenRows = 25, screenColumns = 80, screenRow{}, screenColumn{}, savedScreenRow{}, savedScreenColumn{};
     int scrollTop{}, scrollBottom{24}, savedScrollTop{}, savedScrollBottom{24};
     bool alternateScreen{};
+    bool applicationCursor{};
     std::vector<Cell> screen;
     std::vector<Cell> primaryScreen;
     std::wstring primaryText;
     std::vector<Range> primaryRanges;
     size_t primaryCursor{}, primaryLineStart{}, primarySavedCursor{};
     bool primaryClipped{};
+    bool primaryApplicationCursor{};
     bool clipped = false;
     void mark(size_t start, size_t end, Style style)
     {
@@ -198,6 +200,7 @@ struct Log
                     primaryLineStart = lineStart;
                     primarySavedCursor = savedCursor;
                     primaryClipped = clipped;
+                    primaryApplicationCursor = applicationCursor;
                     primaryScreen = std::move(screen);
                     screenRow = screenColumn = savedScreenRow = savedScreenColumn = 0;
                     scrollTop = 0;
@@ -220,6 +223,7 @@ struct Log
                     lineStart = primaryLineStart;
                     savedCursor = primarySavedCursor;
                     clipped = primaryClipped;
+                    applicationCursor = primaryApplicationCursor;
                     return;
                 }
                 if (!alternateScreen) return;
@@ -270,6 +274,7 @@ struct Log
                 }
                 else if (edit.kind == 11) moveRows(edit.mode == 'L', amount);
                 else if (edit.kind == 12) moveCells(edit.mode, amount);
+                else if (edit.kind == 13) applicationCursor = edit.mode != 0;
             };
             size_t position = 0;
             auto writeText = [&](size_t end) {
@@ -915,6 +920,11 @@ class Decoder
                     {
                         flush(out, false);
                         out.edits.push_back({out.text.size(), 8, c == 'h' ? 1 : 0});
+                    }
+                    else if ((c == 'h' || c == 'l') && params == "?1")
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 13, c == 'h' ? 1 : 0});
                     }
                     state = State::Text;
                 }
