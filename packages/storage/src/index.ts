@@ -150,16 +150,18 @@ export class Store {
     }
     return messages;
   }
-  conversation(task: string, before: number) {
+  conversation(task: string, before: number, pageSize = 256) {
+    if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 256)
+      throw new Error("Invalid conversation page size");
     const rows = this.db
       .prepare(
         `SELECT seq,doc FROM events WHERE task=? AND seq<?
         AND json_extract(doc,'$.type') IN ('run.output','run.activity','approval.created','run.failed','run.interrupted','run.budget_blocked','run.cancelled')
-        ORDER BY seq DESC LIMIT 257`,
+        ORDER BY seq DESC LIMIT ?`,
       )
-      .all(task, before);
+      .all(task, before, pageSize + 1);
     const items = rows
-      .slice(0, 256)
+      .slice(0, pageSize)
       .reverse()
       .map((row) => {
         const { runId, type, at, payload } = JSON.parse(String(row.doc));
@@ -188,7 +190,7 @@ export class Store {
     return {
       taskId: task,
       items,
-      before: rows.length > 256 ? items[0].seq : null,
+      before: rows.length > pageSize ? items[0].seq : null,
     };
   }
   events(after: number) {

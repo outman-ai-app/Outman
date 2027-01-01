@@ -126,7 +126,7 @@ void earlier()
         JsonObject result{nullptr};
         try
         {
-            result = api->call(L"tasks/" + key + L"/conversation?before=" + std::to_wstring(cursor));
+            result = api->call(L"tasks/" + key + L"/conversation?before=" + std::to_wstring(cursor) + L"&pageSize=64");
         }
         catch (...)
         {
@@ -145,6 +145,15 @@ void earlier()
             if (sessionId() != key || cursor != beforeSeq || page != L"Workspace")
                 return;
             auto flow = control<C::ScrollViewer>(L"Flow");
+            std::set<wstring> pageRuns;
+            bool overlapsVisibleRun = false;
+            auto pageItems = result.GetNamedArray(L"items");
+            for (auto value : pageItems)
+            {
+                auto run = get(value.GetObject(), L"runId");
+                if (turnAnchors.contains(run)) overlapsVisibleRun = true;
+                pageRuns.insert(run);
+            }
             // Prefer a visible turn header. If reading inside a long turn, anchor
             // to its end so a prepended page doesn't move the visible text.
             auto body = stack(L"ThreadBody");
@@ -162,8 +171,13 @@ void earlier()
             }
             restoreThread = true;
             mergeThread(result, true);
-            paintedThread.clear();
-            render();
+            if (overlapsVisibleRun || pageRuns.empty())
+            {
+                paintedThread.clear();
+                render();
+            }
+            else
+                drawThread(selected, &pageRuns, true);
             flow.UpdateLayout();
             restoreThread = false;
             if (!jumpRun.empty()) return jumpToTurn(jumpRun);
@@ -896,12 +910,15 @@ bool updateStream(wstring const &layout)
     tail.count = count;
     return true;
 }
-void drawThread(JsonObject task)
+void drawThread(JsonObject task, std::set<wstring> const *onlyRuns = nullptr, bool prepend = false)
 {
     if (page != L"Workspace")
         return;
     auto id = get(task, L"id");
-    auto rows = stack(L"Turns").Children();
+    auto turnRows = stack(L"Turns").Children();
+    C::StackPanel prefix;
+    bool incrementalPrepend = prepend && onlyRuns && id == threadId;
+    auto rows = incrementalPrepend ? prefix.Children() : turnRows;
     bool loaded = id == threadId;
     auto layoutKey = id + L"/" + std::to_wstring((int64_t)task.GetNamedNumber(L"version")) + L"/" +
                      std::to_wstring(english) + L"/" + std::to_wstring((int)root.ActualTheme()) +
@@ -912,17 +929,20 @@ void drawThread(JsonObject task)
                      std::to_wstring(loaded && !entries.empty() ? entries.rbegin()->first : 0);
     if (signature == paintedThread)
         return;
-    if (loaded && updateStream(layoutKey))
+    if (!incrementalPrepend && loaded && updateStream(layoutKey))
     {
         paintedThread = signature;
         return;
     }
     streamTail = {};
     paintedThread = signature;
-    copyIndex = 0;
-    activityIndex = 0;
-    turnAnchors.clear();
-    rows.Clear();
+    if (!incrementalPrepend)
+    {
+        copyIndex = 0;
+        activityIndex = 0;
+        turnAnchors.clear();
+        rows.Clear();
+    }
     show(L"Earlier", loaded && beforeSeq > 0);
     button(L"Earlier").IsEnabled(ready && !loadingHistory);
     show(L"Latest", !followTail);
@@ -965,6 +985,12 @@ void drawThread(JsonObject task)
     {
         auto run = runs.GetAt(i).GetObject();
         auto runId = get(run, L"id");
+        if (onlyRuns && !onlyRuns->contains(runId))
+            continue;
+        // The task snapshot contains every run, while the event stream is paged.
+        // Do not build XAML for turns whose events are still behind the history cursor.
+        if (loaded && beforeSeq > 0 && !byRun.contains(runId))
+            continue;
         blockPrefix = runId + L"/";
         runBlock = 0;
         bool latest = i + 1 == runs.Size(), repair = run.GetNamedBoolean(L"repair");
@@ -1143,7 +1169,14 @@ void drawThread(JsonObject task)
         }
         rows.Append(turn);
     }
-    if (plan && get(plan,L"runId").empty()) appendPreparation(stack(L"Turns"),task,plan);
+    if (incrementalPrepend)
+        for (uint32_t i = prefix.Children().Size(); i > 0; --i)
+        {
+            auto turn = prefix.Children().GetAt(i - 1);
+            prefix.Children().RemoveAt(i - 1);
+            turnRows.InsertAt(0, turn);
+        }
+    if (!incrementalPrepend && plan && get(plan,L"runId").empty()) appendPreparation(stack(L"Turns"),task,plan);
     if (loaded && restoreThread)
         queue.TryEnqueue([this, id] {
             if (!restoreThread || sessionId() != id || threadId != id || page != L"Workspace") return;

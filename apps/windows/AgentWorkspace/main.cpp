@@ -1025,7 +1025,7 @@ struct App : X::ApplicationT<App, X::Markup::IXamlMetadataProvider>
         auto key = select.empty() && selected ? get(selected, L"id") : select;
         auto query = page != L"Workspace" || (newTask && key.empty())
                          ? L"tasks"s
-                         : L"tasks?conversation=" + (key.empty() ? L"first"s : key);
+                         : L"tasks?conversation=" + (key.empty() ? L"first"s : key) + L"&conversationPageSize=64";
         std::thread([=, this] {
             init_apartment();
             try

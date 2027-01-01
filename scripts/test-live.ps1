@@ -26,21 +26,38 @@ function Test-ThreadHistory {
  $flow=(Wait-Control Flow).GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
  Start-Sleep -Milliseconds 400
  $view=(Wait-Control Flow).Current.BoundingRectangle
- $header=Wait-Control FoldCode1
- foreach($percent in 36,32,40,28,44,24,48,20,52,16,56){
+ $header=Wait-Control FoldCode0
+ foreach($percent in 0,10,20,30,40,50,60,70,80,90,100){
   $flow.SetScrollPercent(-1,$percent)
   Start-Sleep -Milliseconds 300
   $y=$header.Current.BoundingRectangle.Top
   if([double]::IsFinite($y) -and $y -gt $view.Top+15 -and $y -lt $view.Bottom-65){break}
  }
- if(![double]::IsFinite($y) -or $y -le $view.Top+15 -or $y -ge $view.Bottom-65){throw 'Command header outside viewport'}
+ if(![double]::IsFinite($y) -or $y -le $view.Top+15 -or $y -ge $view.Bottom-65){throw 'Visible command header could not be positioned'}
  Press-Control Earlier
- $null=Wait-Control CopyReply1
+ for($wait=0;$wait -lt 120 -and (Find-Control Earlier).Current.IsEnabled;$wait++){Start-Sleep -Milliseconds 100}
+ for($wait=0;$wait -lt 600;$wait++){
+  $earlier=Find-Control Earlier
+  if(!$earlier -or $earlier.Current.IsEnabled){break}
+  Start-Sleep -Milliseconds 100
+ }
+ if($wait -ge 600){throw 'Earlier page did not finish'}
  Start-Sleep -Milliseconds 450
  if(!(Find-Control CopyCode0)){throw 'Paging collapsed an expanded command group'}
- $after=(Wait-Control FoldCode1).Current.BoundingRectangle.Top
- Write-Output "Second command header before and after paging: $y -> $after"
+ $after=(Wait-Control FoldCode0).Current.BoundingRectangle.Top
+ Write-Output "Visible command header before and after paging: $y -> $after"
  if(![double]::IsFinite($after) -or [math]::Abs($after-$y) -gt 3){throw 'Paging displaced command output'}
+ for($page=0;$page -lt 10 -and (Find-Control Earlier);$page++){
+  Press-Control Earlier
+  for($wait=0;$wait -lt 120 -and (Find-Control Earlier).Current.IsEnabled;$wait++){Start-Sleep -Milliseconds 100}
+  for($wait=0;$wait -lt 600;$wait++){
+   $earlier=Find-Control Earlier
+   if(!$earlier -or $earlier.Current.IsEnabled){break}
+   Start-Sleep -Milliseconds 100
+  }
+  if($wait -ge 600){throw "Earlier history page $($page+2) did not finish"}
+ }
+ $null=Wait-Control CopyReply1
  Press-Control WrapCode0
  $null=Wait-Control '自动换行' -ByName
  $flow.SetScrollPercent(-1,43)
@@ -68,6 +85,19 @@ function Test-ActivityHistory {
  Set-DemoSize 1230 800
  $null=Wait-Control LoadReply2
  if(Find-Control CopyReply2){throw 'Partial reply offered for copying'}
+ for($page=0;$page -lt 10;$page++){
+  $texts=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}
+  if(($texts -join ' ') -match '入口位于 main.cpp'){break}
+  if(!(Find-Control Earlier)){throw 'Earlier history ended before the first reply was loaded'}
+  Press-Control Earlier
+  for($wait=0;$wait -lt 120 -and (Find-Control Earlier).Current.IsEnabled;$wait++){Start-Sleep -Milliseconds 100}
+  for($wait=0;$wait -lt 600;$wait++){
+   $earlier=Find-Control Earlier
+   if(!$earlier -or $earlier.Current.IsEnabled){break}
+   Start-Sleep -Milliseconds 100
+  }
+  if($wait -ge 600){throw "Activity history page $($page+1) did not finish"}
+ }
  Press-Control Checks
  $null=Wait-Control ReviewTurn1
  Press-Control ReviewTurn1

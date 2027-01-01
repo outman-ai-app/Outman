@@ -8,6 +8,15 @@ import { snapshot } from "../../packages/core/src/git.ts";
 
 const id = process.argv[2];
 if (!/^[a-f0-9]{32}$/.test(id)) throw Error("Invalid test id");
+const stress = process.argv[3] === "--stress";
+const stressTurns = stress ? Number(process.argv[4] ?? 400) : 0;
+const stressChars = stress ? Number(process.argv[5] ?? 2048) : 0;
+if (
+  stress &&
+  (!Number.isInteger(stressTurns) || stressTurns < 2 || stressTurns > 2000 ||
+    !Number.isInteger(stressChars) || stressChars < 64 || stressChars > 8192)
+)
+  throw Error("Stress mode expects 2–2,000 turns and 64–8,192 reply characters");
 const dir = join(tmpdir(), "AW-UI-" + id);
 mkdirSync(dir);
 const app = await start({ after() {} }, dir, false);
@@ -46,7 +55,10 @@ const db = new Store(join(dir, "workspace.sqlite"));
 try {
   const at = now();
   task.status = "needs_review";
-  task.runs = [task.goal, "检查接口和类型定义"].map((message, i) => ({
+  const messages = stress
+    ? Array.from({ length: stressTurns }, (_, i) => `合成长会话问题 ${i + 1}`)
+    : [task.goal, "检查接口和类型定义"];
+  task.runs = messages.map((message, i) => ({
     id: "run" + i,
     message,
     repair: false,
@@ -104,6 +116,12 @@ try {
   db.save("tasks", task);
   db.transaction(() => {
     const say = (runId, text) => db.event(task, runId, "run.output", { text });
+    if (stress) {
+      const unit = "合成回复内容，用于测量长会话渲染和历史分页的资源占用。";
+      for (let i = 0; i < stressTurns; i++)
+        say("run" + i, `合成回复 ${i + 1} · ` + unit.repeat(Math.ceil(stressChars / unit.length)).slice(0, stressChars));
+      return;
+    }
     say("run0", "入口位于 main.cpp，界面使用 WinUI 3。");
     db.event(task, "run0", "approval.created", task.approvals[0]);
     const event = (itemId, phase, text, fields = {}) =>

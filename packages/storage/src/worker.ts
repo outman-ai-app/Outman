@@ -1032,6 +1032,13 @@ async function route(path: string, method: string, b: Body) {
     if (path === "tasks") {
       const list = tasks(),
         costs = config();
+      const conversationPageSize = Number(b.conversationPageSize ?? 256);
+      ensure(
+        Number.isSafeInteger(conversationPageSize) &&
+          conversationPageSize >= 1 &&
+          conversationPageSize <= 256,
+        "BAD_CURSOR",
+      );
       const selected =
         b.conversation === "first"
           ? list[0]
@@ -1050,6 +1057,7 @@ async function route(path: string, method: string, b: Body) {
               conversation: store.conversation(
                 selected.id,
                 Number.MAX_SAFE_INTEGER,
+                conversationPageSize,
               ),
             }
           : {}),
@@ -1081,7 +1089,9 @@ async function route(path: string, method: string, b: Body) {
       if (action === "conversation") {
         const before = Number(b.before ?? Number.MAX_SAFE_INTEGER);
         ensure(Number.isSafeInteger(before) && before > 0, "BAD_CURSOR");
-        return store.conversation(t.id, before);
+        const pageSize = Number(b.pageSize ?? 256);
+        ensure(Number.isSafeInteger(pageSize) && pageSize >= 1 && pageSize <= 256, "BAD_CURSOR");
+        return store.conversation(t.id, before, pageSize);
       }
       if (["diff", "report", "export"].includes(action))
         ensure(t.mode !== "chat", "PROJECT_REQUIRED");

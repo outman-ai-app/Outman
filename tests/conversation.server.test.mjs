@@ -23,6 +23,13 @@ test("Conversation paging keeps order, task boundaries and activity types", (t) 
       text: "done",
     });
   });
+  const smaller = store.conversation("task", Number.MAX_SAFE_INTEGER, 64);
+  assert.equal(smaller.items.length, 64);
+  assert.ok(smaller.before > 0);
+  const next = store.conversation("task", smaller.before, 64);
+  assert.equal(next.items.length, 64);
+  assert.ok(next.items.at(-1).seq < smaller.items[0].seq);
+  assert.throws(() => store.conversation("task", Number.MAX_SAFE_INTEGER, 257));
   let cursor = Number.MAX_SAFE_INTEGER;
   const items = [];
   while (cursor) {

@@ -68,6 +68,13 @@ test("T01 T02 T03 T21 production Nitro + two Git trees, failing process, repair,
   assert.equal(conversation.taskId, a.id);
   assert.deepEqual(conversation, await api(path + "conversation"));
   assert.deepEqual(
+    (await api("tasks?conversation=" + a.id + "&conversationPageSize=64"))
+      .conversation,
+    conversation,
+  );
+  await api("tasks?conversation=" + a.id + "&conversationPageSize=257", undefined, 400);
+  await api(path + "conversation?pageSize=257", undefined, 400);
+  assert.deepEqual(
     [...new Set(conversation.items.map((x) => x.runId))],
     fixed.runs.map((r) => r.id),
   );
