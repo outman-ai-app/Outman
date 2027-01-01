@@ -36,6 +36,7 @@ struct Log
     std::vector<Edit> edits;
     size_t cursor{}, lineStart{}, savedCursor{};
     int screenRows = 25, screenColumns = 80, screenRow{}, screenColumn{}, savedScreenRow{}, savedScreenColumn{};
+    int scrollTop{}, scrollBottom{24}, savedScrollTop{}, savedScrollBottom{24};
     bool alternateScreen{};
     std::vector<Cell> screen;
     std::wstring primaryText;
@@ -71,6 +72,8 @@ struct Log
                 }
                 screenRows = rows;
                 screenColumns = columns;
+                scrollTop = (std::clamp)(scrollTop, 0, rows - 1);
+                scrollBottom = (std::clamp)(scrollBottom, scrollTop, rows - 1);
                 screenRow = (std::clamp)(screenRow, 0, rows - 1);
                 screenColumn = (std::clamp)(screenColumn, 0, columns - 1);
             };
@@ -83,17 +86,55 @@ struct Log
             };
             auto scroll = [&](bool up, int count) {
                 ensureGrid();
-                count = (std::clamp)(count, 1, rows);
+                const int height = scrollBottom - scrollTop + 1;
+                count = (std::clamp)(count, 1, height);
+                auto begin = screen.begin() + (size_t)scrollTop * columns;
+                auto end = screen.begin() + (size_t)(scrollBottom + 1) * columns;
                 if (up)
                 {
-                    std::move(screen.begin() + (size_t)count * columns, screen.end(), screen.begin());
-                    std::fill(screen.end() - (size_t)count * columns, screen.end(), Cell{});
+                    std::move(begin + (size_t)count * columns, end, begin);
+                    std::fill(end - (size_t)count * columns, end, Cell{});
                 }
                 else
                 {
-                    std::move_backward(screen.begin(), screen.end() - (size_t)count * columns, screen.end());
-                    std::fill(screen.begin(), screen.begin() + (size_t)count * columns, Cell{});
+                    std::move_backward(begin, end - (size_t)count * columns, end);
+                    std::fill(begin, begin + (size_t)count * columns, Cell{});
                 }
+            };
+            auto moveRows = [&](bool insert, int count) {
+                ensureGrid();
+                if (screenRow < scrollTop || screenRow > scrollBottom) return;
+                count = (std::clamp)(count, 1, scrollBottom - screenRow + 1);
+                auto begin = screen.begin() + (size_t)screenRow * columns;
+                auto end = screen.begin() + (size_t)(scrollBottom + 1) * columns;
+                if (insert)
+                {
+                    std::move_backward(begin, end - (size_t)count * columns, end);
+                    std::fill(begin, begin + (size_t)count * columns, Cell{});
+                }
+                else
+                {
+                    std::move(begin + (size_t)count * columns, end, begin);
+                    std::fill(end - (size_t)count * columns, end, Cell{});
+                }
+            };
+            auto moveCells = [&](int operation, int count) {
+                ensureGrid();
+                auto begin = screen.begin() + (size_t)screenRow * columns;
+                auto end = begin + columns;
+                count = (std::clamp)(count, 1, columns - screenColumn);
+                auto cursorCell = begin + screenColumn;
+                if (operation == '@')
+                {
+                    std::move_backward(cursorCell, end - count, end);
+                    std::fill(cursorCell, cursorCell + count, Cell{});
+                }
+                else if (operation == 'P')
+                {
+                    std::move(cursorCell + count, end, cursorCell);
+                    std::fill(end - count, end, Cell{});
+                }
+                else std::fill(cursorCell, cursorCell + count, Cell{});
             };
             auto render = [&] {
                 text.clear();
@@ -122,6 +163,8 @@ struct Log
                     primarySavedCursor = savedCursor;
                     primaryClipped = clipped;
                     screenRow = screenColumn = savedScreenRow = savedScreenColumn = 0;
+                    scrollTop = 0;
+                    scrollBottom = rows - 1;
                     screen.assign((size_t)rows * columns, Cell{});
                     alternateScreen = true;
                     return;
@@ -168,6 +211,20 @@ struct Log
                 else if (edit.kind == 6) { savedScreenRow = screenRow; savedScreenColumn = screenColumn; }
                 else if (edit.kind == 7) { screenRow = savedScreenRow; screenColumn = savedScreenColumn; }
                 else if (edit.kind == 9) scroll(edit.mode == 'S', amount);
+                else if (edit.kind == 10)
+                {
+                    int top = edit.value ? edit.value - 1 : 0;
+                    int bottom = edit.value2 ? edit.value2 - 1 : rows - 1;
+                    if (top < bottom && top < rows && bottom < rows)
+                    {
+                        scrollTop = top;
+                        scrollBottom = bottom;
+                        screenRow = top;
+                        screenColumn = 0;
+                    }
+                }
+                else if (edit.kind == 11) moveRows(edit.mode == 'L', amount);
+                else if (edit.kind == 12) moveCells(edit.mode, amount);
             };
             size_t position = 0;
             auto writeText = [&](size_t end) {
@@ -688,6 +745,50 @@ class Decoder
                     {
                         flush(out, false);
                         out.edits.push_back({out.text.size(), 5, params.empty() ? 0 : params[0] - '0'});
+                    }
+                    else if (c == 'r' && params.size() <= 8)
+                    {
+                        int top = 1, bottom = 0;
+                        bool valid = true;
+                        auto split = params.find(';');
+                        auto number = [&](std::string_view value, int fallback) {
+                            if (value.empty()) return fallback;
+                            int result = 0;
+                            for (char digit : value)
+                            {
+                                if (digit < '0' || digit > '9' || result > 100000) { valid = false; return 0; }
+                                result = result * 10 + digit - '0';
+                            }
+                            return result ? result : fallback;
+                        };
+                        if (split == std::string::npos) valid = params.empty();
+                        else
+                        {
+                            top = number(std::string_view(params).substr(0, split), 1);
+                            bottom = number(std::string_view(params).substr(split + 1), 0);
+                        }
+                        if (valid)
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), 10, 0, top, bottom});
+                        }
+                    }
+                    else if ((c == 'L' || c == 'M' || c == '@' || c == 'P' || c == 'X') && params.size() <= 8)
+                    {
+                        int count = params.empty() ? 1 : 0;
+                        bool valid = true;
+                        if (!params.empty())
+                            for (char digit : params)
+                            {
+                                if (digit < '0' || digit > '9' || count > 100000) { valid = false; break; }
+                                count = count * 10 + digit - '0';
+                            }
+                        if (valid)
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), c == 'L' || c == 'M' ? 11 : 12,
+                                                 c, (std::max)(1, count)});
+                        }
                     }
                     else if (c == 's')
                     {

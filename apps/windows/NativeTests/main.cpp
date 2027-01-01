@@ -432,6 +432,19 @@ int main(int argc, char **argv)
     scrollingScreen.append(cursorDecoder.read("\x1b[T"));
     if (scrollingScreen.text.find(L"row3") == std::wstring::npos ||
         scrollingScreen.text.find(L"row4") == std::wstring::npos) return 85;
+    terminalText::Log regionScreen;
+    regionScreen.screenRows = 4;
+    regionScreen.screenColumns = 10;
+    regionScreen.append(cursorDecoder.read("\x1b[?1049h\x1b[1;1Hrow1\x1b[2;1Hrow2\x1b[3;1Hrow3\x1b[4;1Hrow4"));
+    regionScreen.append(cursorDecoder.read("\x1b[2;3r\x1b[3;1H\x1b[L"));
+    if (regionScreen.text.substr(33, 4) != L"row4" || regionScreen.text.substr(22, 4) != L"    ") return 87;
+    regionScreen.append(cursorDecoder.read("\x1b[2;1H\x1b[M"));
+    if (regionScreen.text.substr(11, 4) != L"    ") return 88;
+    terminalText::Log lineEditScreen;
+    lineEditScreen.screenRows = 2;
+    lineEditScreen.screenColumns = 10;
+    lineEditScreen.append(cursorDecoder.read("\x1b[?1049habcdefghij\x1b[1;3H\x1b[2@"));
+    if (lineEditScreen.text.substr(0, 10) != L"ab  cdefgh") return 89;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;
