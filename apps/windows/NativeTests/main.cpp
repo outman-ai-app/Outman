@@ -374,9 +374,14 @@ int main(int argc, char **argv)
     ansiLog.append(decoder.read(std::string(63999, 'x')));
     if (!ansiLog.clipped || ansiLog.text.size() != 64000 || ansiLog.ranges.size() != 1 ||
         ansiLog.ranges.front().start != 0 || ansiLog.ranges.front().end != 64000) return 63;
+    terminalText::Decoder progressDecoder;
+    terminalText::Log progressLog;
+    progressLog.append(progressDecoder.read("download 50%\r"));
+    progressLog.append(progressDecoder.read("download 100%\r\nready\n"));
+    if (progressLog.text != L"download 50%\ndownload 100%\nready\n") return 66;
     if (terminalText::validInput(L"echo \x1b[2J") || terminalText::validInput(L"a\3") ||
         !terminalText::validInput(L"测试\r\nok") || terminalText::lines(L"a\r\nb\nc") != L"a\rb\rc") return 64;
-    std::cout << "Terminal ANSI ranges, split UTF-8, controls, tail and multi-line input OK\n";
+    std::cout << "Terminal ANSI ranges, split UTF-8, progress lines, tail and multi-line input OK\n";
     Terminal term;
     term.start(fs::temp_directory_path().wstring(), [&](auto value) {
         std::lock_guard guard(mutex);

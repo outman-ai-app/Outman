@@ -1,5 +1,11 @@
 # Windows Alpha 审计
 
+## 2026-12-31 · 终端进度输出改进
+
+- 修复 ConPTY 输出中的回车被丢弃、导致进度提示粘连的问题。新增原生断言覆盖跨块回车、CRLF 合并和多行状态保留。
+- `pnpm build:windows`、`pnpm test:windows`、`pnpm typecheck` 和 `scripts/test-ui.ps1 -ParallelOnly` 通过。更新后的 Release 包通过完整发布审计，包内服务端 16/16，完整 UI 自动化通过。
+- 当前 `dist/outman-windows-x64.zip` 为 76,125,336 字节，SHA-256 `51971C47A2B7C333221A3C94D5486FCE162E794D74BAB20DE1FDE397C233D278`。仍未实现全屏终端的光标移动与屏幕重绘。
+
 ## 2026-12-31 · 当前工作区完整发布审计
 
 - `pnpm typecheck`、`pnpm test:contract`、`pnpm test:windows` 和完整 `pnpm test:ui` 通过。完整服务端回归为 83/88 通过，5 项因开发机未安装 Claude Code CLI 而跳过，无失败或取消项。

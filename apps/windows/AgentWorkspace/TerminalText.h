@@ -81,6 +81,7 @@ class Decoder
     State state = State::Text;
     Style current;
     std::string params, pending;
+    bool previousCarriageReturn{};
     void sgr()
     {
         std::vector<int> codes{0};
@@ -164,10 +165,26 @@ class Decoder
                 if (c == 27)
                 {
                     flush(out, false);
+                    previousCarriageReturn = false;
                     state = State::Escape;
                 }
-                else if ((c >= 32 && c != 127) || c == '\n' || c == '\t')
+                else if (c == '\r')
+                {
+                    pending += '\n';
+                    previousCarriageReturn = true;
+                }
+                else if (c == '\n')
+                {
+                    if (!previousCarriageReturn) pending += '\n';
+                    previousCarriageReturn = false;
+                }
+                else if ((c >= 32 && c != 127) || c == '\t')
+                {
                     pending += (char)c;
+                    previousCarriageReturn = false;
+                }
+                else if (c != 0x08)
+                    previousCarriageReturn = false;
                 break;
             case State::Escape:
                 if (c == '[')

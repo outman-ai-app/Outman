@@ -1,5 +1,10 @@
 # Windows Alpha 进度
 
+## 2026-12-31 · 终端进度输出改进
+
+- 修复 ConPTY 解码器丢弃回车符的问题。进度更新现在以独立行保留，CRLF 只显示一次换行，且支持回车与后续内容分属不同输出块。
+- Windows 原生测试、类型检查和 `-ParallelOnly` 终端 UI 回归通过。重新打包后的完整发布审计通过。当前 ZIP 为 `dist/outman-windows-x64.zip`，SHA-256 为 `51971C47A2B7C333221A3C94D5486FCE162E794D74BAB20DE1FDE397C233D278`。全屏终端应用的光标重绘仍未实现。
+
 ## 2026-12-31 · 当前工作区完整回归与候选包
 
 - 当前工作区的定时后台、托盘、Diff 分批阅读、双栏焦点和计划项目选择变更已完成开发机回归。`pnpm typecheck`、`pnpm test:contract`、`pnpm test:windows` 及完整 `pnpm test:ui` 通过。服务端 88 项中 83 项通过、5 项跳过，跳过项需要本机未安装的 Claude Code CLI。
