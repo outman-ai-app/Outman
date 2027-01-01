@@ -26,6 +26,9 @@ void startShell(wstring const &key, wstring const &cwd, bool powershell)
     logTask.clear();
     followLog = true;
 }
+wstring paintedShellKey;
+size_t paintedShellStyleHash{};
+bool paintedShellDark{}, paintedShellHighContrast{}, paintedShellValid{};
 void paintShell(wstring const &key)
 {
     bool ps = shellChoice[key];
@@ -42,18 +45,38 @@ void paintShell(wstring const &key)
     if (log.clipped)
         text(L"PaneNote", english ? L"Showing the latest 64,000 characters." : L"仅保留最近的 64,000 个字符。");
     auto details = control<C::TextBlock>(L"Details");
-    auto colors = details.TextHighlighters();
-    colors.Clear();
-    if (std::wstring_view(details.Text()) != log.text)
+    bool textChanged = std::wstring_view(details.Text()) != log.text;
+    if (textChanged)
         details.Text(log.text);
     HIGHCONTRASTW contrast{sizeof(HIGHCONTRASTW)};
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
-        (contrast.dwFlags & HCF_HIGHCONTRASTON))
+    bool highContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+                        (contrast.dwFlags & HCF_HIGHCONTRASTON);
+    bool dark = root.ActualTheme() == X::ElementTheme::Dark;
+    size_t styleHash = 1469598103934665603ull;
+    auto mix = [&](size_t value) { styleHash = (styleHash ^ value) * 1099511628211ull; };
+    for (auto const &range : log.ranges)
+    {
+        mix(range.start);
+        mix(range.end);
+        mix((size_t)range.style.foreground + 1);
+        mix((size_t)range.style.background + 1);
+    }
+    bool repaint = !paintedShellValid || textChanged || paintedShellKey != key || paintedShellStyleHash != styleHash ||
+                   paintedShellDark != dark || paintedShellHighContrast != highContrast;
+    if (!repaint)
+        return;
+    auto colors = details.TextHighlighters();
+    colors.Clear();
+    paintedShellKey = key;
+    paintedShellStyleHash = styleHash;
+    paintedShellDark = dark;
+    paintedShellHighContrast = highContrast;
+    paintedShellValid = true;
+    if (highContrast)
         return;
     auto brush = [](int rgb) {
         return X::Media::SolidColorBrush(Windows::UI::Color{255, (BYTE)(rgb >> 16), (BYTE)(rgb >> 8), (BYTE)rgb});
     };
-    bool dark = root.ActualTheme() == X::ElementTheme::Dark;
     std::map<std::pair<int, int>, X::Documents::TextHighlighter> styles;
     for (auto const &r : log.ranges)
     {
