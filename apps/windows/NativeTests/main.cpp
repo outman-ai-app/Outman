@@ -377,8 +377,33 @@ int main(int argc, char **argv)
     terminalText::Decoder progressDecoder;
     terminalText::Log progressLog;
     progressLog.append(progressDecoder.read("download 50%\r"));
-    progressLog.append(progressDecoder.read("download 100%\r\nready\n"));
-    if (progressLog.text != L"download 50%\ndownload 100%\nready\n") return 66;
+    progressLog.append(progressDecoder.read("\x1b[Kdownload 100%\x1b[K\r\nready\n"));
+    if (progressLog.text != L"download 100%\nready\n") return 66;
+    terminalText::Log eraseLog;
+    eraseLog.append(progressDecoder.read("old row\r"));
+    eraseLog.append(progressDecoder.read("\x1b[Knew\x1b[K\r\nkeep\n"));
+    if (eraseLog.text != L"new\nkeep\n") return 67;
+    terminalText::Log eraseModes;
+    eraseModes.append(progressDecoder.read("whole line\x1b[2Kclean\r\n"));
+    eraseModes.append(progressDecoder.read("prefix remove\x1b[1Ktail\r\n"));
+    if (eraseModes.text != L"clean\ntail\n") return 68;
+    terminalText::Decoder manyLineDecoder;
+    terminalText::Log manyLineLog;
+    std::string manyLines;
+    for (int i=1; i<=140; ++i) manyLines += "pane-row-" + std::to_string(i) + "\r\n";
+    manyLineLog.append(manyLineDecoder.read(manyLines));
+    if (manyLineLog.text.find(L"pane-row-140") == std::wstring::npos ||
+        std::count(manyLineLog.text.begin(), manyLineLog.text.end(), L'\n') != 140) return 69;
+    terminalText::Decoder chunkDecoder;
+    terminalText::Log chunkLog;
+    for (int i=1; i<=140; ++i)
+    {
+        auto row = "pane-row-" + std::to_string(i) + "\r\n";
+        chunkLog.append(chunkDecoder.read(std::string_view(row).substr(0, row.size()-1)));
+        chunkLog.append(chunkDecoder.read(std::string_view(row).substr(row.size()-1)));
+    }
+    if (chunkLog.text.find(L"pane-row-140") == std::wstring::npos ||
+        std::count(chunkLog.text.begin(), chunkLog.text.end(), L'\n') != 140) return 71;
     if (terminalText::validInput(L"echo \x1b[2J") || terminalText::validInput(L"a\3") ||
         !terminalText::validInput(L"测试\r\nok") || terminalText::lines(L"a\r\nb\nc") != L"a\rb\rc") return 64;
     std::cout << "Terminal ANSI ranges, split UTF-8, progress lines, tail and multi-line input OK\n";
@@ -391,6 +416,21 @@ int main(int argc, char **argv)
     term.send("chcp 65001 >nul\recho READY_OK\r");
     if (!seen("READY_OK"))
         return 2;
+    term.send("for /L %i in (1,1,140) do @echo pane-row-%i\r");
+    if (!seen("pane-row-140")) return 70;
+    Terminal logTerm;
+    terminalText::Log conptyLog;
+    logTerm.start(fs::temp_directory_path().wstring(), [&](terminalText::Log chunk) {
+        std::lock_guard guard(mutex);
+        conptyLog.append(chunk);
+        changed.notify_all();
+    });
+    logTerm.send("for /L %i in (1,1,140) do @echo pane-row-%i\r");
+    {
+        std::unique_lock lock(mutex);
+        if (!changed.wait_for(lock, std::chrono::seconds(10), [&] { return conptyLog.text.find(L"pane-row-140") != std::wstring::npos; }))
+            return 73;
+    }
     term.resize(110, 36);
     term.send("echo 中文\r");
     if (!seen("中文"))

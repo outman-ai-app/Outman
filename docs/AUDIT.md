@@ -1,5 +1,12 @@
 # Windows Alpha 审计
 
+## 2027-01-01 · ANSI 清行和终端回归
+
+- `TerminalText::Decoder` 生成有界 CR 与 CSI K 编辑操作。`Log` 在当前行应用重写、删尾和擦行，维护 UTF-16 颜色范围、滚动历史和 64,000 字符限制。独立回车保持作行尾换行，只有后续 CSI K 才进入行内重写路径。
+- Release NativeTests 覆盖普通 140 行 CRLF、CR + CSI K 跨分块状态、K 模式 0/1/2、Unicode、颜色和 ConPTY 实际 140 行。Debug `-PaneFocusOnly` 与 Release `-ParallelOnly` 均通过，后者另输出 1,000 行压力样本。Debug 全量 `pnpm test:ui` 和 Release `pnpm audit:windows` 通过。服务端 16/16，完整 UI 通过。
+- 该改进不实现任意行列光标定位、上下滚动区域、alternate screen、鼠标协议或全屏重绘。
+- Release ZIP 为 76,127,119 字节，SHA-256 `199E05E787B32A04F68F009912090987C3D114CB94E690A8C1BF0E422DF1E480`。214 文件一致性、便携启动和私有运行时检查通过。
+
 ## 2027-01-01 · 页面切换与持续终端输出
 
 - Release 演示窗口连续执行 10 轮、50 次页面切换，报告均值 45.6 ms、中位数 27.4 ms、P95 115.2 ms、最大 143 ms，桌面 CPU 累计 3.031 秒。目标页面通过可见控件边界判定。该样本没有重启进程，首屏缓存状态随轮次改变。

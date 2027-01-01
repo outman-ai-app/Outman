@@ -16,10 +16,18 @@ struct Range
     size_t start, end;
     Style style;
 };
+struct Edit
+{
+    size_t at{};
+    int kind{};
+    int mode{};
+};
 struct Log
 {
     std::wstring text;
     std::vector<Range> ranges;
+    std::vector<Edit> edits;
+    size_t cursor{}, lineStart{};
     bool clipped = false;
     void mark(size_t start, size_t end, Style style)
     {
@@ -32,6 +40,107 @@ struct Log
     }
     void append(Log const &chunk)
     {
+        auto styleAt = [&](size_t position) {
+            for (auto const &range : chunk.ranges)
+                if (position >= range.start && position < range.end) return range.style;
+            return Style{};
+        };
+        auto removeStyle = [&](size_t start, size_t end) {
+            std::vector<Range> kept;
+            kept.reserve(ranges.size() + 1);
+            for (auto const &range : ranges)
+            {
+                if (range.end <= start || range.start >= end) kept.push_back(range);
+                else
+                {
+                    if (range.start < start) kept.push_back({range.start, start, range.style});
+                    if (range.end > end) kept.push_back({end, range.end, range.style});
+                }
+            }
+            ranges = std::move(kept);
+        };
+        auto write = [&](wchar_t value, Style style) {
+            const auto start = cursor;
+            if (cursor < text.size() && text[cursor] == L'\n' && value != L'\n')
+            {
+                text.insert(cursor, 1, value);
+                for (auto &range : ranges)
+                {
+                    if (range.start >= cursor) ++range.start;
+                    if (range.end > cursor) ++range.end;
+                }
+            }
+            else if (cursor < text.size())
+            {
+                // Preserve UTF-16 scalar boundaries when replacing a supplementary character.
+                size_t width = 1;
+                if (text[cursor] >= 0xd800 && text[cursor] <= 0xdbff && cursor + 1 < text.size() &&
+                    text[cursor + 1] >= 0xdc00 && text[cursor + 1] <= 0xdfff) width = 2;
+                text.replace(cursor, width, 1, value);
+                removeStyle(start, start + width);
+            }
+            else text.push_back(value);
+            ++cursor;
+            mark(start, cursor, style);
+            if (value == L'\n') lineStart = cursor;
+        };
+        auto eraseLine = [&](int mode) {
+            auto end = text.find(L'\n', lineStart);
+            if (end == std::wstring::npos) end = text.size();
+            size_t begin = mode == 1 || mode == 2 ? lineStart : (std::min)(cursor, end);
+            size_t finish = mode == 1 ? (std::min)(cursor, end) : end;
+            if (finish > begin)
+            {
+                text.erase(begin, finish - begin);
+                removeStyle(begin, finish);
+                for (auto &range : ranges)
+                {
+                    if (range.start >= finish) range.start -= finish - begin;
+                    if (range.end >= finish) range.end -= finish - begin;
+                }
+                if (cursor > finish) cursor -= finish - begin;
+                else if (cursor >= begin) cursor = begin;
+                if (lineStart > finish) lineStart -= finish - begin;
+                else if (lineStart >= begin) lineStart = begin;
+            }
+            if (mode == 1 || mode == 2) cursor = lineStart;
+        };
+        if (!chunk.edits.empty() || cursor < text.size())
+        {
+            size_t position = 0;
+            auto appendSegment = [&](size_t end) {
+                end = (std::min)(end, chunk.text.size());
+                while (position < end) write(chunk.text[position], styleAt(position)), ++position;
+            };
+            for (auto const &edit : chunk.edits)
+            {
+                appendSegment(edit.at);
+                if (edit.kind == 1) cursor = lineStart;
+                else if (edit.kind == 2) eraseLine(edit.mode);
+                else if (edit.kind == 3 && cursor > lineStart) --cursor;
+            }
+            appendSegment(chunk.text.size());
+            if (cursor >= text.size())
+            {
+                auto last = text.rfind(L'\n');
+                lineStart = last == std::wstring::npos ? 0 : last + 1;
+                cursor = text.size();
+            }
+            if (text.size() > 64000)
+            {
+                auto removed = text.size() - 64000;
+                auto cut = text.find(L'\n', removed);
+                if (cut != std::wstring::npos && cut + 1 < text.size()) removed = cut + 1;
+                text.erase(0, removed);
+                std::erase_if(ranges, [=](Range const &r) { return r.end <= removed; });
+                for (auto &range : ranges) { range.start -= removed; range.end -= removed; }
+                cursor -= (std::min)(cursor, removed);
+                lineStart -= (std::min)(lineStart, removed);
+                clipped = true;
+            }
+            if (ranges.size() > 512) ranges.erase(ranges.begin(), ranges.end() - 512);
+            return;
+        }
         auto offset = text.size();
         for (auto const &r : chunk.ranges)
             mark(offset + r.start, offset + r.end, r.style);
@@ -45,7 +154,12 @@ struct Log
                 r.start = (std::max)(cut, r.start) - cut;
                 r.end -= cut;
             }
+            cursor -= (std::min)(cursor, cut);
+            lineStart -= (std::min)(lineStart, cut);
         }
+        cursor = text.size();
+        auto last = text.rfind(L'\n');
+        lineStart = last == std::wstring::npos ? 0 : last + 1;
         // Keep all readable text, even if a process changes color per character.
         if (ranges.size() > 512)
             ranges.erase(ranges.begin(), ranges.end() - 512);
@@ -81,7 +195,8 @@ class Decoder
     State state = State::Text;
     Style current;
     std::string params, pending;
-    bool previousCarriageReturn{};
+    bool pendingCarriageReturn{};
+    bool pendingCarriageSequence{};
     void sgr()
     {
         std::vector<int> codes{0};
@@ -159,32 +274,47 @@ class Decoder
         Log out;
         for (unsigned char c : bytes)
         {
+            if (pendingCarriageReturn)
+            {
+                pendingCarriageReturn = false;
+                if (c == '\n')
+                {
+                    pending += '\n';
+                    continue;
+                }
+                if (c == 27)
+                {
+                    pendingCarriageSequence = true;
+                    state = State::Escape;
+                    continue;
+                }
+                else pending += '\n';
+            }
             switch (state)
             {
             case State::Text:
                 if (c == 27)
                 {
                     flush(out, false);
-                    previousCarriageReturn = false;
                     state = State::Escape;
                 }
                 else if (c == '\r')
                 {
-                    pending += '\n';
-                    previousCarriageReturn = true;
+                    pendingCarriageReturn = true;
                 }
                 else if (c == '\n')
                 {
-                    if (!previousCarriageReturn) pending += '\n';
-                    previousCarriageReturn = false;
+                    pending += '\n';
                 }
                 else if ((c >= 32 && c != 127) || c == '\t')
                 {
                     pending += (char)c;
-                    previousCarriageReturn = false;
                 }
-                else if (c != 0x08)
-                    previousCarriageReturn = false;
+                else if (c == 0x08)
+                {
+                    flush(out, false);
+                    out.edits.push_back({out.text.size(), 3, 0});
+                }
                 break;
             case State::Escape:
                 if (c == '[')
@@ -192,12 +322,20 @@ class Decoder
                     params.clear();
                     state = State::Csi;
                 }
-                else if (c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_')
-                    state = State::String;
-                else if (c >= 32 && c < 48)
-                    state = State::Intermediate;
-                else if (c != 27)
-                    state = State::Text;
+                else
+                {
+                    if (pendingCarriageSequence)
+                    {
+                        pending += '\n';
+                        pendingCarriageSequence = false;
+                    }
+                    if (c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_')
+                        state = State::String;
+                    else if (c >= 32 && c < 48)
+                        state = State::Intermediate;
+                    else if (c != 27)
+                        state = State::Text;
+                }
                 break;
             case State::Intermediate:
                 if (c >= 48)
@@ -208,8 +346,28 @@ class Decoder
                     state = State::Escape;
                 else if (c >= '@' && c <= '~')
                 {
+                    if (pendingCarriageSequence)
+                    {
+                        pendingCarriageSequence = false;
+                        if (c == 'K')
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), 1, 0});
+                        }
+                        else pending += '\n';
+                    }
                     if (c == 'm' && params.size() <= 128)
                         sgr();
+                    else if (c == 'K' && params.size() <= 8)
+                    {
+                        int mode = params.empty() ? 0 : params[0] - '0';
+                        bool valid = params.empty() || (params.size() == 1 && params[0] >= '0' && params[0] <= '2');
+                        if (valid && mode >= 0 && mode <= 2)
+                        {
+                            flush(out, false);
+                            out.edits.push_back({out.text.size(), 2, mode});
+                        }
+                    }
                     state = State::Text;
                 }
                 else if (params.size() <= 128)

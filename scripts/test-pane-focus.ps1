@@ -68,7 +68,11 @@ listener = (req, res) => {
  Assert-Goal '^保留核算草稿$'
  (Get-Field Line).SetValue('for /L %i in (1,1,140) do @echo pane-row-%i')
  Press-Control Enter
- Wait-Evidence 'pane-row-140'
+ try{Wait-Evidence 'pane-row-140'}catch{
+  $details=Find-Control Details
+  if($details){$text=$details.Current.Name;Write-Output "Terminal stress length=$($text.Length) rows=$([regex]::Matches($text,'pane-row-').Count) tail: $($text.Substring([math]::Max(0,$text.Length-500)))"}
+  throw
+ }
  Assert-Scroll LogView $true
  (Get-ScrollView LogView).SetScrollPercent(-1,0)
  $null=Wait-Control LogLatest
