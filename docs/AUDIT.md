@@ -8,6 +8,7 @@
 - `scripts/test-terminal-screen.ps1` 用已完成的隔离任务启动 NativeTests VT 探针，真实 ConPTY 进入 ?1049 备用屏幕、启用 ?1 application cursor。UI 发上箭头与 `q`，探针核对收到 SS3 Up 与文本后输出完成标记并退出 alternate screen，测试核实主日志恢复。NativeTests 保持终端子进程隔离，UI fixture 停在已完成任务以保证关闭回收。
 - 更新后的 `dist/outman-windows-x64.zip` 为 76,147,908 字节，SHA-256 `B3971C9E37F1ACFE034729985907C7A027853B30AFBA5852CAC0EB0C3458198E`。额外针对该包执行 `-TerminalScreenOnly`，alternate/app-cursor/按键输入/恢复闭环通过。
 - 常用方向/home/end/insert/delete/page/f-keys/tab/backspace/escape/Ctrl+A–Z 做了序列映射。IME 组合完成后发送 UTF-8 文本。其余修饰组合键和鼠标报告未支持。
+- 源码更新后的最终包 `dist/outman-windows-x64.zip` 为 76,153,459 字节，SHA-256 `1138273581B7A4AB8005068141E698D1BC42DCB606A54ABAEFD32A64B07319CD`。包内服务端 16/16，214 文件核验、便携首启、完整 Release UI 均通过。
 - VT 键盘输入扩展了 application cursor SS3、xterm modifier、Shift+Tab、F1–F12 与 Ctrl+A–Z。启用 DEC 2004 时粘贴使用 bracketed paste 起止标记。完整 Debug UI 与 Release 审计通过，单独 Release `TerminalScreenOnly` 用 ConPTY 验证 alternate 切换、上箭头/文本收发和主日志恢复。
 - 这是有限 ANSI 固定屏幕缓冲，不是完整 VT 仿真。UTF-16 宽字符/组合字形列宽、软换行、滚动边界自动推进、鼠标报告、增强键盘和完整 OSC 私有序列仍未兼容。
 - ZIP 为 76,143,225 字节，SHA-256 `787F2D54919F6AE1BCD473BAA7403DF06D0615A8DA5E6A3453AFCC9C3AD5F1A5`。
