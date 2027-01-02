@@ -65,6 +65,7 @@ struct Log
     int scrollTop{}, scrollBottom{24}, savedScrollTop{}, savedScrollBottom{24};
     bool alternateScreen{};
     bool applicationCursor{};
+    bool bracketedPaste{};
     std::vector<Cell> screen;
     std::vector<Cell> primaryScreen;
     std::wstring primaryText;
@@ -275,6 +276,7 @@ struct Log
                 else if (edit.kind == 11) moveRows(edit.mode == 'L', amount);
                 else if (edit.kind == 12) moveCells(edit.mode, amount);
                 else if (edit.kind == 13) applicationCursor = edit.mode != 0;
+                else if (edit.kind == 14) bracketedPaste = edit.mode != 0;
             };
             size_t position = 0;
             auto writeText = [&](size_t end) {
@@ -925,6 +927,11 @@ class Decoder
                     {
                         flush(out, false);
                         out.edits.push_back({out.text.size(), 13, c == 'h' ? 1 : 0});
+                    }
+                    else if ((c == 'h' || c == 'l') && params == "?2004")
+                    {
+                        flush(out, false);
+                        out.edits.push_back({out.text.size(), 14, c == 'h' ? 1 : 0});
                     }
                     state = State::Text;
                 }

@@ -499,6 +499,10 @@ int main(int argc, char **argv)
     if (!applicationKeys.applicationCursor) return 94;
     applicationKeys.append(cursorDecoder.read("\x1b[?1l"));
     if (applicationKeys.applicationCursor) return 95;
+    applicationKeys.append(cursorDecoder.read("\x1b[?2004h"));
+    if (!applicationKeys.bracketedPaste) return 96;
+    applicationKeys.append(cursorDecoder.read("\x1b[?2004l"));
+    if (applicationKeys.bracketedPaste) return 97;
     terminalText::Decoder manyLineDecoder;
     terminalText::Log manyLineLog;
     std::string manyLines;

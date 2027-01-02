@@ -194,6 +194,12 @@ winrt::fire_and_forget pasteShell()
             if (result != C::ContentDialogResult::Primary || !valid())
                 co_return;
         }
+        if (output[key].alternateScreen && output[key].bracketedPaste)
+        {
+            terminals.at(key)->send("\x1b[200~" + to_string(hstring(input)) + "\x1b[201~");
+            box.Text(L"");
+            co_return;
+        }
         box.Focus(X::FocusState::Programmatic);
         box.Select(start, length);
         box.SelectedText(input);

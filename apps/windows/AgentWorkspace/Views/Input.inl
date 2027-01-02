@@ -576,39 +576,48 @@ void connectInput()
         {
             using Key = winrt::Windows::System::VirtualKey;
             std::string sequence;
+            int modifier = 1 + (GetKeyState(VK_SHIFT) < 0 ? 1 : 0) +
+                           (GetKeyState(VK_MENU) < 0 ? 2 : 0) +
+                           (GetKeyState(VK_CONTROL) < 0 ? 4 : 0);
+            auto modified = [&](char final) {
+                return std::string("\x1b[1;") + std::to_string(modifier) + final;
+            };
             auto navigation = output[key].applicationCursor ? std::string("\x1bO") : std::string("\x1b[");
             switch (args.Key())
             {
-            case Key::Up: sequence = navigation + "A"; break;
-            case Key::Down: sequence = navigation + "B"; break;
-            case Key::Right: sequence = navigation + "C"; break;
-            case Key::Left: sequence = navigation + "D"; break;
-            case Key::Home: sequence = "\x1b[H"; break;
-            case Key::End: sequence = "\x1b[F"; break;
-            case Key::Insert: sequence = "\x1b[2~"; break;
-            case Key::Delete: sequence = "\x1b[3~"; break;
-            case Key::PageUp: sequence = "\x1b[5~"; break;
-            case Key::PageDown: sequence = "\x1b[6~"; break;
-            case Key::Tab: sequence = "\t"; break;
-            case Key::Back: sequence = "\x7f"; break;
+            case Key::Up: sequence = modifier == 1 ? navigation + "A" : modified('A'); break;
+            case Key::Down: sequence = modifier == 1 ? navigation + "B" : modified('B'); break;
+            case Key::Right: sequence = modifier == 1 ? navigation + "C" : modified('C'); break;
+            case Key::Left: sequence = modifier == 1 ? navigation + "D" : modified('D'); break;
+            case Key::Home: sequence = modifier == 1 ? "\x1b[H" : modified('H'); break;
+            case Key::End: sequence = modifier == 1 ? "\x1b[F" : modified('F'); break;
+            case Key::Insert: sequence = modifier == 1 ? "\x1b[2~" : "\x1b[2;" + std::to_string(modifier) + "~"; break;
+            case Key::Delete: sequence = modifier == 1 ? "\x1b[3~" : "\x1b[3;" + std::to_string(modifier) + "~"; break;
+            case Key::PageUp: sequence = modifier == 1 ? "\x1b[5~" : "\x1b[5;" + std::to_string(modifier) + "~"; break;
+            case Key::PageDown: sequence = modifier == 1 ? "\x1b[6~" : "\x1b[6;" + std::to_string(modifier) + "~"; break;
+            case Key::Tab: sequence = GetKeyState(VK_SHIFT) < 0 ? "\x1b[Z" : "\t"; break;
+            case Key::Back: sequence = GetKeyState(VK_MENU) < 0 ? "\x1b\x7f" : "\x7f"; break;
             case Key::Escape: sequence = "\x1b"; break;
-            case Key::F1: sequence = "\x1bOP"; break;
-            case Key::F2: sequence = "\x1bOQ"; break;
-            case Key::F3: sequence = "\x1bOR"; break;
-            case Key::F4: sequence = "\x1bOS"; break;
-            case Key::F5: sequence = "\x1b[15~"; break;
-            case Key::F6: sequence = "\x1b[17~"; break;
-            case Key::F7: sequence = "\x1b[18~"; break;
-            case Key::F8: sequence = "\x1b[19~"; break;
-            case Key::F9: sequence = "\x1b[20~"; break;
-            case Key::F10: sequence = "\x1b[21~"; break;
-            case Key::F11: sequence = "\x1b[23~"; break;
-            case Key::F12: sequence = "\x1b[24~"; break;
+            case Key::F1: sequence = modifier == 1 ? "\x1bOP" : modified('P'); break;
+            case Key::F2: sequence = modifier == 1 ? "\x1bOQ" : modified('Q'); break;
+            case Key::F3: sequence = modifier == 1 ? "\x1bOR" : modified('R'); break;
+            case Key::F4: sequence = modifier == 1 ? "\x1bOS" : modified('S'); break;
+            case Key::F5: sequence = modifier == 1 ? "\x1b[15~" : "\x1b[15;" + std::to_string(modifier) + "~"; break;
+            case Key::F6: sequence = modifier == 1 ? "\x1b[17~" : "\x1b[17;" + std::to_string(modifier) + "~"; break;
+            case Key::F7: sequence = modifier == 1 ? "\x1b[18~" : "\x1b[18;" + std::to_string(modifier) + "~"; break;
+            case Key::F8: sequence = modifier == 1 ? "\x1b[19~" : "\x1b[19;" + std::to_string(modifier) + "~"; break;
+            case Key::F9: sequence = modifier == 1 ? "\x1b[20~" : "\x1b[20;" + std::to_string(modifier) + "~"; break;
+            case Key::F10: sequence = modifier == 1 ? "\x1b[21~" : "\x1b[21;" + std::to_string(modifier) + "~"; break;
+            case Key::F11: sequence = modifier == 1 ? "\x1b[23~" : "\x1b[23;" + std::to_string(modifier) + "~"; break;
+            case Key::F12: sequence = modifier == 1 ? "\x1b[24~" : "\x1b[24;" + std::to_string(modifier) + "~"; break;
             default: break;
             }
             auto virtualKey = (int)args.Key();
-            if (sequence.empty() && GetKeyState(VK_CONTROL) < 0 && virtualKey >= 'A' && virtualKey <= 'Z')
+            if (sequence.empty() && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
+                virtualKey >= 'A' && virtualKey <= 'Z')
                 sequence.push_back((char)(virtualKey - 'A' + 1));
+            else if (sequence.empty() && GetKeyState(VK_MENU) < 0 && virtualKey >= 'A' && virtualKey <= 'Z')
+                sequence = std::string("\x1b") + (char)(virtualKey + (GetKeyState(VK_SHIFT) < 0 ? 32 : 0));
             if (!sequence.empty())
             {
                 args.Handled(true);

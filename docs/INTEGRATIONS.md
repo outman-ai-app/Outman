@@ -6,7 +6,7 @@
 
 网格按有限 East Asian/emoji 区间表以一或两列放置宽字符，组合标记附着到前一格。SGR 粗体和反显映射到 XAML 前景/背景色。Unicode 宽度不是完整 grapheme/emoji shaping，ZWJ 序列、旗帜和终端字体度量仍可能偏差。
 
-备用屏幕模式下，方向键按普通或 application-cursor 序列发送。Home/End、Insert/Delete、PageUp/PageDown、F1–F12、Tab、Backspace、Escape 与 Ctrl+A–Z 有基础 VT 映射。IME 组合文本确认后作为 UTF-8 写入 PTY。其余组合键、Alt/meta 修饰、Shift+Tab、键盘增强协议和鼠标报告尚未实现。滚动区在 CSI r 设置边界、CSI S/T 和 LF 时工作，边界到屏幕底部自动滚动仍不完整。
+备用屏幕模式下，方向键按普通或 application-cursor 序列发送；Shift/Ctrl/Alt 方向与功能键使用 xterm 修饰参数。Home/End、Insert/Delete、PageUp/PageDown、F1–F12、Tab、Shift+Tab、Backspace、Escape 与 Ctrl+A–Z 有基础 VT 映射。启用 bracketed-paste 后，粘贴发送 `CSI 200~` / `CSI 201~` 包裹的 UTF-8 内容，多行仍先确认。IME 组合文本确认后作为 UTF-8 写入 PTY。仍未完整处理 Alt+文字的终端差异、Meta/Windows 修饰、所有键盘增强协议和鼠标报告。滚动区在 CSI r 设置边界、CSI S/T 与 LF 时工作，但边界到屏幕底部时的自动推进仍不完整。
 
 ## 2027-01-01 · 终端横向光标和清屏
 
